@@ -1,0 +1,565 @@
+'use client'
+
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useRouter, useParams } from 'next/navigation'
+import { AppLayout } from '@/components/layout/AppLayout'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { Badge } from '@/components/ui/Badge'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import api from '@/lib/api-client'
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import {
+  ArrowLeft,
+  Users,
+  Phone,
+  Mail,
+  MapPin,
+  CreditCard,
+  Calendar,
+  DollarSign,
+  Receipt,
+  Download,
+  ArrowUpRight,
+  ArrowDownLeft,
+  AlertCircle,
+  Loader2,
+  Fuel,
+  Droplets,
+  TrendingUp,
+  Building,
+  Hash,
+  Tag,
+  CheckCircle,
+  Filter,
+} from 'lucide-react'
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+type CustomerType = 'peddling' | 'lubricant' | 'trading'
+
+interface CustomerCategory {
+  id: number
+  name: string
+  is_active: boolean
+}
+
+interface Customer {
+  id: number
+  customer_type: CustomerType
+  customer_type_display: string
+  name: string
+  code: string
+  phone: string
+  email: string
+  address: string
+  categories: CustomerCategory[]
+  credit_limit: number
+  current_balance: number
+  status: string
+  status_display: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  created_by: number | null
+  updated_by: number | null
+}
+
+interface CustomerTransaction {
+  id: number
+  customer: number
+  customer_name: string
+  transaction_type: string
+  transaction_type_display: string
+  amount: number
+  balance_before: number
+  balance_after: number
+  reference: string
+  description: string
+  business_unit: number | null
+  created_at: string
+  created_by: number | null
+}
+
+// ── Constants ────────────────────────────────────────────────────────────────
+
+const CUSTOMER_TYPE_CONFIG: Record<CustomerType, {
+  label: string
+  icon: typeof Fuel
+  color: string
+  bgColor: string
+  borderColor: string
+  gradientFrom: string
+}> = {
+  peddling: {
+    label: 'Peddling',
+    icon: Fuel,
+    color: 'text-[#D6892E]',
+    bgColor: 'bg-[#D6892E]/10',
+    borderColor: 'border-[#D6892E]',
+    gradientFrom: 'from-[#D6892E]',
+  },
+  lubricant: {
+    label: 'Lubricant',
+    icon: Droplets,
+    color: 'text-[#164E20]',
+    bgColor: 'bg-[#164E20]/10',
+    borderColor: 'border-[#164E20]',
+    gradientFrom: 'from-[#164E20]',
+  },
+  trading: {
+    label: 'Trading',
+    icon: TrendingUp,
+    color: 'text-[#780E20]',
+    bgColor: 'bg-[#780E20]/10',
+    borderColor: 'border-[#780E20]',
+    gradientFrom: 'from-[#780E20]',
+  },
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+const getStatusBadge = (status: string) => {
+  const config: Record<string, string> = {
+    active: 'bg-green-100 text-green-800 border-green-200',
+    inactive: 'bg-gray-100 text-gray-700 border-gray-200',
+    suspended: 'bg-amber-100 text-amber-800 border-amber-200',
+  }
+  return (
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${config[status] || 'bg-gray-100 text-gray-800 border-gray-200'}`}>
+      {status === 'active' && <span className="w-1.5 h-1.5 rounded-full bg-green-500 mr-1.5" />}
+      {status.charAt(0).toUpperCase() + status.slice(1)}
+    </span>
+  )
+}
+
+const getTransactionTypeBadge = (type: string) => {
+  const config: Record<string, string> = {
+    sale: 'bg-[#780E20]/10 text-[#780E20] border-[#780E20]/20',
+    payment: 'bg-green-100 text-green-800 border-green-200',
+    credit: 'bg-blue-100 text-blue-800 border-blue-200',
+    debit: 'bg-red-100 text-red-800 border-red-200',
+    adjustment: 'bg-amber-100 text-amber-800 border-amber-200',
+  }
+  return (
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${config[type] || 'bg-gray-100 text-gray-800 border-gray-200'}`}>
+      {type.charAt(0).toUpperCase() + type.slice(1)}
+    </span>
+  )
+}
+
+// ── Page Component ───────────────────────────────────────────────────────────
+
+export default function CustomerDetailPage() {
+  const router = useRouter()
+  const params = useParams()
+  const customerId = params.id as string
+  const [filterType, setFilterType] = useState('all')
+
+  // Fetch customer details
+  const { data: customer, isLoading: customerLoading } = useQuery<Customer>({
+    queryKey: ['customer-detail', customerId],
+    queryFn: () => api.get<Customer>(`customers/${customerId}/`),
+  })
+
+  // Fetch customer transactions
+  const { data: transactionsData, isLoading: transactionsLoading } = useQuery<{
+    results: CustomerTransaction[]
+    count: number
+  }>({
+    queryKey: ['customer-transactions', customerId],
+    queryFn: () => api.get(`customers/transactions/`, { customer: customerId, page_size: 100 }),
+    enabled: !!customerId,
+  })
+
+  const transactions = transactionsData?.results ?? []
+  const transactionCount = transactionsData?.count ?? transactions.length
+
+  const filteredTransactions = transactions.filter((t) => {
+    if (filterType === 'all') return true
+    return t.transaction_type === filterType
+  })
+
+  // Calculate summary stats
+  const totalSales = transactions
+    .filter((t) => t.transaction_type === 'sale' || t.transaction_type === 'debit')
+    .reduce((sum, t) => sum + (parseFloat(String(t.amount)) || 0), 0)
+
+  const totalPayments = transactions
+    .filter((t) => t.transaction_type === 'payment' || t.transaction_type === 'credit')
+    .reduce((sum, t) => sum + (parseFloat(String(t.amount)) || 0), 0)
+
+  // Loading state
+  if (customerLoading) {
+    return (
+      <AppLayout>
+        <div className="space-y-6">
+          {/* Skeleton header */}
+          <div className="flex items-center gap-4">
+            <div className="w-20 h-10 bg-gray-200 rounded-lg animate-pulse" />
+            <div className="space-y-2">
+              <div className="w-48 h-7 bg-gray-200 rounded animate-pulse" />
+              <div className="w-72 h-5 bg-gray-100 rounded animate-pulse" />
+            </div>
+          </div>
+          {/* Skeleton cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 h-64 bg-gray-100 rounded-xl animate-pulse" />
+            <div className="h-64 bg-gray-100 rounded-xl animate-pulse" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="h-24 bg-gray-100 rounded-xl animate-pulse" />
+            ))}
+          </div>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  // Not found state
+  if (!customer) {
+    return (
+      <AppLayout>
+        <div className="flex flex-col items-center justify-center py-24 text-gray-500">
+          <AlertCircle className="w-16 h-16 mb-4 text-gray-300" />
+          <h2 className="text-2xl font-bold text-gray-900">Customer Not Found</h2>
+          <p className="text-gray-500 mt-2">The customer you&apos;re looking for doesn&apos;t exist.</p>
+          <Button variant="outline" onClick={() => router.push('/customers')} className="mt-6">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Customers
+          </Button>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  const typeConfig = CUSTOMER_TYPE_CONFIG[customer.customer_type] || CUSTOMER_TYPE_CONFIG.trading
+  const TypeIcon = typeConfig.icon
+  const availableCredit = Math.max(0, customer.credit_limit - customer.current_balance)
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Button variant="outline" onClick={() => router.push('/customers')}>
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back
+            </Button>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Customer Details</h1>
+              <p className="text-gray-500 text-sm mt-0.5">Complete profile and transaction history</p>
+            </div>
+          </div>
+          <Button variant="outline">
+            <Download className="w-4 h-4 mr-2" />
+            Export Statement
+          </Button>
+        </div>
+
+        {/* Customer Profile + Financial Summary */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Customer Profile Card */}
+          <Card className="lg:col-span-2 overflow-hidden">
+            {/* Gradient accent bar */}
+            <div className={`h-1.5 bg-gradient-to-r ${typeConfig.gradientFrom} to-[#D6892E]`} />
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-gray-800">
+                <Users className="w-5 h-5 text-[#780E20]" />
+                Customer Profile
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-start gap-5">
+                {/* Avatar */}
+                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center flex-shrink-0 ${typeConfig.bgColor} ring-2 ring-white shadow-sm`}>
+                  <TypeIcon className={`w-8 h-8 ${typeConfig.color}`} />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  {/* Name + Badges */}
+                  <div className="flex flex-wrap items-center gap-2.5 mb-4">
+                    <h2 className="text-xl font-bold text-gray-900">{customer.name}</h2>
+                    {getStatusBadge(customer.status)}
+                    <Badge variant="outline" className={`${typeConfig.borderColor} ${typeConfig.color} ${typeConfig.bgColor} gap-1.5 font-medium`}>
+                      <TypeIcon className="w-3 h-3" />
+                      {typeConfig.label}
+                    </Badge>
+                  </div>
+
+                  {/* Details grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+                    <div className="flex items-center gap-2.5">
+                      <Hash className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-gray-500">Code:</span>
+                      <span className="font-mono font-semibold text-[#780E20]">{customer.code}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Mail className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-gray-500">Email:</span>
+                      <span className="font-medium text-gray-900">{customer.email || 'Not provided'}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Phone className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-gray-500">Phone:</span>
+                      <span className="font-medium text-gray-900">{customer.phone || 'Not provided'}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Calendar className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-gray-500">Member Since:</span>
+                      <span className="font-medium text-gray-900">{formatDate(customer.created_at)}</span>
+                    </div>
+                    <div className="flex items-start gap-2.5 md:col-span-2">
+                      <MapPin className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
+                      <span className="text-gray-500">Address:</span>
+                      <span className="font-medium text-gray-900">{customer.address || 'Not provided'}</span>
+                    </div>
+                    {customer.categories.length > 0 && (
+                      <div className="flex items-start gap-2.5 md:col-span-2">
+                        <Tag className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
+                        <span className="text-gray-500">Categories:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {customer.categories.map((cat) => (
+                            <Badge key={cat.id} variant="outline" className="text-xs border-[#D6892E] text-[#D6892E] bg-[#D6892E]/5">
+                              {cat.name}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Financial Summary Card */}
+          <Card className="overflow-hidden">
+            <div className="h-1.5 bg-gradient-to-r from-[#164E20] to-[#D6892E]" />
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-gray-800">
+                <DollarSign className="w-5 h-5 text-[#164E20]" />
+                Financial Summary
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500 text-sm">Credit Limit</span>
+                  <span className="font-bold text-lg text-gray-900">{formatCurrency(customer.credit_limit)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-gray-500 text-sm">Current Balance</span>
+                  <span className={`font-bold text-lg ${customer.current_balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                    {formatCurrency(customer.current_balance)}
+                  </span>
+                </div>
+
+                <div className="border-t border-gray-100 pt-4 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-500 text-sm">Available Credit</span>
+                    <span className="font-semibold text-green-600">{formatCurrency(availableCredit)}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-500 text-sm">Total Transactions</span>
+                    <span className="font-semibold text-gray-900">{transactionCount}</span>
+                  </div>
+                </div>
+
+                {/* Credit usage bar */}
+                {customer.credit_limit > 0 && (
+                  <div className="pt-2">
+                    <div className="flex justify-between text-xs text-gray-500 mb-1.5">
+                      <span>Credit Usage</span>
+                      <span>{Math.round((customer.current_balance / customer.credit_limit) * 100)}%</span>
+                    </div>
+                    <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          customer.current_balance / customer.credit_limit > 0.8
+                            ? 'bg-red-500'
+                            : customer.current_balance / customer.credit_limit > 0.5
+                            ? 'bg-amber-500'
+                            : 'bg-[#164E20]'
+                        }`}
+                        style={{ width: `${Math.min(100, (customer.current_balance / customer.credit_limit) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Transaction Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <Card className="border-l-4 border-l-[#780E20]">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-500 font-medium">Total Sales</p>
+                  <p className="text-2xl font-bold text-[#780E20] mt-1">{formatCurrency(totalSales)}</p>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-[#780E20]/10 flex items-center justify-center">
+                  <ArrowUpRight className="w-6 h-6 text-[#780E20]" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-l-4 border-l-[#164E20]">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-500 font-medium">Total Payments</p>
+                  <p className="text-2xl font-bold text-[#164E20] mt-1">{formatCurrency(totalPayments)}</p>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-[#164E20]/10 flex items-center justify-center">
+                  <ArrowDownLeft className="w-6 h-6 text-[#164E20]" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-l-4 border-l-[#D6892E]">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-500 font-medium">Net Balance</p>
+                  <p className={`text-2xl font-bold mt-1 ${(totalSales - totalPayments) > 0 ? 'text-red-600' : 'text-[#164E20]'}`}>
+                    {formatCurrency(totalSales - totalPayments)}
+                  </p>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-[#D6892E]/10 flex items-center justify-center">
+                  <DollarSign className="w-6 h-6 text-[#D6892E]" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-l-4 border-l-slate-400">
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-500 font-medium">Transactions</p>
+                  <p className="text-2xl font-bold text-gray-900 mt-1">{transactionCount}</p>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center">
+                  <Receipt className="w-6 h-6 text-slate-500" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Transactions Table */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <CardTitle className="flex items-center gap-2 text-gray-800">
+                <Receipt className="w-5 h-5 text-[#780E20]" />
+                Transaction History
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 text-gray-400" />
+                <select
+                  className="text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#780E20]/20 focus:border-[#780E20]"
+                  value={filterType}
+                  onChange={(e) => setFilterType(e.target.value)}
+                >
+                  <option value="all">All Types</option>
+                  <option value="sale">Sales</option>
+                  <option value="payment">Payments</option>
+                  <option value="credit">Credits</option>
+                  <option value="debit">Debits</option>
+                  <option value="adjustment">Adjustments</option>
+                </select>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {transactionsLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-7 h-7 animate-spin text-[#780E20]" />
+                <span className="ml-3 text-gray-500">Loading transactions...</span>
+              </div>
+            ) : filteredTransactions.length > 0 ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead className="text-right">Debit</TableHead>
+                    <TableHead className="text-right">Credit</TableHead>
+                    <TableHead className="text-right">Balance After</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredTransactions.map((transaction) => {
+                    const amount = parseFloat(String(transaction.amount)) || 0
+                    const isDebit = transaction.transaction_type === 'sale' || transaction.transaction_type === 'debit'
+                    const isCredit = transaction.transaction_type === 'payment' || transaction.transaction_type === 'credit'
+                    const balanceAfter = parseFloat(String(transaction.balance_after)) || 0
+
+                    return (
+                      <TableRow key={transaction.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                            <span className="text-sm">{formatDate(transaction.created_at)}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {getTransactionTypeBadge(transaction.transaction_type)}
+                        </TableCell>
+                        <TableCell>
+                          <p className="font-medium text-gray-900 text-sm">{transaction.description || 'N/A'}</p>
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-mono text-xs text-[#780E20]">{transaction.reference || '-'}</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {isDebit ? (
+                            <span className="font-semibold text-red-600">{formatCurrency(amount)}</span>
+                          ) : (
+                            <span className="text-gray-300">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {isCredit ? (
+                            <span className="font-semibold text-green-600">{formatCurrency(amount)}</span>
+                          ) : (
+                            <span className="text-gray-300">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <span className={`font-semibold ${balanceAfter > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                            {formatCurrency(balanceAfter)}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-16 text-gray-500">
+                <Receipt className="w-12 h-12 mb-3 text-gray-300" />
+                <p className="text-lg font-medium">No transactions found</p>
+                <p className="text-sm mt-1">
+                  {filterType !== 'all' ? 'Try changing the filter type.' : 'This customer has no transaction history yet.'}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </AppLayout>
+  )
+}

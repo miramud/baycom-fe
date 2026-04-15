@@ -1,0 +1,232 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Bayscom Brand Light Theme Colors */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    /* Bayscom Primary Burgundy #780E20 */
+    --primary: 350 70% 27%;
+    --primary-foreground: 0 0% 100%;
+    /* Bayscom Secondary Gold #D6892E */
+    --secondary: 30 67% 51%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 350 10% 95%;
+    --muted-foreground: 350 10% 40%;
+    /* Bayscom Accent Green #164E20 */
+    --accent: 132 56% 20%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+    /* Bayscom Brand Borders */
+    --border: 350 15% 88%;
+    --input: 350 15% 88%;
+    --ring: 350 70% 27%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    /* Bayscom Brand Dark Theme Colors */
+    --background: 350 20% 5%;
+    --foreground: 0 0% 98%;
+    --card: 350 20% 8%;
+    --card-foreground: 0 0% 98%;
+    --popover: 350 20% 8%;
+    --popover-foreground: 0 0% 98%;
+    /* Bayscom Primary Burgundy (dark) */
+    --primary: 350 70% 27%;
+    --primary-foreground: 0 0% 100%;
+    /* Bayscom Secondary Gold (dark) */
+    --secondary: 30 67% 51%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 350 20% 15%;
+    --muted-foreground: 350 10% 60%;
+    /* Bayscom Accent Green (dark) */
+    --accent: 132 56% 20%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    /* Bayscom Brand Borders (dark) */
+    --border: 350 20% 18%;
+    --input: 350 20% 18%;
+    --ring: 350 70% 27%;
+  }
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: hsl(var(--border));
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+}
+
+@layer components {
+  /* Bayscom Brand Components */
+  .bayscom-gradient-bg {
+    background: linear-gradient(45deg, #780E20, #D6892E);
+  }
+
+  .bayscom-header-bg {
+    background: linear-gradient(135deg, #780E20, #9a1a30, #D6892E);
+  }
+
+  .bayscom-full-bg {
+    background: linear-gradient(45deg, #780E20, #9a1a30, #D6892E, #164E20);
+  }
+
+  .bayscom-brand-bg {
+    background: linear-gradient(45deg, #780E20, #D6892E);
+  }
+
+  .bayscom-btn-primary {
+    @apply bg-primary hover:bg-primary/90 text-primary-foreground px-6 py-3 rounded-md font-medium transition-colors shadow-bayscom;
+  }
+
+  .bayscom-btn-secondary {
+    @apply bg-secondary hover:bg-secondary/90 text-secondary-foreground px-6 py-3 rounded-md font-medium transition-colors;
+  }
+
+  .bayscom-btn-gradient {
+    background: linear-gradient(45deg, #780E20, #D6892E);
+    @apply text-white px-6 py-3 rounded-md font-medium transition-all hover:shadow-lg;
+  }
+
+  .bayscom-header-gradient {
+    background: linear-gradient(135deg, #780E20, #9a1a30, #D6892E);
+    @apply text-white;
+  }
+
+  .bayscom-card {
+    @apply bg-card border rounded-lg p-6 shadow-card hover:shadow-card-hover transition-shadow;
+  }
+
+  /* Notification animations */
+  @keyframes slideInFromTop {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes scaleIn {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes dialogEnter {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  @keyframes overlayEnter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .animate-dialog-enter {
+    animation: dialogEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .animate-overlay-enter {
+    animation: overlayEnter 200ms ease-out forwards;
+  }
+
+  @keyframes toastSlideIn {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  .animate-toast-in {
+    animation: toastSlideIn 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .animate-in {
+    animation-duration: 200ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: forwards;
+  }
+
+  .slide-in-from-top-2 {
+    animation-name: slideInFromTop;
+  }
+
+  .slide-in-from-bottom-4 {
+    animation-name: slideInFromTop;
+  }
+
+  .zoom-in-95 {
+    animation-name: scaleIn;
+  }
+
+  .fade-in {
+    animation-name: fadeIn;
+  }
+
+  /* Enhanced scrollbar utilities */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgb(148 163 184 / 0.3);
+    border-radius: 3px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: rgb(148 163 184 / 0.5);
+  }
+
+  .scrollbar-thumb-slate-300 {
+    scrollbar-color: rgb(148 163 184 / 0.5) transparent;
+  }
+
+  .scrollbar-track-transparent {
+    scrollbar-color: transparent transparent;
+  }
+}

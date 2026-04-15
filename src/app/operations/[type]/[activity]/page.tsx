@@ -1,0 +1,805 @@
+'use client'
+
+import { useState, useEffect, useMemo } from 'react'
+import { useParams } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
+import { AppLayout } from '@/components/layout/AppLayout'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Badge } from '@/components/ui/Badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
+import { useToast } from '@/components/ui/Toast'
+import { CustomerSelect, type CustomerOption } from '@/components/ui/CustomerSelect'
+import { useApiList } from '@/hooks/useApiQuery'
+import api from '@/lib/api-client'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import Link from 'next/link'
+import {
+  Plus,
+  Loader2,
+  Fuel,
+  Flame,
+  Droplets,
+  Truck,
+  Package,
+  CheckCircle,
+  Calendar,
+  Trash2,
+  Users,
+  AlertTriangle,
+  ClipboardCheck,
+  Pencil,
+  Check,
+  X,
+} from 'lucide-react'
+
+// ── Config ───────────────────────────────────────────────────────────────────
+
+const PRODUCT_LABELS: Record<string, string> = {
+  ago: 'AGO (Automotive Gas Oil)',
+  pms: 'PMS (Premium Motor Spirit)',
+  dpk: 'DPK (Dual Purpose Kerosene)',
+  lpg: 'LPG (Liquefied Petroleum Gas)',
+  lubricant: 'Lubricant',
+}
+
+const PRODUCT_SHORT: Record<string, string> = {
+  ago: 'AGO', pms: 'PMS', dpk: 'DPK', lpg: 'LPG', lubricant: 'Lubricant',
+}
+
+const PRODUCT_ICONS: Record<string, typeof Fuel> = {
+  ago: Fuel, pms: Fuel, dpk: Flame, lpg: Flame, lubricant: Droplets,
+}
+
+const PRODUCT_UNITS: Record<string, string> = {
+  ago: 'Liters', pms: 'Liters', dpk: 'Liters', lpg: 'Kg', lubricant: 'Liters',
+}
+
+const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+interface SaleEntryItem {
+  id: number
+  customer_name: string
+  quantity: number
+  unit_price: number
+  total: number
+  created_at: string
+}
+
+interface DailyActivityRecord {
+  id: number
+  activity_type: string
+  date: string
+  opening_stock: number
+  waybill_quantity: number
+  quantity_sold: number
+  closing_stock: number
+  unit_price: number
+  revenue: number
+  vehicles_used: number
+  physical_closing_stock: number | null
+  shortage: number
+  customers_served: number
+  sale_entries: SaleEntryItem[]
+}
+
+interface OpeningStockResponse {
+  available_stock: string
+  today_waybill: string
+  has_today_record: boolean
+  today_activity: DailyActivityRecord | null
+  date: string
+  business_unit_id: number | null
+  business_unit_name: string | null
+  product_id: number | null
+  product_name: string | null
+}
+
+// ── Page Component ───────────────────────────────────────────────────────────
+
+export default function OperationsActivityPage() {
+  const params = useParams()
+  const type = params.type as string
+  const activity = params.activity as string
+  const activityType = `${activity}_${type}`
+
+  const queryClient = useQueryClient()
+  const { addToast } = useToast()
+
+  // State
+  const [openingData, setOpeningData] = useState<OpeningStockResponse | null>(null)
+  const [todayActivity, setTodayActivity] = useState<DailyActivityRecord | null>(null)
+  const [openingLoading, setOpeningLoading] = useState(true)
+
+  // Add entry form
+  const [entryCustomer, setEntryCustomer] = useState('')
+  const [entryQuantity, setEntryQuantity] = useState('')
+  const [entryPrice, setEntryPrice] = useState('')
+  const [addingEntry, setAddingEntry] = useState(false)
+  const [removingId, setRemovingId] = useState<number | null>(null)
+
+  // Close day dialog
+  const [showCloseDay, setShowCloseDay] = useState(false)
+  const [physicalStock, setPhysicalStock] = useState('')
+  const [closingDay, setClosingDay] = useState(false)
+
+  const productLabel = PRODUCT_LABELS[activity] || activity
+  const productShort = PRODUCT_SHORT[activity] || activity
+  const typeLabel = TYPE_LABELS[type] || type
+  const unit = PRODUCT_UNITS[activity] || 'Units'
+  const ProductIcon = PRODUCT_ICONS[activity] || Fuel
+  const pageTitle = `${productShort} ${typeLabel}`
+  const accent = type === 'peddling' ? '#D6892E' : '#780E20'
+
+  // Map operation type to customer_type
+  const customerType = type === 'peddling' ? 'peddling' : type === 'trading' ? 'trading' : 'peddling'
+
+  // Fetch customers for this operation type
+  const { data: customersData, refetch: refetchCustomers } = useApiList<CustomerOption>(
+    `customers-${customerType}`,
+    'customers/',
+    { page_size: 500, customer_type: customerType, is_active: true },
+  )
+  const customers = customersData?.results ?? []
+
+  const handleCreateCustomer = async (name: string): Promise<CustomerOption | null> => {
+    try {
+      const newCustomer = await api.post<CustomerOption>('customers/', {
+        name,
+        customer_type: customerType,
+        phone: '',
+      })
+      addToast({ type: 'success', title: 'Customer Added', message: `${name} has been added.` })
+      refetchCustomers()
+      return newCustomer as any
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create customer.' })
+      return null
+    }
+  }
+
+  // Fetch history list
+  const listParams = useMemo(() => ({
+    activity_type: activityType,
+    page_size: 50,
+    ordering: '-date',
+  }), [activityType])
+
+  const { data, isLoading: historyLoading, refetch: refetchHistory } = useApiList<DailyActivityRecord>(
+    `daily-activities-${activityType}`,
+    'sales/daily-activities/',
+    listParams,
+  )
+  const historyEntries = data?.results ?? []
+
+  // Fetch opening stock + today's activity
+  const fetchToday = async () => {
+    setOpeningLoading(true)
+    try {
+      const res = await api.get<OpeningStockResponse>('sales/daily-activities/opening-stock/', {
+        activity_type: activityType,
+      })
+      setOpeningData(res as any)
+      setTodayActivity((res as any).today_activity || null)
+    } catch {
+      // Non-critical
+    } finally {
+      setOpeningLoading(false)
+    }
+  }
+
+  useEffect(() => { fetchToday() }, [activityType])
+
+  const formatNum = (n: number) => new Intl.NumberFormat('en-NG').format(n)
+  const todayStr = new Date().toISOString().split('T')[0]
+  const isToday = (date: string) => date === todayStr
+  const availableStock = Number(openingData?.available_stock || 0)
+
+  // Today's entries
+  const todayEntries = todayActivity?.sale_entries ?? []
+  const todayRevenue = todayActivity?.revenue || 0
+  const todaySold = todayActivity?.quantity_sold || 0
+  const todayCustomers = todayEntries.length
+
+  // Summary from history
+  const totalRevenue = historyEntries.reduce((s, e) => s + Number(e.revenue), 0)
+  const totalSold = historyEntries.reduce((s, e) => s + Number(e.quantity_sold), 0)
+
+  // ── Add sale entry ─────────────────────────────────────────────────────────
+
+  const handleAddEntry = async () => {
+    if (!entryCustomer.trim()) {
+      addToast({ type: 'error', title: 'Required', message: 'Enter customer name.' })
+      return
+    }
+    if (!entryQuantity || !entryPrice) {
+      addToast({ type: 'error', title: 'Required', message: 'Enter quantity and price.' })
+      return
+    }
+
+    setAddingEntry(true)
+    try {
+      const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', {
+        activity_type: activityType,
+        customer_name: entryCustomer.trim(),
+        quantity: entryQuantity,
+        unit_price: entryPrice,
+      })
+      setTodayActivity(res as any)
+      setEntryCustomer('')
+      setEntryQuantity('')
+      // Keep price — usually same for the day
+      addToast({ type: 'success', title: 'Sale Recorded', message: `${entryCustomer.trim()} — ${entryQuantity} ${unit}` })
+      refetchHistory()
+      // Refresh available stock
+      fetchToday()
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.detail || error?.message || 'Could not add sale entry.' })
+    } finally {
+      setAddingEntry(false)
+    }
+  }
+
+  // ── Remove sale entry ──────────────────────────────────────────────────────
+
+  const handleRemoveEntry = async (entryId: number) => {
+    setRemovingId(entryId)
+    try {
+      const res = await api.delete<DailyActivityRecord>(`sales/daily-activities/remove-entry/${entryId}/`)
+      setTodayActivity(res as any)
+      addToast({ type: 'success', title: 'Entry Removed', message: 'Sale entry has been removed.' })
+      refetchHistory()
+      fetchToday()
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not remove entry.' })
+    } finally {
+      setRemovingId(null)
+    }
+  }
+
+  // ── Update sale entry (inline edit) ─────────────────────────────────────────
+
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editCustomer, setEditCustomer] = useState('')
+  const [editQty, setEditQty] = useState('')
+  const [editPrice, setEditPrice] = useState('')
+  const [updatingEntry, setUpdatingEntry] = useState(false)
+
+  const startEdit = (entry: SaleEntryItem) => {
+    setEditingId(entry.id)
+    setEditCustomer(entry.customer_name)
+    setEditQty(String(entry.quantity))
+    setEditPrice(String(entry.unit_price))
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+  }
+
+  const saveEdit = async () => {
+    if (!editingId) return
+    setUpdatingEntry(true)
+    try {
+      const res = await api.patch<DailyActivityRecord>(`sales/daily-activities/update-entry/${editingId}/`, {
+        customer_name: editCustomer.trim(),
+        quantity: editQty,
+        unit_price: editPrice,
+      })
+      setTodayActivity(res as any)
+      setEditingId(null)
+      addToast({ type: 'success', title: 'Entry Updated', message: 'Sale entry has been updated.' })
+      refetchHistory()
+      fetchToday()
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.detail || error?.message || 'Could not update entry.' })
+    } finally {
+      setUpdatingEntry(false)
+    }
+  }
+
+  // ── Inline physical stock close (from history table) ──────────────────────
+
+  const [inlinePhysicalId, setInlinePhysicalId] = useState<number | null>(null)
+  const [inlinePhysicalVal, setInlinePhysicalVal] = useState('')
+  const [savingPhysical, setSavingPhysical] = useState(false)
+
+  const saveInlinePhysical = async (activityId: number) => {
+    if (!inlinePhysicalVal) return
+    setSavingPhysical(true)
+    try {
+      const res = await api.post<DailyActivityRecord>(`sales/daily-activities/${activityId}/close-day/`, {
+        physical_closing_stock: inlinePhysicalVal,
+      })
+      if (todayActivity && todayActivity.id === activityId) {
+        setTodayActivity(res as any)
+      }
+      setInlinePhysicalId(null)
+      setInlinePhysicalVal('')
+      addToast({ type: 'success', title: 'Day Closed', message: 'Physical stock recorded.' })
+      refetchHistory()
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not save.' })
+    } finally {
+      setSavingPhysical(false)
+    }
+  }
+
+  // ── Close day ──────────────────────────────────────────────────────────────
+
+  const handleCloseDay = async () => {
+    if (!todayActivity || !physicalStock) return
+    setClosingDay(true)
+    try {
+      const res = await api.post<DailyActivityRecord>(`sales/daily-activities/${todayActivity.id}/close-day/`, {
+        physical_closing_stock: physicalStock,
+      })
+      setTodayActivity(res as any)
+      setShowCloseDay(false)
+      setPhysicalStock('')
+      addToast({ type: 'success', title: 'Day Closed', message: 'Physical stock recorded and shortage computed.' })
+      refetchHistory()
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not close day.' })
+    } finally {
+      setClosingDay(false)
+    }
+  }
+
+  const computedClosing = todayActivity ? todayActivity.closing_stock : availableStock
+  const shortageVal = physicalStock ? computedClosing - Number(physicalStock) : 0
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${accent}15` }}>
+              <ProductIcon className="w-6 h-6" style={{ color: accent }} />
+            </div>
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900">{pageTitle}</h1>
+              <p className="text-gray-500 mt-0.5">{productLabel} — {new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            </div>
+          </div>
+          {todayActivity && todayActivity.physical_closing_stock === null && todayEntries.length > 0 && (
+            <Button variant="outline" onClick={() => setShowCloseDay(true)}>
+              <ClipboardCheck className="w-4 h-4 mr-2" />
+              Close Day
+            </Button>
+          )}
+        </div>
+
+        {openingLoading ? (
+          <div className="flex items-center justify-center py-24">
+            <Loader2 className="w-8 h-8 animate-spin" style={{ color: accent }} />
+            <span className="ml-3 text-gray-500">Loading...</span>
+          </div>
+        ) : (
+          <>
+            {/* ── Today's Stock Overview ─────────────────────────────────────── */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-4">
+              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                <CardContent className="p-4">
+                  <p className="text-xs font-medium text-gray-500 mb-1">Available Stock</p>
+                  <p className="text-xl font-bold" style={{ color: accent }}>{formatNum(availableStock)} <span className="text-xs font-normal text-gray-400">{unit}</span></p>
+                </CardContent>
+              </Card>
+              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                <CardContent className="p-4">
+                  <p className="text-xs font-medium text-gray-500 mb-1">Today&apos;s Sales</p>
+                  <p className="text-xl font-bold text-gray-900">{formatNum(todaySold)} <span className="text-xs font-normal text-gray-400">{unit}</span></p>
+                </CardContent>
+              </Card>
+              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                <CardContent className="p-4">
+                  <p className="text-xs font-medium text-gray-500 mb-1">Today&apos;s Revenue</p>
+                  <p className="text-xl font-bold text-[#164E20]">{formatCurrency(todayRevenue)}</p>
+                </CardContent>
+              </Card>
+              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                <CardContent className="p-4">
+                  <p className="text-xs font-medium text-gray-500 mb-1">Customers Served</p>
+                  <p className="text-xl font-bold text-gray-900">{todayCustomers}</p>
+                </CardContent>
+              </Card>
+              {todayActivity?.physical_closing_stock !== null && todayActivity?.physical_closing_stock !== undefined && (
+                <Card className={`border-0 shadow-sm ring-1 ${Number(todayActivity.shortage) > 0 ? 'ring-red-200 bg-red-50/50' : 'ring-green-200 bg-green-50/50'}`}>
+                  <CardContent className="p-4">
+                    <p className="text-xs font-medium text-gray-500 mb-1">Shortage</p>
+                    <p className={`text-xl font-bold ${Number(todayActivity.shortage) > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                      {Number(todayActivity.shortage) > 0 ? '-' : ''}{formatNum(Math.abs(Number(todayActivity.shortage)))} <span className="text-xs font-normal text-gray-400">{unit}</span>
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+
+            {/* ── Add Customer Sale Entry ────────────────────────────────────── */}
+            <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Plus className="w-4 h-4" style={{ color: accent }} />
+                    Record Customer Sale
+                  </CardTitle>
+                  {todayActivity && (
+                    <Badge variant="outline" className="text-xs" style={{ borderColor: `${accent}40`, color: accent }}>
+                      {todayEntries.length} entries today
+                    </Badge>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <div className="flex-1">
+                    <CustomerSelect
+                      customers={customers}
+                      value={entryCustomer}
+                      onChange={setEntryCustomer}
+                      onCreateNew={handleCreateCustomer}
+                      placeholder="Search customer..."
+                    />
+                  </div>
+                  <div className="w-full sm:w-36">
+                    <Input
+                      type="number"
+                      value={entryQuantity}
+                      onChange={(e) => setEntryQuantity(e.target.value)}
+                      placeholder={`Qty (${unit})`}
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddEntry()}
+                    />
+                  </div>
+                  <div className="w-full sm:w-36">
+                    <Input
+                      type="number"
+                      value={entryPrice}
+                      onChange={(e) => setEntryPrice(e.target.value)}
+                      placeholder="Price/unit"
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddEntry()}
+                    />
+                  </div>
+                  <Button
+                    onClick={handleAddEntry}
+                    loading={addingEntry}
+                    disabled={!entryCustomer.trim() || !entryQuantity || !entryPrice}
+                    className="sm:w-auto"
+                  >
+                    <Plus className="w-4 h-4 mr-1" />
+                    Add
+                  </Button>
+                </div>
+                {entryQuantity && entryPrice && (
+                  <p className="text-xs text-gray-400 mt-2">
+                    Total: <span className="font-semibold text-gray-600">{formatCurrency(Number(entryQuantity) * Number(entryPrice))}</span>
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* ── Today's Customer Entries ───────────────────────────────────── */}
+            {todayEntries.length > 0 && (
+              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Users className="w-4 h-4 text-gray-400" />
+                      Today&apos;s Sales — {new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    </CardTitle>
+                    <span className="text-sm font-semibold" style={{ color: accent }}>
+                      {formatCurrency(todayRevenue)}
+                    </span>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-8">#</TableHead>
+                          <TableHead>Customer</TableHead>
+                          <TableHead className="text-right">Quantity</TableHead>
+                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'Kg' : 'Ltr'}</TableHead>
+                          <TableHead className="text-right">Total</TableHead>
+                          <TableHead className="w-10"></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {todayEntries.map((entry, idx) => {
+                          const isEditing = editingId === entry.id
+                          const dayClosed = todayActivity?.physical_closing_stock !== null && todayActivity?.physical_closing_stock !== undefined
+
+                          return (
+                          <TableRow key={entry.id} className={isEditing ? 'bg-amber-50/40' : ''}>
+                            <TableCell className="text-gray-400 text-xs">{idx + 1}</TableCell>
+                            <TableCell>
+                              {isEditing ? (
+                                <Input className="h-8 text-sm" value={editCustomer} onChange={(e) => setEditCustomer(e.target.value)} />
+                              ) : (
+                                <span className="font-medium text-gray-900">{entry.customer_name}</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {isEditing ? (
+                                <Input className="h-8 text-sm text-right w-24 ml-auto" type="number" value={editQty} onChange={(e) => setEditQty(e.target.value)} />
+                              ) : (
+                                <span className="font-mono text-sm">{formatNum(entry.quantity)}</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {isEditing ? (
+                                <Input className="h-8 text-sm text-right w-24 ml-auto" type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)}
+                                  onKeyDown={(e) => e.key === 'Enter' && saveEdit()} />
+                              ) : (
+                                <span className="text-sm">{formatCurrency(entry.unit_price)}</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold text-sm">
+                              {isEditing
+                                ? formatCurrency(Number(editQty || 0) * Number(editPrice || 0))
+                                : formatCurrency(entry.total)
+                              }
+                            </TableCell>
+                            <TableCell>
+                              {dayClosed ? null : isEditing ? (
+                                <div className="flex items-center gap-1">
+                                  <button type="button" onClick={saveEdit} disabled={updatingEntry}
+                                    className="p-1.5 text-green-500 hover:bg-green-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50">
+                                    {updatingEntry ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                  </button>
+                                  <button type="button" onClick={cancelEdit}
+                                    className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer">
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-0.5">
+                                  <button type="button" onClick={() => startEdit(entry)}
+                                    className="p-1.5 text-gray-300 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer">
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button type="button" onClick={() => handleRemoveEntry(entry.id)} disabled={removingId === entry.id}
+                                    className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50">
+                                    {removingId === entry.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                                  </button>
+                                </div>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                          )
+                        })}
+                        {/* Totals row */}
+                        <TableRow className="border-t-2 border-gray-200 bg-gray-50/50">
+                          <TableCell></TableCell>
+                          <TableCell className="font-semibold text-gray-700">{todayCustomers} customers</TableCell>
+                          <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatNum(todaySold)}</TableCell>
+                          <TableCell className="text-right text-sm text-gray-500">
+                            avg {todayActivity?.unit_price ? formatCurrency(todayActivity.unit_price) : '-'}
+                          </TableCell>
+                          <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatCurrency(todayRevenue)}</TableCell>
+                          <TableCell></TableCell>
+                        </TableRow>
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* ── Daily History Table ────────────────────────────────────────── */}
+            <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Daily Sales Summary</CardTitle>
+                  <span className="text-sm text-gray-400">
+                    Total: {formatCurrency(totalRevenue)} / {formatNum(totalSold)} {unit}
+                  </span>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {historyLoading ? (
+                  <div className="flex items-center justify-center py-16">
+                    <Loader2 className="w-8 h-8 animate-spin" style={{ color: accent }} />
+                    <span className="ml-3 text-gray-500">Loading sales data...</span>
+                  </div>
+                ) : historyEntries.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-16 text-gray-500">
+                    <Package className="w-12 h-12 mb-3 text-gray-200" />
+                    <p className="text-lg font-medium">No sales recorded yet</p>
+                    <p className="text-sm text-gray-400 mt-1">Add your first customer sale above to get started.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Date</TableHead>
+                          <TableHead className="text-center">Customers</TableHead>
+                          <TableHead className="text-right">Total Sold</TableHead>
+                          <TableHead className="text-right">Revenue</TableHead>
+                          <TableHead className="text-right">Opening</TableHead>
+                          <TableHead className="text-right">Closing</TableHead>
+                          <TableHead className="text-right">Physical</TableHead>
+                          <TableHead className="text-right">Shortage</TableHead>
+                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'Kg' : 'Ltr'}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {historyEntries.map((entry) => (
+                          <TableRow key={entry.id} className={isToday(entry.date) ? 'bg-amber-50/30' : ''}>
+                            <TableCell>
+                              <Link
+                                href={`/operations/${type}/${activity}/day/${entry.id}`}
+                                className="flex items-center gap-1.5 hover:underline underline-offset-2 decoration-dotted"
+                                style={{ color: accent }}
+                              >
+                                <Calendar className="w-3.5 h-3.5" />
+                                <span className="text-sm font-medium">{formatDate(entry.date)}</span>
+                                {isToday(entry.date) && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 text-amber-600 bg-amber-50 ml-1">Today</Badge>
+                                )}
+                              </Link>
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <Users className="w-3.5 h-3.5 text-gray-400" />
+                                <span className="text-sm font-medium">{entry.customers_served}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right font-semibold text-sm" style={{ color: accent }}>{formatNum(entry.quantity_sold)}</TableCell>
+                            <TableCell className="text-right font-bold text-sm">{formatCurrency(entry.revenue)}</TableCell>
+                            <TableCell className="text-right font-mono text-sm text-gray-600">{formatNum(entry.opening_stock)}</TableCell>
+                            <TableCell className="text-right font-mono text-sm text-gray-600">{formatNum(entry.closing_stock)}</TableCell>
+                            <TableCell className="text-right text-sm">
+                              {entry.physical_closing_stock !== null ? (
+                                <span className="font-mono">{formatNum(entry.physical_closing_stock)}</span>
+                              ) : entry.customers_served > 0 ? (
+                                inlinePhysicalId === entry.id ? (
+                                  <div className="flex items-center gap-1 justify-end">
+                                    <Input
+                                      className="h-7 text-sm text-right w-24"
+                                      type="number"
+                                      value={inlinePhysicalVal}
+                                      onChange={(e) => setInlinePhysicalVal(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') saveInlinePhysical(entry.id)
+                                        if (e.key === 'Escape') { setInlinePhysicalId(null); setInlinePhysicalVal('') }
+                                      }}
+                                      autoFocus
+                                      placeholder={String(entry.closing_stock)}
+                                    />
+                                    <button type="button" onClick={() => saveInlinePhysical(entry.id)} disabled={savingPhysical || !inlinePhysicalVal}
+                                      className="p-1 text-green-500 hover:bg-green-50 rounded cursor-pointer disabled:opacity-50">
+                                      {savingPhysical ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => { setInlinePhysicalId(entry.id); setInlinePhysicalVal('') }}
+                                    className="text-gray-400 hover:text-[#780E20] text-xs underline decoration-dashed underline-offset-2 cursor-pointer"
+                                  >
+                                    Enter stock
+                                  </button>
+                                )
+                              ) : (
+                                <span className="text-gray-300">—</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right text-sm">
+                              {entry.physical_closing_stock !== null ? (
+                                Number(entry.shortage) > 0 ? (
+                                  <span className="text-red-600 font-semibold flex items-center justify-end gap-1">
+                                    <AlertTriangle className="w-3 h-3" />
+                                    -{formatNum(Number(entry.shortage))}
+                                  </span>
+                                ) : (
+                                  <span className="text-green-600 font-medium flex items-center justify-end gap-1">
+                                    <CheckCircle className="w-3 h-3" />
+                                    OK
+                                  </span>
+                                )
+                              ) : (
+                                <span className="text-gray-300">—</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right text-sm">{formatCurrency(entry.unit_price)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {/* ── Close Day Dialog ───────────────────────────────────────────────── */}
+        <Dialog open={showCloseDay} onOpenChange={setShowCloseDay}>
+          <DialogContent className="max-w-md !p-0 overflow-hidden">
+            <div className="px-7 pt-7 pb-5 border-b border-gray-100">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-amber-100 ring-1 ring-amber-200">
+                  <ClipboardCheck className="w-5 h-5 text-amber-600" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900">Close Day — {pageTitle}</h2>
+                  <p className="text-sm text-gray-400 mt-0.5">Record physical stock count</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-7 py-6 space-y-5">
+              <div className="p-4 bg-gray-50/80 rounded-2xl border border-gray-100 space-y-2.5">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Opening Stock</span>
+                  <span className="font-semibold">{formatNum(todayActivity?.opening_stock || 0)} {unit}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Total Sold ({todayCustomers} customers)</span>
+                  <span className="font-semibold" style={{ color: accent }}>-{formatNum(todaySold)} {unit}</span>
+                </div>
+                <div className="border-t border-gray-200 pt-2.5 flex justify-between">
+                  <span className="text-sm font-semibold text-gray-700">Expected Closing Stock</span>
+                  <span className="font-bold" style={{ color: accent }}>{formatNum(computedClosing)} {unit}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Physical Closing Stock <span className="text-red-400">*</span>
+                </label>
+                <Input
+                  type="number"
+                  value={physicalStock}
+                  onChange={(e) => setPhysicalStock(e.target.value)}
+                  placeholder="Actual stock count"
+                />
+                <p className="text-xs text-gray-400 mt-1.5">Enter the actual physical count of stock remaining</p>
+              </div>
+
+              {physicalStock && (
+                <div className={`p-4 rounded-2xl border space-y-2 ${
+                  shortageVal > 0.5
+                    ? 'bg-red-50/50 border-red-200'
+                    : 'bg-green-50/50 border-green-200'
+                }`}>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-medium text-gray-700">
+                      {shortageVal > 0.5 ? 'Shortage' : 'Status'}
+                    </span>
+                    {shortageVal > 0.5 ? (
+                      <span className="font-bold text-red-600 flex items-center gap-1.5">
+                        <AlertTriangle className="w-4 h-4" />
+                        -{formatNum(shortageVal)} {unit}
+                      </span>
+                    ) : (
+                      <span className="font-bold text-green-600 flex items-center gap-1.5">
+                        <CheckCircle className="w-4 h-4" />
+                        No shortage
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-7 py-5 bg-gray-50/80 rounded-b-2xl flex justify-end gap-3 border-t border-gray-100">
+              <Button variant="outline" className="rounded-xl" onClick={() => setShowCloseDay(false)} disabled={closingDay}>
+                Cancel
+              </Button>
+              <Button className="rounded-xl" onClick={handleCloseDay} loading={closingDay} disabled={!physicalStock}>
+                Record Physical Stock
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </AppLayout>
+  )
+}
