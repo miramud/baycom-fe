@@ -84,10 +84,10 @@ const PAYMENT_METHODS = [
 const PAGE_SIZE = 10
 type TabKey = 'payments' | 'customer-payments' | 'debtors' | 'supplier-payments'
 const TABS: { key: TabKey; label: string; icon: typeof CreditCard }[] = [
-  { key: 'payments', label: 'All Payments', icon: CreditCard },
   { key: 'customer-payments', label: 'Sales Earnings', icon: Users },
   { key: 'debtors', label: 'Debtors', icon: AlertTriangle },
   { key: 'supplier-payments', label: 'Supplier Spending', icon: Truck },
+  { key: 'payments', label: 'All Payments', icon: CreditCard },
 ]
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -146,7 +146,7 @@ const emptyForm = {
 
 export default function PaymentsPage() {
   const { addToast } = useToast()
-  const [activeTab, setActiveTab] = useState<TabKey>('payments')
+  const [activeTab, setActiveTab] = useState<TabKey>('customer-payments')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
