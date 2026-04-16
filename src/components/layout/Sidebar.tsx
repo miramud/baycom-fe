@@ -65,59 +65,6 @@ const navigationSections = [
     ] as NavItem[],
   },
   {
-    title: 'FINANCE',
-    items: [
-      {
-        label: 'Expenses',
-        href: '/finance/expenses',
-        icon: DollarSign,
-        color: 'from-amber-600 to-amber-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
-      },
-      {
-        label: 'Payments',
-        href: '/finance/payments',
-        icon: Banknote,
-        color: 'from-amber-600 to-amber-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
-      },
-    ] as NavItem[],
-  },
-  {
-    title: 'INVENTORY',
-    items: [
-      {
-        label: 'Stock Ledger',
-        href: '/inventory/stock-ledger',
-        icon: BookOpen,
-        color: 'from-[#780E20] to-[#9a1a30]',
-      },
-      {
-        label: 'Batch Tracking',
-        href: '/inventory/batches',
-        icon: Warehouse,
-        color: 'from-[#780E20] to-[#9a1a30]',
-      },
-      {
-        label: 'Daily Stock Control',
-        href: '/inventory/daily-stock',
-        icon: ClipboardList,
-        color: 'from-[#780E20] to-[#9a1a30]',
-      },
-    ] as NavItem[],
-  },
-  {
-    title: 'CUSTOMERS',
-    items: [
-      {
-        label: 'Customers',
-        href: '/customers',
-        icon: UserCircle,
-        color: 'from-[#780E20] to-[#9a1a30]',
-      },
-    ] as NavItem[],
-  },
-  {
     title: 'OPERATIONS',
     items: [
       {
@@ -127,10 +74,8 @@ const navigationSections = [
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
           { label: 'AGO Peddling', href: '/operations/peddling/ago', icon: Fuel },
-          { label: 'PMS Peddling', href: '/operations/peddling/pms', icon: Fuel },
           { label: 'DPK Peddling', href: '/operations/peddling/dpk', icon: Flame },
           { label: 'LPG Peddling', href: '/operations/peddling/lpg', icon: Flame },
-          { label: 'Lubricant Peddling', href: '/operations/peddling/lubricant', icon: Droplets },
         ],
       },
       {
@@ -140,10 +85,8 @@ const navigationSections = [
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
           { label: 'AGO Trading', href: '/operations/trading/ago', icon: Fuel },
-          { label: 'PMS Trading', href: '/operations/trading/pms', icon: Fuel },
           { label: 'DPK Trading', href: '/operations/trading/dpk', icon: Flame },
           { label: 'LPG Trading', href: '/operations/trading/lpg', icon: Flame },
-          { label: 'Lubricant Trading', href: '/operations/trading/lubricant', icon: Droplets },
         ],
       },
       {
@@ -201,6 +144,59 @@ const navigationSections = [
         label: 'Supplier Management',
         href: '/procurement/suppliers',
         icon: Building2,
+        color: 'from-[#780E20] to-[#9a1a30]',
+      },
+    ] as NavItem[],
+  },
+  {
+    title: 'FINANCE',
+    items: [
+      {
+        label: 'Expenses',
+        href: '/finance/expenses',
+        icon: DollarSign,
+        color: 'from-amber-600 to-amber-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+      },
+      {
+        label: 'Payments',
+        href: '/finance/payments',
+        icon: Banknote,
+        color: 'from-amber-600 to-amber-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+      },
+    ] as NavItem[],
+  },
+  {
+    title: 'INVENTORY',
+    items: [
+      {
+        label: 'Stock Ledger',
+        href: '/inventory/stock-ledger',
+        icon: BookOpen,
+        color: 'from-[#780E20] to-[#9a1a30]',
+      },
+      {
+        label: 'Batch Tracking',
+        href: '/inventory/batches',
+        icon: Warehouse,
+        color: 'from-[#780E20] to-[#9a1a30]',
+      },
+      {
+        label: 'Daily Stock Control',
+        href: '/inventory/daily-stock',
+        icon: ClipboardList,
+        color: 'from-[#780E20] to-[#9a1a30]',
+      },
+    ] as NavItem[],
+  },
+  {
+    title: 'CUSTOMERS',
+    items: [
+      {
+        label: 'Customers',
+        href: '/customers',
+        icon: UserCircle,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
     ] as NavItem[],
