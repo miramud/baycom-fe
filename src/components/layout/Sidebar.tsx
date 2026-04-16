@@ -33,6 +33,7 @@ import {
   BookOpen,
   Droplets,
   Flame,
+  Bell,
 } from 'lucide-react'
 
 type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
@@ -51,6 +52,18 @@ interface NavItem {
 }
 
 const navigationSections = [
+  {
+    title: 'DASHBOARDS',
+    items: [
+      {
+        label: 'Executive Dashboard',
+        href: '/reports/executive-dashboard',
+        icon: BarChart3,
+        color: 'from-[#780E20] to-[#9a1a30]',
+        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
+      },
+    ] as NavItem[],
+  },
   {
     title: 'FINANCE',
     items: [
@@ -225,7 +238,6 @@ const navigationSections = [
           { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse },
           { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp },
           { label: 'P&L Reports', href: '/reports/pnl', icon: PieChart },
-          { label: 'Executive Dashboard', href: '/reports/executive-dashboard', icon: BarChart3 },
         ],
       },
     ] as NavItem[],
@@ -233,6 +245,19 @@ const navigationSections = [
   {
     title: 'SYSTEM',
     items: [
+      {
+        label: 'Notifications',
+        href: '/notifications',
+        icon: Bell,
+        color: 'from-[#D6892E] to-[#c47a24]',
+      },
+      {
+        label: 'Activity Log',
+        href: '/activity-log',
+        icon: Activity,
+        color: 'from-slate-600 to-slate-700',
+        roles: ADMIN_ROLES,
+      },
       {
         label: 'Users & Roles',
         href: '/users',

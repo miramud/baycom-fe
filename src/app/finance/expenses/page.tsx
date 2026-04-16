@@ -12,7 +12,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
+import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
+import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import {
   Plus,
@@ -186,6 +188,15 @@ export default function ExpensesPage() {
   const createMutation = useApiCreate<Expense>('expenses/', 'expenses')
   const updateMutation = useApiUpdate<Expense>('expenses/', 'expenses')
 
+  // Auto-computed summary from backend
+  const { data: summaryData } = useQuery<{
+    total_expenses: number; auto_tracked: number; manual_expenses: number
+    by_category: { id: number; name: string; amount: number }[]
+  }>({
+    queryKey: ['expenses-summary'],
+    queryFn: () => api.get('expenses/summary/'),
+  })
+
   const expenses = data?.results ?? []
   const totalCount = data?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
@@ -204,11 +215,11 @@ export default function ExpensesPage() {
     )
   }, [formActivity, allVehicles])
 
-  // Summary stats
+  // Summary stats from backend
+  const monthTotal = summaryData?.total_expenses ?? 0
+  const autoTracked = summaryData?.auto_tracked ?? 0
+  const manualExpenses = summaryData?.manual_expenses ?? 0
   const pendingTotal = expenses.filter(e => e.status === 'pending').reduce((s, e) => s + Number(e.total_amount), 0)
-  const approvedTotal = expenses.filter(e => e.status === 'approved').reduce((s, e) => s + Number(e.total_amount), 0)
-  const currentMonth = new Date().toISOString().slice(0, 7)
-  const monthTotal = expenses.filter(e => e.date?.startsWith(currentMonth)).reduce((s, e) => s + Number(e.total_amount), 0)
 
   // Grand total for dialog form
   const lineTotal = (li: LineItemForm) => Number(li.unit_cost || 0) * Number(li.quantity || 0)
@@ -379,38 +390,30 @@ export default function ExpensesPage() {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card>
-            <CardContent className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-lg bg-amber-50">
-                <Clock className="w-6 h-6 text-amber-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Total Pending</p>
-                <p className="text-2xl font-bold text-gray-900">{formatCurrency(pendingTotal)}</p>
-              </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-gray-500 mb-1">Total This Month</p>
+              <p className="text-base font-bold text-[#780E20]">{formatCurrency(monthTotal)}</p>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-lg bg-[#164E20]/10">
-                <CheckCircle className="w-6 h-6 text-[#164E20]" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Total Approved</p>
-                <p className="text-2xl font-bold text-gray-900">{formatCurrency(approvedTotal)}</p>
-              </div>
+          <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-gray-500 mb-1">Auto-Tracked</p>
+              <p className="text-base font-bold text-[#D6892E]">{formatCurrency(autoTracked)}</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">Supplier + GRN + Trips</p>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-4 flex items-center gap-4">
-              <div className="p-3 rounded-lg bg-[#780E20]/10">
-                <Calendar className="w-6 h-6 text-[#780E20]" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Total This Month</p>
-                <p className="text-2xl font-bold text-gray-900">{formatCurrency(monthTotal)}</p>
-              </div>
+          <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-gray-500 mb-1">Manual Expenses</p>
+              <p className="text-base font-bold text-gray-900">{formatCurrency(manualExpenses)}</p>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm ring-1 ring-amber-100">
+            <CardContent className="p-4">
+              <p className="text-xs font-medium text-gray-500 mb-1">Pending Approval</p>
+              <p className="text-base font-bold text-amber-600">{formatCurrency(pendingTotal)}</p>
             </CardContent>
           </Card>
         </div>

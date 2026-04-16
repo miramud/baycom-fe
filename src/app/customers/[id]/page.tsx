@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Pagination } from '@/components/ui/Pagination'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import {
@@ -156,6 +157,10 @@ export default function CustomerDetailPage() {
   const params = useParams()
   const customerId = params.id as string
   const [filterType, setFilterType] = useState('all')
+  const [txnPage, setTxnPage] = useState(1)
+  const [salesPage, setSalesPage] = useState(1)
+  const TXN_PAGE_SIZE = 15
+  const SALES_PAGE_SIZE = 15
 
   // Fetch customer details
   const { data: customer, isLoading: customerLoading } = useQuery<Customer>({
@@ -173,20 +178,41 @@ export default function CustomerDetailPage() {
     enabled: !!customerId,
   })
 
+  // Fetch sales summary with entries
+  const { data: salesSummary } = useQuery<{
+    summary: { total_sales: number; total_paid: number; total_balance: number; total_entries: number; payment_rate_pct: number }
+    entries: {
+      id: number; date: string; activity_type: string; activity_type_display: string
+      customer_name: string; quantity: number; unit_price: number; total: number
+      cost_price: number | null; profit: number; amount_paid: number; balance: number
+      payment_status: string; recorded_by_name: string | null; created_at: string
+    }[]
+  }>({
+    queryKey: ['customer-sales-summary', customerId],
+    queryFn: () => api.get(`customers/${customerId}/sales-summary/`),
+    enabled: !!customerId,
+  })
+
   const transactions = transactionsData?.results ?? []
   const transactionCount = transactionsData?.count ?? transactions.length
 
-  const filteredTransactions = transactions.filter((t) => {
+  const allFilteredTransactions = transactions.filter((t) => {
     if (filterType === 'all') return true
     return t.transaction_type === filterType
   })
+  const txnTotalPages = Math.ceil(allFilteredTransactions.length / TXN_PAGE_SIZE)
+  const filteredTransactions = allFilteredTransactions.slice((txnPage - 1) * TXN_PAGE_SIZE, txnPage * TXN_PAGE_SIZE)
 
-  // Calculate summary stats
-  const totalSales = transactions
+  const allSalesEntries = salesSummary?.entries ?? []
+  const salesTotalPages = Math.ceil(allSalesEntries.length / SALES_PAGE_SIZE)
+  const paginatedSalesEntries = allSalesEntries.slice((salesPage - 1) * SALES_PAGE_SIZE, salesPage * SALES_PAGE_SIZE)
+
+  // Use sales summary for accurate numbers
+  const totalSales = salesSummary?.summary.total_sales ?? transactions
     .filter((t) => t.transaction_type === 'sale' || t.transaction_type === 'debit')
     .reduce((sum, t) => sum + (parseFloat(String(t.amount)) || 0), 0)
 
-  const totalPayments = transactions
+  const totalPayments = salesSummary?.summary.total_paid ?? transactions
     .filter((t) => t.transaction_type === 'payment' || t.transaction_type === 'credit')
     .reduce((sum, t) => sum + (parseFloat(String(t.amount)) || 0), 0)
 
@@ -456,6 +482,106 @@ export default function CustomerDetailPage() {
           </Card>
         </div>
 
+        {/* ── Sales Entries & Reconciliation ──────────────────────────── */}
+        {salesSummary && salesSummary.entries.length > 0 && (
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between flex-wrap gap-3">
+                <CardTitle className="flex items-center gap-2 text-gray-800">
+                  <Fuel className="w-5 h-5 text-[#D6892E]" />
+                  Sales & Payment Reconciliation
+                </CardTitle>
+                <div className="flex items-center gap-3 text-sm">
+                  <span className="text-gray-500">Total: <span className="font-bold text-gray-900">{formatCurrency(salesSummary.summary.total_sales)}</span></span>
+                  <span className="text-gray-500">Paid: <span className="font-bold text-[#164E20]">{formatCurrency(salesSummary.summary.total_paid)}</span></span>
+                  {salesSummary.summary.total_balance > 0 && (
+                    <span className="text-gray-500">Owing: <span className="font-bold text-red-600">{formatCurrency(salesSummary.summary.total_balance)}</span></span>
+                  )}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {/* Payment rate bar */}
+              <div className="mb-4 p-3 bg-gray-50 rounded-xl">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-medium text-gray-500">Payment Rate</span>
+                  <span className="text-xs font-bold text-gray-700">{salesSummary.summary.payment_rate_pct}%</span>
+                </div>
+                <div className="w-full bg-gray-200 rounded-full h-2.5">
+                  <div className="h-2.5 rounded-full transition-all" style={{
+                    width: `${Math.min(salesSummary.summary.payment_rate_pct, 100)}%`,
+                    backgroundColor: salesSummary.summary.payment_rate_pct >= 90 ? '#164E20' : salesSummary.summary.payment_rate_pct >= 50 ? '#D6892E' : '#dc2626',
+                  }} />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Operation</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead className="text-right">Paid</TableHead>
+                      <TableHead className="text-right">Balance</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedSalesEntries.map((e) => (
+                      <TableRow key={e.id}>
+                        <TableCell className="text-sm">{formatDate(e.date)}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">{e.activity_type_display}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-sm">{new Intl.NumberFormat('en-NG').format(e.quantity)}</TableCell>
+                        <TableCell className="text-right text-sm">{formatCurrency(e.unit_price)}</TableCell>
+                        <TableCell className="text-right font-semibold text-sm">{formatCurrency(e.total)}</TableCell>
+                        <TableCell className="text-right text-sm text-[#164E20]">{e.amount_paid > 0 ? formatCurrency(e.amount_paid) : <span className="text-gray-300">—</span>}</TableCell>
+                        <TableCell className="text-right text-sm">
+                          {e.balance > 0 ? (
+                            <span className="text-red-600 font-semibold">{formatCurrency(e.balance)}</span>
+                          ) : (
+                            <span className="text-green-600 font-semibold">{formatCurrency(0)}</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {e.payment_status === 'paid' ? (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-green-300 text-green-700 bg-green-50">Paid</Badge>
+                          ) : e.payment_status === 'partial' ? (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 text-amber-700 bg-amber-50">Partial</Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-red-300 text-red-700 bg-red-50">Unpaid</Badge>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {/* Totals */}
+                    <TableRow className="border-t-2 border-gray-200 bg-gray-50/50 font-semibold">
+                      <TableCell colSpan={4} className="text-gray-700">{salesSummary.summary.total_entries} sales</TableCell>
+                      <TableCell className="text-right text-[#780E20]">{formatCurrency(salesSummary.summary.total_sales)}</TableCell>
+                      <TableCell className="text-right text-[#164E20]">{formatCurrency(salesSummary.summary.total_paid)}</TableCell>
+                      <TableCell className="text-right">
+                        {salesSummary.summary.total_balance > 0 ? (
+                          <span className="text-red-600">{formatCurrency(salesSummary.summary.total_balance)}</span>
+                        ) : (
+                          <span className="text-green-600">{formatCurrency(0)}</span>
+                        )}
+                      </TableCell>
+                      <TableCell></TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+              {salesTotalPages > 1 && (
+                <Pagination currentPage={salesPage} totalPages={salesTotalPages} totalCount={allSalesEntries.length} pageSize={SALES_PAGE_SIZE} onPageChange={setSalesPage} className="mt-4" />
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Transactions Table */}
         <Card>
           <CardHeader>
@@ -556,6 +682,9 @@ export default function CustomerDetailPage() {
                   {filterType !== 'all' ? 'Try changing the filter type.' : 'This customer has no transaction history yet.'}
                 </p>
               </div>
+            )}
+            {txnTotalPages > 1 && (
+              <Pagination currentPage={txnPage} totalPages={txnTotalPages} totalCount={allFilteredTransactions.length} pageSize={TXN_PAGE_SIZE} onPageChange={setTxnPage} className="mt-4" />
             )}
           </CardContent>
         </Card>

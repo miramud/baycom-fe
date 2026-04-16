@@ -13,10 +13,13 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api-client'
+import { Pagination } from '@/components/ui/Pagination'
 import {
   Shield, Plus, Edit2, Trash2, Lock, Users, Check, Search,
   ChevronRight, Loader2,
 } from 'lucide-react'
+
+const PAGE_SIZE = 10
 
 interface Permission {
   id: number
@@ -64,6 +67,7 @@ export default function RolesPage() {
   const [formData, setFormData] = useState({ name: '', slug: '', description: '' })
   const [selectedPermissions, setSelectedPermissions] = useState<number[]>([])
   const [permSearch, setPermSearch] = useState('')
+  const [rolesPage, setRolesPage] = useState(1)
 
   // Fetch roles
   const { data: rolesData, isLoading: rolesLoading } = useApiList<Role>('roles', '/roles/', { search })
@@ -74,7 +78,9 @@ export default function RolesPage() {
     queryFn: () => api.get<{ results: Permission[] }>('/permissions/', { page_size: 100 }),
   })
 
-  const roles = (rolesData as any)?.results || []
+  const allRoles = (rolesData as any)?.results || []
+  const rolesTotalPages = Math.ceil(allRoles.length / PAGE_SIZE)
+  const roles = allRoles.slice((rolesPage - 1) * PAGE_SIZE, rolesPage * PAGE_SIZE)
   const allPermissions: Permission[] = (permsData as any)?.results || []
 
   // Group permissions by module
@@ -194,7 +200,7 @@ export default function RolesPage() {
             <CardContent className="p-4 flex items-center gap-4">
               <div className="p-3 bg-[#780E20]/10 rounded-xl"><Shield className="w-6 h-6 text-[#780E20]" /></div>
               <div>
-                <p className="text-2xl font-bold text-gray-900">{roles.length}</p>
+                <p className="text-2xl font-bold text-gray-900">{allRoles.length}</p>
                 <p className="text-sm text-gray-500">Total Roles</p>
               </div>
             </CardContent>
@@ -299,6 +305,11 @@ export default function RolesPage() {
                   ))}
                 </TableBody>
               </Table>
+            )}
+            {rolesTotalPages > 1 && (
+              <div className="p-4 border-t border-gray-100">
+                <Pagination currentPage={rolesPage} totalPages={rolesTotalPages} totalCount={allRoles.length} pageSize={PAGE_SIZE} onPageChange={setRolesPage} />
+              </div>
             )}
           </CardContent>
         </Card>

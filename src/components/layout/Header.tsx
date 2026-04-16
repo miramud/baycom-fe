@@ -116,7 +116,7 @@ export function Header({ onToggleSidebar }: HeaderProps) {
     enabled: showNotifications,
   })
 
-  const unreadCount = (unreadCountData as any)?.total ?? 0
+  const unreadCount = (unreadCountData as any)?.unread_count ?? (unreadCountData as any)?.total ?? 0
   const apiNotifications = extractResults(notificationsData).slice(0, 5)
 
   const handleLogout = async () => {

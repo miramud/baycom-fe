@@ -148,7 +148,7 @@ export default function DayDetailPage() {
   }
 
   const { activity: act, analytics: a, stock_reconciliation: stock, previous_day: prev, projection: proj, entries, batches } = data
-  const dayClosed = act.physical_closing_stock !== null
+  const dayClosed = act.physical_closing_stock !== null && act.physical_closing_stock !== undefined && String(act.physical_closing_stock) !== ''
 
   return (
     <AppLayout>
@@ -436,7 +436,7 @@ export default function DayDetailPage() {
                   <span className="font-semibold text-gray-700">Calculated Closing</span>
                   <span className="font-bold">{fmt(stock.calculated_closing)} {unitShort}</span>
                 </div>
-                {stock.physical_closing !== null && (
+                {stock.physical_closing !== null && stock.physical_closing !== undefined && (
                   <>
                     <div className="border-t pt-2 flex justify-between text-sm">
                       <span className="text-gray-500">Physical Closing</span>

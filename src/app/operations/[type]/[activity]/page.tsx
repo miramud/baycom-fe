@@ -11,7 +11,10 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/Toast'
+import { Pagination } from '@/components/ui/Pagination'
 import { CustomerSelect, type CustomerOption } from '@/components/ui/CustomerSelect'
+import { DepotSelect, type DepotOption } from '@/components/ui/DepotSelect'
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -61,12 +64,29 @@ const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Tr
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
+interface BatchOption {
+  id: number
+  batch_number: string
+  remaining_quantity: number
+  cost_per_unit: number
+  product: number
+  supplier_name: string
+}
+
 interface SaleEntryItem {
   id: number
   customer_name: string
   quantity: number
   unit_price: number
   total: number
+  amount_paid: number
+  balance: number
+  payment_status: 'paid' | 'partial' | 'unpaid'
+  customer: number | null
+  depot: number | null
+  depot_name: string | null
+  batch: number | null
+  batch_number: string | null
   created_at: string
 }
 
@@ -89,6 +109,10 @@ interface DailyActivityRecord {
 
 interface OpeningStockResponse {
   available_stock: string
+  yesterday_closing: number | null
+  yesterday_date: string | null
+  today_receipts: number
+  opening_stock: number
   today_waybill: string
   has_today_record: boolean
   today_activity: DailyActivityRecord | null
@@ -114,13 +138,26 @@ export default function OperationsActivityPage() {
   const [openingData, setOpeningData] = useState<OpeningStockResponse | null>(null)
   const [todayActivity, setTodayActivity] = useState<DailyActivityRecord | null>(null)
   const [openingLoading, setOpeningLoading] = useState(true)
+  const [showOpeningPopup, setShowOpeningPopup] = useState(false)
 
   // Add entry form
   const [entryCustomer, setEntryCustomer] = useState('')
   const [entryQuantity, setEntryQuantity] = useState('')
   const [entryPrice, setEntryPrice] = useState('')
+  const [entryAmountPaid, setEntryAmountPaid] = useState('')
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null)
   const [addingEntry, setAddingEntry] = useState(false)
   const [removingId, setRemovingId] = useState<number | null>(null)
+
+  // Depot & batch (trading only)
+  const [entryDepot, setEntryDepot] = useState('')
+  const [selectedDepotId, setSelectedDepotId] = useState<number | null>(null)
+  const [selectedBatchId, setSelectedBatchId] = useState<string>('')
+  const isTrading = type === 'trading'
+
+  // History pagination
+  const [historyPage, setHistoryPage] = useState(1)
+  const HISTORY_PAGE_SIZE = 15
 
   // Close day dialog
   const [showCloseDay, setShowCloseDay] = useState(false)
@@ -145,6 +182,38 @@ export default function OperationsActivityPage() {
     { page_size: 500, customer_type: customerType, is_active: true },
   )
   const customers = customersData?.results ?? []
+
+  // Fetch depots (trading only)
+  const { data: depotsData, refetch: refetchDepots } = useApiList<DepotOption>(
+    'depots',
+    'depots/',
+    { page_size: 500, is_active: true },
+  )
+  const depots = depotsData?.results ?? []
+
+  const handleCreateDepot = async (name: string): Promise<DepotOption | null> => {
+    try {
+      const newDepot = await api.post<DepotOption>('depots/', { name })
+      addToast({ type: 'success', title: 'Depot Added', message: `${name} has been added.` })
+      refetchDepots()
+      return newDepot as any
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create depot.' })
+      return null
+    }
+  }
+
+  // Fetch batches for this activity's product + BU (trading only)
+  const { data: batchesData } = useApiList<BatchOption>(
+    `batches-${activityType}`,
+    'inventory/batches/',
+    {
+      page_size: 100,
+      product: openingData?.product_id || '',
+      business_unit: openingData?.business_unit_id || '',
+    },
+  )
+  const batches = (batchesData?.results ?? []).filter(b => Number(b.remaining_quantity) > 0)
 
   const handleCreateCustomer = async (name: string): Promise<CustomerOption | null> => {
     try {
@@ -174,10 +243,12 @@ export default function OperationsActivityPage() {
     'sales/daily-activities/',
     listParams,
   )
-  const historyEntries = data?.results ?? []
+  const allHistoryEntries = data?.results ?? []
+  const historyTotalPages = Math.ceil(allHistoryEntries.length / HISTORY_PAGE_SIZE)
+  const historyEntries = allHistoryEntries.slice((historyPage - 1) * HISTORY_PAGE_SIZE, historyPage * HISTORY_PAGE_SIZE)
 
   // Fetch opening stock + today's activity
-  const fetchToday = async () => {
+  const fetchToday = async (showPopup = false) => {
     setOpeningLoading(true)
     try {
       const res = await api.get<OpeningStockResponse>('sales/daily-activities/opening-stock/', {
@@ -185,6 +256,7 @@ export default function OperationsActivityPage() {
       })
       setOpeningData(res as any)
       setTodayActivity((res as any).today_activity || null)
+      if (showPopup) setShowOpeningPopup(true)
     } catch {
       // Non-critical
     } finally {
@@ -192,7 +264,7 @@ export default function OperationsActivityPage() {
     }
   }
 
-  useEffect(() => { fetchToday() }, [activityType])
+  useEffect(() => { fetchToday(true) }, [activityType])
 
   const formatNum = (n: number) => new Intl.NumberFormat('en-NG').format(n)
   const todayStr = new Date().toISOString().split('T')[0]
@@ -206,8 +278,8 @@ export default function OperationsActivityPage() {
   const todayCustomers = todayEntries.length
 
   // Summary from history
-  const totalRevenue = historyEntries.reduce((s, e) => s + Number(e.revenue), 0)
-  const totalSold = historyEntries.reduce((s, e) => s + Number(e.quantity_sold), 0)
+  const totalRevenue = allHistoryEntries.reduce((s, e) => s + Number(e.revenue), 0)
+  const totalSold = allHistoryEntries.reduce((s, e) => s + Number(e.quantity_sold), 0)
 
   // ── Add sale entry ─────────────────────────────────────────────────────────
 
@@ -223,15 +295,25 @@ export default function OperationsActivityPage() {
 
     setAddingEntry(true)
     try {
-      const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', {
+      const payload: Record<string, any> = {
         activity_type: activityType,
         customer_name: entryCustomer.trim(),
+        customer_id: selectedCustomerId,
         quantity: entryQuantity,
         unit_price: entryPrice,
-      })
+        amount_paid: entryAmountPaid || '0',
+      }
+      if (isTrading) {
+        if (selectedDepotId) payload.depot_id = selectedDepotId
+        if (selectedBatchId) payload.batch_id = Number(selectedBatchId)
+      }
+      const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', payload)
       setTodayActivity(res as any)
       setEntryCustomer('')
       setEntryQuantity('')
+      setEntryAmountPaid('')
+      setSelectedCustomerId(null)
+      // Keep depot — usually same depot for the day
       // Keep price — usually same for the day
       addToast({ type: 'success', title: 'Sale Recorded', message: `${entryCustomer.trim()} — ${entryQuantity} ${unit}` })
       refetchHistory()
@@ -267,6 +349,7 @@ export default function OperationsActivityPage() {
   const [editCustomer, setEditCustomer] = useState('')
   const [editQty, setEditQty] = useState('')
   const [editPrice, setEditPrice] = useState('')
+  const [editAmountPaid, setEditAmountPaid] = useState('')
   const [updatingEntry, setUpdatingEntry] = useState(false)
 
   const startEdit = (entry: SaleEntryItem) => {
@@ -274,6 +357,7 @@ export default function OperationsActivityPage() {
     setEditCustomer(entry.customer_name)
     setEditQty(String(entry.quantity))
     setEditPrice(String(entry.unit_price))
+    setEditAmountPaid(String(entry.amount_paid || 0))
   }
 
   const cancelEdit = () => {
@@ -288,6 +372,7 @@ export default function OperationsActivityPage() {
         customer_name: editCustomer.trim(),
         quantity: editQty,
         unit_price: editPrice,
+        amount_paid: editAmountPaid || '0',
       })
       setTodayActivity(res as any)
       setEditingId(null)
@@ -440,8 +525,16 @@ export default function OperationsActivityPage() {
                     <CustomerSelect
                       customers={customers}
                       value={entryCustomer}
-                      onChange={setEntryCustomer}
-                      onCreateNew={handleCreateCustomer}
+                      onChange={(name) => {
+                        setEntryCustomer(name)
+                        const match = customers.find(c => c.name === name)
+                        setSelectedCustomerId(match?.id || null)
+                      }}
+                      onCreateNew={async (name) => {
+                        const c = await handleCreateCustomer(name)
+                        if (c) setSelectedCustomerId(c.id)
+                        return c
+                      }}
                       placeholder="Search customer..."
                     />
                   </div>
@@ -463,6 +556,15 @@ export default function OperationsActivityPage() {
                       onKeyDown={(e) => e.key === 'Enter' && handleAddEntry()}
                     />
                   </div>
+                  <div className="w-full sm:w-36">
+                    <Input
+                      type="number"
+                      value={entryAmountPaid}
+                      onChange={(e) => setEntryAmountPaid(e.target.value)}
+                      placeholder="Amt paid"
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddEntry()}
+                    />
+                  </div>
                   <Button
                     onClick={handleAddEntry}
                     loading={addingEntry}
@@ -473,10 +575,45 @@ export default function OperationsActivityPage() {
                     Add
                   </Button>
                 </div>
+                {/* Depot & Batch row — trading only */}
+                {isTrading && (
+                  <div className="flex flex-col sm:flex-row gap-3 mt-3">
+                    <div className="flex-1">
+                      <DepotSelect
+                        depots={depots}
+                        value={entryDepot}
+                        onChange={(name, id) => {
+                          setEntryDepot(name)
+                          setSelectedDepotId(id)
+                        }}
+                        onCreateNew={handleCreateDepot}
+                        placeholder="Search depot..."
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <Select value={selectedBatchId} onValueChange={setSelectedBatchId}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select batch (optional)" />
+                          <SelectContent>
+                            <SelectItem value="">No batch</SelectItem>
+                            {batches.map((b) => (
+                              <SelectItem key={b.id} value={String(b.id)}>
+                                {b.batch_number} — {Number(b.remaining_quantity).toLocaleString()} {unit} @ {formatCurrency(b.cost_per_unit)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </SelectTrigger>
+                      </Select>
+                    </div>
+                  </div>
+                )}
                 {entryQuantity && entryPrice && (
-                  <p className="text-xs text-gray-400 mt-2">
-                    Total: <span className="font-semibold text-gray-600">{formatCurrency(Number(entryQuantity) * Number(entryPrice))}</span>
-                  </p>
+                  <div className="flex items-center gap-4 text-xs text-gray-400 mt-2">
+                    <span>Total: <span className="font-semibold text-gray-600">{formatCurrency(Number(entryQuantity) * Number(entryPrice))}</span></span>
+                    {entryAmountPaid && Number(entryAmountPaid) < Number(entryQuantity) * Number(entryPrice) && (
+                      <span>Balance: <span className="font-semibold text-red-500">{formatCurrency(Number(entryQuantity) * Number(entryPrice) - Number(entryAmountPaid))}</span></span>
+                    )}
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -502,9 +639,13 @@ export default function OperationsActivityPage() {
                         <TableRow>
                           <TableHead className="w-8">#</TableHead>
                           <TableHead>Customer</TableHead>
+                          {isTrading && <TableHead>Depot</TableHead>}
+                          {isTrading && <TableHead>Batch</TableHead>}
                           <TableHead className="text-right">Quantity</TableHead>
                           <TableHead className="text-right">Price/{unit === 'Kg' ? 'Kg' : 'Ltr'}</TableHead>
                           <TableHead className="text-right">Total</TableHead>
+                          <TableHead className="text-right">Paid</TableHead>
+                          <TableHead className="text-right">Balance</TableHead>
                           <TableHead className="w-10"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -523,6 +664,16 @@ export default function OperationsActivityPage() {
                                 <span className="font-medium text-gray-900">{entry.customer_name}</span>
                               )}
                             </TableCell>
+                            {isTrading && (
+                              <TableCell>
+                                <span className="text-sm text-gray-600">{entry.depot_name || <span className="text-gray-300">—</span>}</span>
+                              </TableCell>
+                            )}
+                            {isTrading && (
+                              <TableCell>
+                                <span className="text-xs font-mono text-gray-500">{entry.batch_number || <span className="text-gray-300">—</span>}</span>
+                              </TableCell>
+                            )}
                             <TableCell className="text-right">
                               {isEditing ? (
                                 <Input className="h-8 text-sm text-right w-24 ml-auto" type="number" value={editQty} onChange={(e) => setEditQty(e.target.value)} />
@@ -543,6 +694,32 @@ export default function OperationsActivityPage() {
                                 ? formatCurrency(Number(editQty || 0) * Number(editPrice || 0))
                                 : formatCurrency(entry.total)
                               }
+                            </TableCell>
+                            <TableCell className="text-right text-sm">
+                              {isEditing ? (
+                                <Input
+                                  className="h-8 text-sm text-right w-28 ml-auto"
+                                  type="number"
+                                  value={editAmountPaid}
+                                  onChange={(e) => setEditAmountPaid(e.target.value)}
+                                  onKeyDown={(e) => e.key === 'Enter' && saveEdit()}
+                                  placeholder="0"
+                                />
+                              ) : (
+                                <span className="text-[#164E20] font-medium">{entry.amount_paid > 0 ? formatCurrency(entry.amount_paid) : <span className="text-gray-300">—</span>}</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right text-sm">
+                              {(() => {
+                                const bal = isEditing
+                                  ? (Number(editQty || 0) * Number(editPrice || 0)) - Number(editAmountPaid || 0)
+                                  : entry.balance
+                                return bal > 0 ? (
+                                  <span className="text-red-500 font-semibold">{formatCurrency(bal)}</span>
+                                ) : (
+                                  <span className="text-green-600 font-semibold">{formatCurrency(0)}</span>
+                                )
+                              })()}
                             </TableCell>
                             <TableCell>
                               {dayClosed ? null : isEditing ? (
@@ -576,11 +753,22 @@ export default function OperationsActivityPage() {
                         <TableRow className="border-t-2 border-gray-200 bg-gray-50/50">
                           <TableCell></TableCell>
                           <TableCell className="font-semibold text-gray-700">{todayCustomers} customers</TableCell>
+                          {isTrading && <TableCell></TableCell>}
+                          {isTrading && <TableCell></TableCell>}
                           <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatNum(todaySold)}</TableCell>
                           <TableCell className="text-right text-sm text-gray-500">
                             avg {todayActivity?.unit_price ? formatCurrency(todayActivity.unit_price) : '-'}
                           </TableCell>
                           <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatCurrency(todayRevenue)}</TableCell>
+                          <TableCell className="text-right text-sm font-semibold text-[#164E20]">
+                            {formatCurrency(todayEntries.reduce((s, e) => s + (e.amount_paid || 0), 0))}
+                          </TableCell>
+                          <TableCell className="text-right text-sm font-semibold text-red-500">
+                            {(() => {
+                              const totalBal = todayEntries.reduce((s, e) => s + (e.balance || 0), 0)
+                              return totalBal > 0 ? formatCurrency(totalBal) : ''
+                            })()}
+                          </TableCell>
                           <TableCell></TableCell>
                         </TableRow>
                       </TableBody>
@@ -606,7 +794,7 @@ export default function OperationsActivityPage() {
                     <Loader2 className="w-8 h-8 animate-spin" style={{ color: accent }} />
                     <span className="ml-3 text-gray-500">Loading sales data...</span>
                   </div>
-                ) : historyEntries.length === 0 ? (
+                ) : allHistoryEntries.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-gray-500">
                     <Package className="w-12 h-12 mb-3 text-gray-200" />
                     <p className="text-lg font-medium">No sales recorded yet</p>
@@ -714,6 +902,9 @@ export default function OperationsActivityPage() {
                     </Table>
                   </div>
                 )}
+                {historyTotalPages > 1 && (
+                  <Pagination currentPage={historyPage} totalPages={historyTotalPages} totalCount={allHistoryEntries.length} pageSize={HISTORY_PAGE_SIZE} onPageChange={setHistoryPage} className="mt-4" />
+                )}
               </CardContent>
             </Card>
           </>
@@ -795,6 +986,87 @@ export default function OperationsActivityPage() {
               </Button>
               <Button className="rounded-xl" onClick={handleCloseDay} loading={closingDay} disabled={!physicalStock}>
                 Record Physical Stock
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* ── Opening Stock Popup ─────────────────────────────────────────── */}
+        <Dialog open={showOpeningPopup} onOpenChange={setShowOpeningPopup}>
+          <DialogContent className="max-w-md !p-0 overflow-hidden">
+            {/* Header */}
+            <div className={`px-7 pt-8 pb-6 text-center`} style={{ background: `linear-gradient(to bottom right, ${accent}12, ${accent}04)` }}>
+              <div className="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-5 shadow-sm"
+                style={{ background: `linear-gradient(to bottom right, ${accent}30, ${accent}15)`, boxShadow: `0 0 0 1px ${accent}15` }}>
+                <ProductIcon className="w-7 h-7" style={{ color: accent }} />
+              </div>
+              <h2 className="text-xl font-bold text-gray-900">{pageTitle}</h2>
+              <p className="text-gray-500 text-sm mt-1.5">
+                {new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              </p>
+            </div>
+
+            <div className="px-7 py-6">
+              {openingData ? (
+                <div className="space-y-3 mb-7">
+                  {/* Yesterday's Closing */}
+                  {openingData.yesterday_closing !== null && (
+                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                      <div>
+                        <span className="text-sm font-medium text-gray-600">Yesterday&apos;s Closing</span>
+                        {openingData.yesterday_date && (
+                          <p className="text-[11px] text-gray-400 mt-0.5">{formatDate(openingData.yesterday_date)}</p>
+                        )}
+                      </div>
+                      <span className="font-bold text-lg text-gray-900">{formatNum(openingData.yesterday_closing)} <span className="text-xs font-normal text-gray-400">{unit}</span></span>
+                    </div>
+                  )}
+
+                  {/* Today's New Stock */}
+                  {openingData.today_receipts > 0 && (
+                    <div className="flex items-center justify-between p-4 bg-[#164E20]/[0.04] border border-[#164E20]/15 rounded-2xl">
+                      <div>
+                        <span className="text-sm font-medium text-[#164E20]">New Stock Added Today</span>
+                        <p className="text-[11px] text-gray-400 mt-0.5">From GRN / Waybill</p>
+                      </div>
+                      <span className="font-bold text-lg text-[#164E20]">+{formatNum(openingData.today_receipts)} <span className="text-xs font-normal text-gray-400">{unit}</span></span>
+                    </div>
+                  )}
+
+                  {/* Today's Opening Stock */}
+                  <div className="flex items-center justify-between p-5 rounded-2xl border"
+                    style={{ backgroundColor: `${accent}06`, borderColor: `${accent}20` }}>
+                    <div>
+                      <span className="text-sm font-semibold" style={{ color: accent }}>Today&apos;s Opening Stock</span>
+                      {openingData.product_name && (
+                        <p className="text-[11px] text-gray-400 mt-0.5">{openingData.product_name} in {openingData.business_unit_name}</p>
+                      )}
+                    </div>
+                    <div className="text-right">
+                      <span className="font-bold text-2xl tracking-tight" style={{ color: accent }}>
+                        {formatNum(openingData.opening_stock)}
+                      </span>
+                      <span className="text-xs text-gray-400 font-normal ml-1.5">{unit}</span>
+                    </div>
+                  </div>
+
+                  {/* Breakdown note */}
+                  {openingData.yesterday_closing !== null && (
+                    <p className="text-[11px] text-gray-400 text-center">
+                      {formatNum(openingData.yesterday_closing)} (prev closing)
+                      {openingData.today_receipts > 0 && ` + ${formatNum(openingData.today_receipts)} (new stock)`}
+                      {' = '}{formatNum(openingData.opening_stock)} opening
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="py-10">
+                  <Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-300" />
+                </div>
+              )}
+
+              <Button className="w-full h-11 rounded-xl" onClick={() => setShowOpeningPopup(false)}>
+                Start Recording Sales
               </Button>
             </div>
           </DialogContent>

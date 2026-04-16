@@ -130,7 +130,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-gray-500">Monthly Revenue</p>
-                      <p className="text-2xl font-bold text-gray-900 tracking-tight">
+                      <p className="text-lg font-bold text-gray-900 tracking-tight">
                         {formatCurrency(stats.monthly_revenue)}
                       </p>
                       <p className="text-xs text-gray-400">
@@ -150,7 +150,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-gray-500">Inventory Value</p>
-                      <p className="text-2xl font-bold text-gray-900 tracking-tight">
+                      <p className="text-lg font-bold text-gray-900 tracking-tight">
                         {formatCurrency(stats.inventory_value)}
                       </p>
                       <p className="text-xs text-gray-400">Active batches in stock</p>
@@ -168,7 +168,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-gray-500">Gross Margin</p>
-                      <p className={`text-2xl font-bold tracking-tight ${stats.gross_margin >= 0 ? 'text-[#164E20]' : 'text-red-600'}`}>
+                      <p className={`text-lg font-bold tracking-tight ${stats.gross_margin >= 0 ? 'text-[#164E20]' : 'text-red-600'}`}>
                         {formatCurrency(stats.gross_margin)}
                       </p>
                       <p className="text-xs text-gray-400">
@@ -192,7 +192,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between">
                     <div className="space-y-2">
                       <p className="text-sm font-medium text-gray-500">Pump Sales Today</p>
-                      <p className="text-2xl font-bold text-gray-900 tracking-tight">
+                      <p className="text-lg font-bold text-gray-900 tracking-tight">
                         {formatCurrency(stats.pump_sales_today)}
                       </p>
                       <p className="text-xs text-gray-400">Filling station revenue</p>
@@ -212,7 +212,7 @@ export default function DashboardPage() {
                   <Users className="w-4.5 h-4.5 text-[#780E20]" />
                 </div>
                 <div>
-                  <p className="text-xl font-bold text-gray-900">{formatNumber(stats.active_customers)}</p>
+                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.active_customers)}</p>
                   <p className="text-xs text-gray-500">Active Customers</p>
                 </div>
               </div>
@@ -221,7 +221,7 @@ export default function DashboardPage() {
                   <Truck className="w-4.5 h-4.5 text-[#D6892E]" />
                 </div>
                 <div>
-                  <p className="text-xl font-bold text-gray-900">{formatNumber(stats.active_trips)}</p>
+                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.active_trips)}</p>
                   <p className="text-xs text-gray-500">Active Trips</p>
                 </div>
               </div>
@@ -230,7 +230,7 @@ export default function DashboardPage() {
                   <FileText className="w-4.5 h-4.5 text-amber-600" />
                 </div>
                 <div>
-                  <p className="text-xl font-bold text-gray-900">{formatNumber(stats.pending_memos)}</p>
+                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.pending_memos)}</p>
                   <p className="text-xs text-gray-500">Pending Memos</p>
                 </div>
               </div>
@@ -239,7 +239,7 @@ export default function DashboardPage() {
                   <ClipboardList className="w-4.5 h-4.5 text-[#164E20]" />
                 </div>
                 <div>
-                  <p className="text-xl font-bold text-gray-900">{formatNumber(stats.active_pos)}</p>
+                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.active_pos)}</p>
                   <p className="text-xs text-gray-500">Active POs</p>
                 </div>
               </div>
