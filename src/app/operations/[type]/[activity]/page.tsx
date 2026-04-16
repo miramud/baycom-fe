@@ -14,7 +14,7 @@ import { useToast } from '@/components/ui/Toast'
 import { Pagination } from '@/components/ui/Pagination'
 import { CustomerSelect, type CustomerOption } from '@/components/ui/CustomerSelect'
 import { DepotSelect, type DepotOption } from '@/components/ui/DepotSelect'
-import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
+import { BatchSelect, type BatchOption } from '@/components/ui/BatchSelect'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -64,13 +64,9 @@ const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Tr
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-interface BatchOption {
+interface SimpleBatchOption {
   id: number
-  batch_number: string
-  remaining_quantity: number
-  cost_per_unit: number
-  product: number
-  supplier_name: string
+  title: string
 }
 
 interface SaleEntryItem {
@@ -152,7 +148,8 @@ export default function OperationsActivityPage() {
   // Depot & batch (trading only)
   const [entryDepot, setEntryDepot] = useState('')
   const [selectedDepotId, setSelectedDepotId] = useState<number | null>(null)
-  const [selectedBatchId, setSelectedBatchId] = useState<string>('')
+  const [entryBatch, setEntryBatch] = useState('')
+  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null)
   const isTrading = type === 'trading'
 
   // History pagination
@@ -203,17 +200,25 @@ export default function OperationsActivityPage() {
     }
   }
 
-  // Fetch batches for this activity's product + BU (trading only)
-  const { data: batchesData } = useApiList<BatchOption>(
-    `batches-${activityType}`,
-    'inventory/batches/',
-    {
-      page_size: 100,
-      product: openingData?.product_id || '',
-      business_unit: openingData?.business_unit_id || '',
-    },
+  // Fetch batches (trading only)
+  const { data: batchesData, refetch: refetchBatches } = useApiList<SimpleBatchOption>(
+    'batches',
+    'batches/',
+    { page_size: 500, is_active: true },
   )
-  const batches = (batchesData?.results ?? []).filter(b => Number(b.remaining_quantity) > 0)
+  const batches = batchesData?.results ?? []
+
+  const handleCreateBatch = async (title: string): Promise<BatchOption | null> => {
+    try {
+      const newBatch = await api.post<BatchOption>('batches/', { title })
+      addToast({ type: 'success', title: 'Batch Added', message: `${title} has been added.` })
+      refetchBatches()
+      return newBatch as any
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create batch.' })
+      return null
+    }
+  }
 
   const handleCreateCustomer = async (name: string): Promise<CustomerOption | null> => {
     try {
@@ -305,7 +310,7 @@ export default function OperationsActivityPage() {
       }
       if (isTrading) {
         if (selectedDepotId) payload.depot_id = selectedDepotId
-        if (selectedBatchId) payload.batch_id = Number(selectedBatchId)
+        if (selectedBatchId) payload.batch_id = selectedBatchId
       }
       const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', payload)
       setTodayActivity(res as any)
@@ -591,19 +596,16 @@ export default function OperationsActivityPage() {
                       />
                     </div>
                     <div className="flex-1">
-                      <Select value={selectedBatchId} onValueChange={setSelectedBatchId}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select batch (optional)" />
-                          <SelectContent>
-                            <SelectItem value="">No batch</SelectItem>
-                            {batches.map((b) => (
-                              <SelectItem key={b.id} value={String(b.id)}>
-                                {b.batch_number} — {Number(b.remaining_quantity).toLocaleString()} {unit} @ {formatCurrency(b.cost_per_unit)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </SelectTrigger>
-                      </Select>
+                      <BatchSelect
+                        batches={batches}
+                        value={entryBatch}
+                        onChange={(title, id) => {
+                          setEntryBatch(title)
+                          setSelectedBatchId(id)
+                        }}
+                        onCreateNew={handleCreateBatch}
+                        placeholder="Search batch..."
+                      />
                     </div>
                   </div>
                 )}
