@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatCurrency } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   ArrowLeft,
   Plus,
@@ -147,7 +148,7 @@ export default function CreateMemoPage() {
         }
       },
       onError: (error: any) => {
-        addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create supplier.' })
+        addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create supplier.') })
       },
     })
   }
@@ -213,7 +214,7 @@ export default function CreateMemoPage() {
           router.push('/procurement/memos')
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create memo.' })
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create memo.') })
         },
       }
     )

@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { formatCurrency } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { Plus, Search, Pencil, Trash2, Package, Loader2 } from 'lucide-react'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -137,7 +138,7 @@ export default function ItemsPage() {
             setDialogOpen(false)
           },
           onError: (error: any) => {
-            addToast({ type: 'error', title: 'Update Failed', message: error?.message || 'Could not update item.' })
+            addToast({ type: 'error', title: 'Update Failed', message: extractErrorMessage(error, 'Could not update item.') })
           },
         }
       )
@@ -148,7 +149,7 @@ export default function ItemsPage() {
           setDialogOpen(false)
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Creation Failed', message: error?.message || 'Could not create item.' })
+          addToast({ type: 'error', title: 'Creation Failed', message: extractErrorMessage(error, 'Could not create item.') })
         },
       })
     }
@@ -162,7 +163,7 @@ export default function ItemsPage() {
         setDeleteTarget(null)
       },
       onError: (error: any) => {
-        addToast({ type: 'error', title: 'Delete Failed', message: error?.message || 'Could not delete item.' })
+        addToast({ type: 'error', title: 'Delete Failed', message: extractErrorMessage(error, 'Could not delete item.') })
         setDeleteTarget(null)
       },
     })

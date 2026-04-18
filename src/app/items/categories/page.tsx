@@ -14,6 +14,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { Plus, Pencil, Trash2, Fuel, Wrench, ShoppingBag, Loader2, Tag } from 'lucide-react'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -110,7 +111,7 @@ export default function ItemCategoriesPage() {
             setDialogOpen(false)
           },
           onError: (error: any) => {
-            addToast({ type: 'error', title: 'Update Failed', message: error?.message || 'Could not update category.' })
+            addToast({ type: 'error', title: 'Update Failed', message: extractErrorMessage(error, 'Could not update category.') })
           },
         }
       )
@@ -121,7 +122,7 @@ export default function ItemCategoriesPage() {
           setDialogOpen(false)
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Creation Failed', message: error?.message || 'Could not create category.' })
+          addToast({ type: 'error', title: 'Creation Failed', message: extractErrorMessage(error, 'Could not create category.') })
         },
       })
     }
@@ -135,7 +136,7 @@ export default function ItemCategoriesPage() {
         setDeleteTarget(null)
       },
       onError: (error: any) => {
-        addToast({ type: 'error', title: 'Delete Failed', message: error?.message || 'Could not delete category.' })
+        addToast({ type: 'error', title: 'Delete Failed', message: extractErrorMessage(error, 'Could not delete category.') })
         setDeleteTarget(null)
       },
     })

@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Building2,
   Plus,
@@ -116,7 +117,7 @@ export default function BusinessUnitsPage() {
             setDialogOpen(false)
           },
           onError: (error: any) => {
-            addToast({ type: 'error', title: 'Update Failed', message: error?.message || 'Could not update business unit.' })
+            addToast({ type: 'error', title: 'Update Failed', message: extractErrorMessage(error, 'Could not update business unit.') })
           },
         }
       )
@@ -127,7 +128,7 @@ export default function BusinessUnitsPage() {
           setDialogOpen(false)
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Creation Failed', message: error?.message || 'Could not create business unit.' })
+          addToast({ type: 'error', title: 'Creation Failed', message: extractErrorMessage(error, 'Could not create business unit.') })
         },
       })
     }
@@ -141,7 +142,7 @@ export default function BusinessUnitsPage() {
         setDeleteTarget(null)
       },
       onError: (error: any) => {
-        addToast({ type: 'error', title: 'Delete Failed', message: error?.message || 'Could not delete business unit.' })
+        addToast({ type: 'error', title: 'Delete Failed', message: extractErrorMessage(error, 'Could not delete business unit.') })
         setDeleteTarget(null)
       },
     })

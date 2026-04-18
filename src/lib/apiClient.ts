@@ -24,13 +24,13 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 )
 
-// Response interceptor — handle 401, attempt token refresh
+// Response interceptor — handle 401, normalise error shapes
 apiClient.interceptors.response.use(
   (response) => response.data,
   async (error) => {
     const originalRequest = error.config
 
-    // If 401 and we haven't already retried, attempt token refresh
+    // 401 → try silent refresh, else boot to login
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true
 
@@ -48,12 +48,9 @@ apiClient.interceptors.response.use(
           if (typeof window !== 'undefined') {
             localStorage.setItem('auth_token', newAccessToken)
           }
-
-          // Retry the original request with the new token
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
           return apiClient(originalRequest)
         } catch {
-          // Refresh failed — clear auth and redirect to login
           if (typeof window !== 'undefined') {
             localStorage.removeItem('auth_token')
             localStorage.removeItem('refresh_token')
@@ -62,7 +59,6 @@ apiClient.interceptors.response.use(
           }
         }
       } else {
-        // No refresh token — redirect to login
         if (typeof window !== 'undefined') {
           localStorage.removeItem('auth_token')
           localStorage.removeItem('auth_user')
@@ -71,7 +67,37 @@ apiClient.interceptors.response.use(
       }
     }
 
-    return Promise.reject(error.response?.data || error)
+    // Normalise the rejection so every `catch` downstream sees a useful detail.
+    // Order of preference:
+    //   1. Backend response body (DRF/DomainException shape) — pass through
+    //   2. Network error (request fired, no response) → friendly message
+    //   3. Status-based fallback
+    const data = error.response?.data
+    if (data && typeof data === 'object') {
+      return Promise.reject(data)
+    }
+    if (data && typeof data === 'string') {
+      return Promise.reject({ detail: data })
+    }
+
+    if (!error.response && error.request) {
+      return Promise.reject({
+        detail: "Can't reach the server. Check your internet connection and try again.",
+      })
+    }
+
+    const status = error.response?.status
+    if (status === 403) {
+      return Promise.reject({ detail: "You don't have permission to perform this action." })
+    }
+    if (status === 404) {
+      return Promise.reject({ detail: 'The requested resource was not found.' })
+    }
+    if (status && status >= 500) {
+      return Promise.reject({ detail: 'Server error. Please try again in a moment.' })
+    }
+
+    return Promise.reject({ detail: error.message || 'The request failed. Please try again.' })
   }
 )
 

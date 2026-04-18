@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatCurrency, formatNumber, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Fuel,
   Plus,
@@ -128,7 +129,7 @@ export default function PumpSalesPage() {
           setDialogOpen(false)
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not save reading.' })
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not save reading.') })
         },
       }
     )

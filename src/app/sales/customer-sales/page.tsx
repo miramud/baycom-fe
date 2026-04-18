@@ -14,6 +14,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Plus,
   Search,
@@ -158,7 +159,7 @@ export default function CustomerSalesPage() {
           setDialogOpen(false)
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create order.' })
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create order.') })
         },
       }
     )
@@ -172,7 +173,7 @@ export default function CustomerSalesPage() {
           addToast({ type: 'success', title: 'Status Updated', message: `Order status changed to ${newStatus}.` })
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not update status.' })
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not update status.') })
         },
       }
     )

@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Users,
   UserPlus,
@@ -144,7 +145,7 @@ export default function UsersPage() {
             setDialogOpen(false)
           },
           onError: (error: any) => {
-            addToast({ type: 'error', title: 'Update Failed', message: error?.message || 'Could not update user.' })
+            addToast({ type: 'error', title: 'Update Failed', message: extractErrorMessage(error, 'Could not update user.') })
           },
         }
       )
@@ -159,7 +160,7 @@ export default function UsersPage() {
           setDialogOpen(false)
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Creation Failed', message: error?.message || 'Could not create user.' })
+          addToast({ type: 'error', title: 'Creation Failed', message: extractErrorMessage(error, 'Could not create user.') })
         },
       })
     }
@@ -173,7 +174,7 @@ export default function UsersPage() {
         setDeleteTarget(null)
       },
       onError: (error: any) => {
-        addToast({ type: 'error', title: 'Delete Failed', message: error?.message || 'Could not delete user.' })
+        addToast({ type: 'error', title: 'Delete Failed', message: extractErrorMessage(error, 'Could not delete user.') })
         setDeleteTarget(null)
       },
     })

@@ -14,6 +14,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
 import { formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Plus,
   Search,
@@ -131,7 +132,7 @@ export default function TripsPage() {
           setDialogOpen(false)
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create trip.' })
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create trip.') })
         },
       }
     )
@@ -153,7 +154,7 @@ export default function TripsPage() {
           addToast({ type: 'success', title: 'Trip Updated', message: `Trip status changed to ${newStatus.replace('_', ' ')}.` })
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not update trip.' })
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not update trip.') })
         },
       }
     )

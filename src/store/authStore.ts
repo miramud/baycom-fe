@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import api from '@/lib/api-client'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { User, LoginForm } from '@/types'
 
 const setCookie = (name: string, value: string, days: number = 7) => {
@@ -78,7 +79,7 @@ export const useAuthStore = create<AuthState>()(
             throw new Error('Invalid user data received from server')
           }
         } catch (error: any) {
-          set({ user: null, isAuthenticated: false, isLoading: false, error: error?.message || 'Login failed', isMfaRequired: false, pendingEmail: null })
+          set({ user: null, isAuthenticated: false, isLoading: false, error: extractErrorMessage(error, 'Login failed'), isMfaRequired: false, pendingEmail: null })
           throw error
         }
       },
@@ -106,7 +107,7 @@ export const useAuthStore = create<AuthState>()(
             throw new Error('MFA verification failed')
           }
         } catch (error: any) {
-          set({ isLoading: false, error: error.message || 'MFA verification failed' })
+          set({ isLoading: false, error: extractErrorMessage(error, 'MFA verification failed') })
           throw error
         }
       },

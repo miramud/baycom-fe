@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Plus, Search, Loader2, ArrowDownCircle, ArrowUpCircle,
   Eye, CreditCard, Users, AlertTriangle, Truck, Building2,
@@ -220,7 +221,7 @@ export default function PaymentsPage() {
     if (form.payment_type === 'incoming' && form.customer) payload.customer = Number(form.customer)
     createMutation.mutate(payload, {
       onSuccess: () => { addToast({ type: 'success', title: 'Payment Recorded', message: 'Saved.' }); setDialogOpen(false) },
-      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: e?.message || 'Error.' }) },
+      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) }) },
     })
   }
 

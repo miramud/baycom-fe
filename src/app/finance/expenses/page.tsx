@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Plus,
   Search,
@@ -348,7 +349,7 @@ export default function ExpensesPage() {
         setDialogOpen(false)
       },
       onError: (error: any) => {
-        addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not save expense.' })
+        addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not save expense.') })
       },
     })
   }
@@ -358,7 +359,7 @@ export default function ExpensesPage() {
       { id: expenseId, data: { status: 'approved' } },
       {
         onSuccess: () => addToast({ type: 'success', title: 'Expense Approved' }),
-        onError: (error: any) => addToast({ type: 'error', title: 'Failed', message: error?.message }),
+        onError: (error: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error) }),
       }
     )
   }

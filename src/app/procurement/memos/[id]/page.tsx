@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -12,8 +13,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { useToast } from '@/components/ui/Toast'
 import { useQueryClient } from '@tanstack/react-query'
 import { useApiDetail } from '@/hooks/useApiQuery'
+import { MemoDocumentView } from '@/components/memo/MemoDocumentView'
+import { PaymentVoucherDocumentView } from '@/components/memo/PaymentVoucherDocumentView'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useAuthStore } from '@/store/authStore'
 import api from '@/lib/api-client'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   ArrowLeft,
   Send,
@@ -25,6 +30,9 @@ import {
   Clock,
   CircleDot,
   ExternalLink,
+  ClipboardList,
+  CreditCard,
+  Eye,
 } from 'lucide-react'
 
 interface MemoItem {
@@ -36,6 +44,25 @@ interface MemoItem {
   quantity: number
   unit_price: number
   total: number
+}
+
+interface PaymentVoucherSummary {
+  id: number
+  voucher_number: string
+  memo: number
+  supplier: number | null
+  payee_name: string
+  amount: number
+  payment_method: string
+  bank_name: string
+  bank_account_number: string
+  bank_account_name: string
+  description: string
+  status: string
+  paid_at: string | null
+  created_at: string
+  created_by: number | null
+  created_by_name?: string | null
 }
 
 interface MemoDetail {
@@ -52,38 +79,55 @@ interface MemoDetail {
   status: string
   submitted_by: number | null
   submitted_by_name?: string
+  reviewed_by: number | null
+  reviewed_by_name?: string
   approved_by: number | null
   approved_by_name?: string
   submitted_at: string | null
+  reviewed_at: string | null
   approved_at: string | null
+  review_notes?: string
+  approval_notes?: string
   created_at: string
   updated_at: string
   items: MemoItem[]
+  payment_vouchers?: PaymentVoucherSummary[]
   purchase_order?: { id: number; po_number: string } | null
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
 
+const REVIEWER_ROLES = ['admin', 'coo']
+const APPROVER_ROLES = ['admin', 'managing_director']
+
+type TabKey = 'details' | 'pdf' | 'vouchers'
+
 const statusConfig: Record<string, { label: string; color: string; bgColor: string; borderColor: string }> = {
   draft: { label: 'Draft', color: 'text-gray-700', bgColor: 'bg-gray-100', borderColor: 'border-gray-300' },
+  pending_review: { label: 'Pending Review', color: 'text-blue-700', bgColor: 'bg-blue-50', borderColor: 'border-blue-400' },
+  reviewed: { label: 'Reviewed — Pending Approval', color: 'text-amber-700', bgColor: 'bg-amber-50', borderColor: 'border-amber-400' },
   pending: { label: 'Pending Approval', color: 'text-amber-700', bgColor: 'bg-amber-50', borderColor: 'border-amber-400' },
   approved: { label: 'Approved', color: 'text-green-700', bgColor: 'bg-green-50', borderColor: 'border-green-500' },
   rejected: { label: 'Rejected', color: 'text-red-700', bgColor: 'bg-red-50', borderColor: 'border-red-400' },
 }
 
 const statusBadge = (status: string) => {
-  switch (status) {
-    case 'draft':
-      return <Badge variant="secondary">Draft</Badge>
-    case 'pending':
-      return <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50">Pending</Badge>
-    case 'approved':
-      return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Approved</Badge>
-    case 'rejected':
-      return <Badge variant="destructive">Rejected</Badge>
-    default:
-      return <Badge variant="secondary">{status}</Badge>
+  const s = statusConfig[status] || statusConfig.draft
+  return (
+    <Badge variant="outline" className={`${s.borderColor} ${s.color} ${s.bgColor}`}>
+      {s.label}
+    </Badge>
+  )
+}
+
+const voucherStatusBadge = (status: string) => {
+  const map: Record<string, { cls: string; label: string }> = {
+    draft: { cls: 'bg-gray-100 text-gray-700 border-gray-300', label: 'Draft' },
+    paid: { cls: 'bg-green-50 text-green-700 border-green-500', label: 'Paid' },
+    cancelled: { cls: 'bg-red-50 text-red-700 border-red-400', label: 'Cancelled' },
   }
+  const s = map[status] || map.draft
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${s.cls}`}>{s.label}</span>
 }
 
 export default function MemoDetailPage() {
@@ -93,7 +137,16 @@ export default function MemoDetailPage() {
   const queryClient = useQueryClient()
   const memoId = params.id as string
 
-  const [submitting, setSubmitting] = useState(false)
+  const user = useAuthStore((s) => s.user)
+  const userRole = (user as any)?.role as string | undefined
+  const canReview = userRole ? REVIEWER_ROLES.includes(userRole) : false
+  const canApprove = userRole ? APPROVER_ROLES.includes(userRole) : false
+
+  const [activeTab, setActiveTab] = useState<TabKey>('details')
+  const [sending, setSending] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
+  const [reviewDialog, setReviewDialog] = useState(false)
+  const [reviewNotes, setReviewNotes] = useState('')
   const [approvalDialog, setApprovalDialog] = useState<'approve' | 'reject' | null>(null)
   const [approvalNotes, setApprovalNotes] = useState('')
   const [processing, setProcessing] = useState(false)
@@ -108,20 +161,38 @@ export default function MemoDetailPage() {
     if (!memo) return '-'
     if (memo.supplier_name) return memo.supplier_name
     if (memo.supplier_detail?.name) return memo.supplier_detail.name
-    return `Supplier #${memo.supplier}`
+    return memo.supplier ? `Supplier #${memo.supplier}` : '—'
   }
 
-  const handleSubmitMemo = async () => {
-    setSubmitting(true)
+  const handleSendForReview = async () => {
+    setSending(true)
     try {
-      await api.post(`memos/${memoId}/submit/`)
-      addToast({ type: 'success', title: 'Memo Submitted', message: 'Memo has been submitted for approval.' })
+      await api.post(`memos/${memoId}/send-for-review/`)
+      addToast({ type: 'success', title: 'Sent for Review', message: 'Reviewers have been notified.' })
       refetch()
       queryClient.invalidateQueries({ queryKey: ['memos'] })
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Submit Failed', message: error?.message || 'Could not submit memo.' })
+      addToast({ type: 'error', title: 'Action Failed', message: extractErrorMessage(error, 'Could not send memo for review.') })
     } finally {
-      setSubmitting(false)
+      setSending(false)
+    }
+  }
+
+  const handleReview = async () => {
+    setReviewing(true)
+    try {
+      await api.post(`memos/${memoId}/review/`, {
+        review_notes: reviewNotes.trim() || undefined,
+      })
+      addToast({ type: 'success', title: 'Memo Reviewed', message: 'Approvers have been notified.' })
+      setReviewDialog(false)
+      setReviewNotes('')
+      refetch()
+      queryClient.invalidateQueries({ queryKey: ['memos'] })
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Action Failed', message: extractErrorMessage(error, 'Could not review memo.') })
+    } finally {
+      setReviewing(false)
     }
   }
 
@@ -136,21 +207,66 @@ export default function MemoDetailPage() {
       addToast({
         type: approvalDialog === 'approve' ? 'success' : 'warning',
         title: approvalDialog === 'approve' ? 'Memo Approved' : 'Memo Rejected',
-        message: `Memo has been ${approvalDialog === 'approve' ? 'approved' : 'rejected'}.`,
+        message:
+          approvalDialog === 'approve'
+            ? 'PDF and payment voucher are now available.'
+            : 'Memo has been rejected.',
       })
       setApprovalDialog(null)
       setApprovalNotes('')
       refetch()
       queryClient.invalidateQueries({ queryKey: ['memos'] })
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Action Failed', message: error?.message || 'Could not process action.' })
+      addToast({ type: 'error', title: 'Action Failed', message: extractErrorMessage(error, 'Could not process action.') })
     } finally {
       setProcessing(false)
     }
   }
 
-  const handleDownloadPdf = () => {
-    window.open(`${API_BASE_URL}/memos/${memoId}/download-pdf/`, '_blank')
+  const hasPdfForMemo = memo?.status === 'approved'
+
+  const handleDownloadPdf = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : ''
+    const res = await fetch(`${API_BASE_URL}/memos/${memoId}/download-pdf/`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) {
+      const { extractFetchErrorMessage } = await import('@/lib/errorUtils')
+      const message = await extractFetchErrorMessage(res, 'Could not download the document.')
+      addToast({ type: 'error', title: 'Download Failed', message })
+      return
+    }
+    const blob = await res.blob()
+    const href = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = href
+    a.download = `memo_${memo?.memo_number || memoId}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(href)
+  }
+
+  const handleDownloadVoucher = async (voucherId: number, voucherNumber: string) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : ''
+    const res = await fetch(`${API_BASE_URL}/payment-vouchers/${voucherId}/download-pdf/`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) {
+      const { extractFetchErrorMessage } = await import('@/lib/errorUtils')
+      const message = await extractFetchErrorMessage(res, 'Could not download the document.')
+      addToast({ type: 'error', title: 'Download Failed', message })
+      return
+    }
+    const blob = await res.blob()
+    const href = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = href
+    a.download = `voucher_${voucherNumber}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(href)
   }
 
   if (isLoading) {
@@ -180,6 +296,8 @@ export default function MemoDetailPage() {
   }
 
   const sc = statusConfig[memo.status] || statusConfig.draft
+  const hasPdf = hasPdfForMemo
+  const vouchers = memo.payment_vouchers || []
 
   return (
     <AppLayout>
@@ -199,266 +317,448 @@ export default function MemoDetailPage() {
               <p className="text-sm text-gray-400 mt-0.5">Created {formatDate(memo.created_at)}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleDownloadPdf}>
-              <Download className="w-4 h-4 mr-1" />
-              Download PDF
-            </Button>
+          {hasPdf && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={handleDownloadPdf}>
+                <Download className="w-4 h-4 mr-1" />
+                Download PDF
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Tabs */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-1">
+          <div className="flex gap-1">
+            <button
+              onClick={() => setActiveTab('details')}
+              className={`flex-1 px-4 py-2.5 rounded-md font-medium transition-all text-sm ${
+                activeTab === 'details'
+                  ? 'bg-[#780E20] text-white shadow-sm'
+                  : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2">
+                <ClipboardList className="w-4 h-4" />
+                Details
+              </div>
+            </button>
+            <button
+              onClick={() => hasPdf && setActiveTab('pdf')}
+              disabled={!hasPdf}
+              className={`flex-1 px-4 py-2.5 rounded-md font-medium transition-all text-sm ${
+                activeTab === 'pdf'
+                  ? 'bg-[#D6892E] text-white shadow-sm'
+                  : hasPdf
+                  ? 'text-gray-600 hover:bg-gray-100'
+                  : 'text-gray-300 cursor-not-allowed'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2">
+                <FileText className="w-4 h-4" />
+                PDF Document
+              </div>
+            </button>
+            <button
+              onClick={() => hasPdf && setActiveTab('vouchers')}
+              disabled={!hasPdf}
+              className={`flex-1 px-4 py-2.5 rounded-md font-medium transition-all text-sm ${
+                activeTab === 'vouchers'
+                  ? 'bg-[#164E20] text-white shadow-sm'
+                  : hasPdf
+                  ? 'text-gray-600 hover:bg-gray-100'
+                  : 'text-gray-300 cursor-not-allowed'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2">
+                <CreditCard className="w-4 h-4" />
+                Payment Vouchers {vouchers.length > 0 && `(${vouchers.length})`}
+              </div>
+            </button>
           </div>
         </div>
 
-        {/* Main Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column - 2/3 */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Memo Details */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Memo Details</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-gray-500">Supplier</p>
-                    <p className="font-medium text-gray-900 mt-0.5">{getSupplierName()}</p>
+        {/* Tab Content */}
+        {activeTab === 'details' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left column */}
+            <div className="lg:col-span-2 space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Memo Details</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-sm text-gray-500">Supplier</p>
+                      <p className="font-medium text-gray-900 mt-0.5">{getSupplierName()}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-500">Business Unit</p>
+                      <p className="font-medium text-gray-900 mt-0.5">
+                        {memo.business_unit_name || (memo.business_unit ? `Unit #${memo.business_unit}` : '—')}
+                      </p>
+                    </div>
+                    {memo.description && (
+                      <div className="sm:col-span-2">
+                        <p className="text-sm text-gray-500">Description</p>
+                        <p className="font-medium text-gray-900 mt-0.5">{memo.description}</p>
+                      </div>
+                    )}
+                    {memo.review_notes && (
+                      <div className="sm:col-span-2">
+                        <p className="text-sm text-gray-500">Review Notes</p>
+                        <p className="font-medium text-gray-900 mt-0.5">{memo.review_notes}</p>
+                      </div>
+                    )}
+                    {memo.approval_notes && (
+                      <div className="sm:col-span-2">
+                        <p className="text-sm text-gray-500">
+                          {memo.status === 'rejected' ? 'Rejection Reason' : 'Approval Notes'}
+                        </p>
+                        <p className="font-medium text-gray-900 mt-0.5">{memo.approval_notes}</p>
+                      </div>
+                    )}
                   </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Business Unit</p>
-                    <p className="font-medium text-gray-900 mt-0.5">{memo.business_unit_name || `Unit #${memo.business_unit}`}</p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle>Line Items</CardTitle>
+                    <span className="text-sm text-gray-500">{memo.items?.length || 0} items</span>
                   </div>
-                  {memo.description && (
-                    <div className="sm:col-span-2">
-                      <p className="text-sm text-gray-500">Description</p>
-                      <p className="font-medium text-gray-900 mt-0.5">{memo.description}</p>
+                </CardHeader>
+                <CardContent>
+                  {memo.items && memo.items.length > 0 ? (
+                    <>
+                      <div className="overflow-x-auto">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>#</TableHead>
+                              <TableHead>Name</TableHead>
+                              <TableHead>Type</TableHead>
+                              <TableHead className="text-right">Qty</TableHead>
+                              <TableHead className="text-right">Unit Price</TableHead>
+                              <TableHead className="text-right">Total</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {memo.items.map((item, index) => {
+                              const isProduct = !!item.product
+                              const name = item.item_name || item.product_name || '-'
+                              return (
+                                <TableRow key={item.id || index}>
+                                  <TableCell className="text-gray-500">{index + 1}</TableCell>
+                                  <TableCell className="font-medium">{name}</TableCell>
+                                  <TableCell>
+                                    {isProduct ? (
+                                      <Badge variant="outline" className="border-[#D6892E] text-[#D6892E] bg-[#D6892E]/5 text-xs">
+                                        Product
+                                      </Badge>
+                                    ) : (
+                                      <Badge variant="outline" className="border-[#780E20] text-[#780E20] bg-[#780E20]/5 text-xs">
+                                        Item
+                                      </Badge>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-right">{item.quantity}</TableCell>
+                                  <TableCell className="text-right">{formatCurrency(item.unit_price)}</TableCell>
+                                  <TableCell className="text-right font-semibold">{formatCurrency(item.total)}</TableCell>
+                                </TableRow>
+                              )
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                      <div className="flex justify-end mt-4 pt-4 border-t">
+                        <div className="text-right">
+                          <span className="text-sm text-gray-500 mr-3">Grand Total</span>
+                          <span className="text-2xl font-bold text-[#780E20]">{formatCurrency(memo.total_amount)}</span>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-center py-8 text-gray-500">
+                      <p>No line items found.</p>
                     </div>
                   )}
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
 
-            {/* Items Table */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle>Line Items</CardTitle>
-                  <span className="text-sm text-gray-500">{memo.items?.length || 0} items</span>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {memo.items && memo.items.length > 0 ? (
-                  <>
-                    <div className="overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>#</TableHead>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Type</TableHead>
-                            <TableHead className="text-right">Qty</TableHead>
-                            <TableHead className="text-right">Unit Price</TableHead>
-                            <TableHead className="text-right">Total</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {memo.items.map((item, index) => {
-                            const isProduct = !!item.product
-                            const name = item.item_name || item.product_name || '-'
-                            return (
-                              <TableRow key={item.id || index}>
-                                <TableCell className="text-gray-500">{index + 1}</TableCell>
-                                <TableCell className="font-medium">{name}</TableCell>
-                                <TableCell>
-                                  {isProduct ? (
-                                    <Badge variant="outline" className="border-[#D6892E] text-[#D6892E] bg-[#D6892E]/5 text-xs">
-                                      Product
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="border-[#780E20] text-[#780E20] bg-[#780E20]/5 text-xs">
-                                      Item
-                                    </Badge>
-                                  )}
-                                </TableCell>
-                                <TableCell className="text-right">{item.quantity}</TableCell>
-                                <TableCell className="text-right">{formatCurrency(item.unit_price)}</TableCell>
-                                <TableCell className="text-right font-semibold">{formatCurrency(item.total)}</TableCell>
-                              </TableRow>
-                            )
-                          })}
-                        </TableBody>
-                      </Table>
+            {/* Right column */}
+            <div className="space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Status & Actions</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className={`flex items-center gap-3 p-3 rounded-lg border ${sc.borderColor} ${sc.bgColor}`}>
+                    <CircleDot className={`w-5 h-5 ${sc.color}`} />
+                    <div>
+                      <p className={`font-semibold ${sc.color}`}>{sc.label}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">Current status</p>
                     </div>
-                    <div className="flex justify-end mt-4 pt-4 border-t">
-                      <div className="text-right">
-                        <span className="text-sm text-gray-500 mr-3">Grand Total</span>
-                        <span className="text-2xl font-bold text-[#780E20]">{formatCurrency(memo.total_amount)}</span>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="text-center py-8 text-gray-500">
-                    <p>No line items found.</p>
                   </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
 
-          {/* Right Column - 1/3 */}
-          <div className="space-y-6">
-            {/* Status & Actions Card */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Status & Actions</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {/* Current Status */}
-                <div className={`flex items-center gap-3 p-3 rounded-lg border ${sc.borderColor} ${sc.bgColor}`}>
-                  <CircleDot className={`w-5 h-5 ${sc.color}`} />
-                  <div>
-                    <p className={`font-semibold ${sc.color}`}>{sc.label}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">Current status</p>
+                  <div className="p-3 bg-gray-50 rounded-lg">
+                    <p className="text-sm text-gray-500">Total Amount</p>
+                    <p className="text-2xl font-bold text-[#780E20] mt-1">{formatCurrency(memo.total_amount)}</p>
                   </div>
-                </div>
 
-                {/* Total Amount */}
-                <div className="p-3 bg-gray-50 rounded-lg">
-                  <p className="text-sm text-gray-500">Total Amount</p>
-                  <p className="text-2xl font-bold text-[#780E20] mt-1">{formatCurrency(memo.total_amount)}</p>
-                </div>
+                  {/* DRAFT → Send for Review */}
+                  {memo.status === 'draft' && (
+                    <Button className="w-full" onClick={handleSendForReview} disabled={sending}>
+                      {sending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+                      Send for Review
+                    </Button>
+                  )}
 
-                {/* Action Buttons */}
-                {memo.status === 'draft' && (
-                  <Button
-                    className="w-full"
-                    onClick={handleSubmitMemo}
-                    disabled={submitting}
-                  >
-                    {submitting ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  {/* PENDING_REVIEW → Review (reviewers only) */}
+                  {memo.status === 'pending_review' && (
+                    canReview ? (
+                      <Button
+                        className="w-full bg-[#D6892E] hover:bg-[#D6892E]/90 text-white"
+                        onClick={() => setReviewDialog(true)}
+                      >
+                        <Eye className="w-4 h-4 mr-2" />
+                        Review
+                      </Button>
                     ) : (
-                      <Send className="w-4 h-4 mr-2" />
-                    )}
-                    Submit for Approval
-                  </Button>
-                )}
+                      <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-700">
+                        Awaiting a reviewer. You&apos;ll be notified when this memo is ready for approval.
+                      </div>
+                    )
+                  )}
 
-                {memo.status === 'pending' && (
-                  <div className="space-y-2">
-                    <Button
-                      className="w-full bg-[#164E20] hover:bg-[#164E20]/90"
-                      onClick={() => setApprovalDialog('approve')}
-                    >
-                      <CheckCircle className="w-4 h-4 mr-2" />
-                      Approve
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full border-red-400 text-red-600 hover:bg-red-50"
-                      onClick={() => setApprovalDialog('reject')}
-                    >
-                      <XCircle className="w-4 h-4 mr-2" />
-                      Reject
-                    </Button>
-                  </div>
-                )}
+                  {/* REVIEWED or legacy PENDING → Approve/Reject */}
+                  {(memo.status === 'reviewed' || memo.status === 'pending') && (
+                    canApprove ? (
+                      <div className="space-y-2">
+                        <Button
+                          className="w-full bg-[#164E20] hover:bg-[#164E20]/90 text-white"
+                          onClick={() => setApprovalDialog('approve')}
+                        >
+                          <CheckCircle className="w-4 h-4 mr-2" />
+                          Approve
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="w-full border-red-400 text-red-600 hover:bg-red-50"
+                          onClick={() => setApprovalDialog('reject')}
+                        >
+                          <XCircle className="w-4 h-4 mr-2" />
+                          Reject
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-700">
+                        Awaiting an approver.
+                      </div>
+                    )
+                  )}
 
-                {memo.status === 'approved' && (
-                  <div className="space-y-2">
-                    <Button variant="outline" className="w-full" onClick={handleDownloadPdf}>
-                      <Download className="w-4 h-4 mr-2" />
-                      Download PDF
-                    </Button>
-                    {memo.purchase_order && (
+                  {/* APPROVED → show PDF/Voucher quick links */}
+                  {memo.status === 'approved' && (
+                    <div className="space-y-2">
+                      <Button variant="outline" className="w-full" onClick={() => setActiveTab('pdf')}>
+                        <FileText className="w-4 h-4 mr-2" />
+                        View PDF
+                      </Button>
                       <Button
                         variant="outline"
-                        className="w-full border-[#780E20] text-[#780E20] hover:bg-[#780E20]/5"
-                        onClick={() => router.push(`/procurement/purchase-orders/${memo.purchase_order!.id}`)}
+                        className="w-full border-[#164E20] text-[#164E20] hover:bg-[#164E20]/5"
+                        onClick={() => setActiveTab('vouchers')}
                       >
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        View Purchase Order
+                        <CreditCard className="w-4 h-4 mr-2" />
+                        View Payment Vouchers
                       </Button>
-                    )}
-                  </div>
-                )}
-
-                {/* Timeline */}
-                <div className="border-t pt-4">
-                  <p className="text-sm font-semibold text-gray-700 mb-3">Timeline</p>
-                  <div className="space-y-3">
-                    {/* Created */}
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <FileText className="w-4 h-4 text-gray-500" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-gray-900">Created</p>
-                        <p className="text-xs text-gray-500">{formatDateTime(memo.created_at)}</p>
-                      </div>
+                      {memo.purchase_order && (
+                        <Button
+                          variant="outline"
+                          className="w-full border-[#780E20] text-[#780E20] hover:bg-[#780E20]/5"
+                          onClick={() => router.push(`/procurement/purchase-orders/${memo.purchase_order!.id}`)}
+                        >
+                          <ExternalLink className="w-4 h-4 mr-2" />
+                          View Purchase Order
+                        </Button>
+                      )}
                     </div>
+                  )}
 
-                    {/* Submitted */}
-                    {memo.submitted_at ? (
-                      <div className="flex items-start gap-3">
-                        <div className="w-8 h-8 rounded-full bg-amber-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                          <Send className="w-4 h-4 text-amber-600" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">Submitted</p>
-                          <p className="text-xs text-gray-500">{formatDateTime(memo.submitted_at)}</p>
-                          {memo.submitted_by_name && (
-                            <p className="text-xs text-gray-400">by {memo.submitted_by_name}</p>
-                          )}
-                        </div>
-                      </div>
-                    ) : memo.status !== 'draft' ? null : (
-                      <div className="flex items-start gap-3 opacity-40">
-                        <div className="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center flex-shrink-0 mt-0.5 border border-dashed border-gray-300">
-                          <Clock className="w-4 h-4 text-gray-400" />
-                        </div>
-                        <div>
-                          <p className="text-sm text-gray-400">Awaiting submission</p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Approved / Rejected */}
-                    {memo.approved_at ? (
-                      <div className="flex items-start gap-3">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                          memo.status === 'approved' ? 'bg-green-50' : 'bg-red-50'
-                        }`}>
-                          {memo.status === 'approved' ? (
-                            <CheckCircle className="w-4 h-4 text-green-600" />
-                          ) : (
-                            <XCircle className="w-4 h-4 text-red-600" />
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">
-                            {memo.status === 'approved' ? 'Approved' : 'Rejected'}
-                          </p>
-                          <p className="text-xs text-gray-500">{formatDateTime(memo.approved_at)}</p>
-                          {memo.approved_by_name && (
-                            <p className="text-xs text-gray-400">by {memo.approved_by_name}</p>
-                          )}
-                        </div>
-                      </div>
-                    ) : (memo.status === 'pending' || memo.status === 'draft') && (
-                      <div className="flex items-start gap-3 opacity-40">
-                        <div className="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center flex-shrink-0 mt-0.5 border border-dashed border-gray-300">
-                          <Clock className="w-4 h-4 text-gray-400" />
-                        </div>
-                        <div>
-                          <p className="text-sm text-gray-400">Awaiting approval</p>
-                        </div>
-                      </div>
-                    )}
+                  {/* Timeline */}
+                  <div className="border-t pt-4">
+                    <p className="text-sm font-semibold text-gray-700 mb-3">Timeline</p>
+                    <div className="space-y-3">
+                      <TimelineItem
+                        icon={<FileText className="w-4 h-4 text-gray-500" />}
+                        bg="bg-gray-100"
+                        title="Created"
+                        time={memo.created_at}
+                      />
+                      {memo.submitted_at ? (
+                        <TimelineItem
+                          icon={<Send className="w-4 h-4 text-blue-600" />}
+                          bg="bg-blue-50"
+                          title="Sent for Review"
+                          time={memo.submitted_at}
+                          by={memo.submitted_by_name}
+                        />
+                      ) : memo.status === 'draft' && (
+                        <TimelinePlaceholder label="Awaiting submission" />
+                      )}
+                      {memo.reviewed_at ? (
+                        <TimelineItem
+                          icon={<Eye className="w-4 h-4 text-[#D6892E]" />}
+                          bg="bg-amber-50"
+                          title="Reviewed"
+                          time={memo.reviewed_at}
+                          by={memo.reviewed_by_name}
+                        />
+                      ) : (memo.status === 'pending_review') && (
+                        <TimelinePlaceholder label="Awaiting review" />
+                      )}
+                      {memo.approved_at ? (
+                        <TimelineItem
+                          icon={
+                            memo.status === 'approved'
+                              ? <CheckCircle className="w-4 h-4 text-green-600" />
+                              : <XCircle className="w-4 h-4 text-red-600" />
+                          }
+                          bg={memo.status === 'approved' ? 'bg-green-50' : 'bg-red-50'}
+                          title={memo.status === 'approved' ? 'Approved' : 'Rejected'}
+                          time={memo.approved_at}
+                          by={memo.approved_by_name}
+                        />
+                      ) : (memo.status === 'reviewed' || memo.status === 'pending') && (
+                        <TimelinePlaceholder label="Awaiting approval" />
+                      )}
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* PDF Tab — rendered as an HTML document */}
+        {activeTab === 'pdf' && hasPdf && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Memo Document</CardTitle>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => window.print()}>
+                  Print
+                </Button>
+                <Button variant="outline" size="sm" onClick={handleDownloadPdf}>
+                  <Download className="w-4 h-4 mr-1" />
+                  Download PDF
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="bg-gray-50 p-6">
+              <MemoDocumentView memo={memo as any} />
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Payment Vouchers Tab — rendered as HTML document(s) */}
+        {activeTab === 'vouchers' && hasPdf && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Payment Vouchers</CardTitle>
+                <p className="text-sm text-gray-500 mt-1">
+                  {vouchers.length > 0
+                    ? `${vouchers.length} voucher${vouchers.length !== 1 ? 's' : ''} attached to this memo`
+                    : 'Auto-generated on memo approval'}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => window.print()}>
+                Print
+              </Button>
+            </CardHeader>
+            <CardContent className="bg-gray-50 p-6 space-y-6">
+              {vouchers.length === 0 ? (
+                <div className="text-center py-12 text-gray-500 bg-white rounded-lg border border-gray-200">
+                  <CreditCard className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                  <p className="font-medium">No payment vouchers yet</p>
+                  <p className="text-sm mt-1">A voucher is created automatically when the memo is approved.</p>
+                </div>
+              ) : (
+                vouchers.map((v) => (
+                  <div key={v.id} className="relative">
+                    <div className="max-w-[210mm] mx-auto flex items-center justify-end gap-2 mb-2 print:hidden">
+                      <Link href={`/procurement/payment-vouchers/${v.id}`}>
+                        <Button variant="outline" size="sm">
+                          <ExternalLink className="w-4 h-4 mr-1" />
+                          Open Voucher Page
+                        </Button>
+                      </Link>
+                      <Button variant="outline" size="sm" onClick={() => handleDownloadVoucher(v.id, v.voucher_number)}>
+                        <Download className="w-4 h-4 mr-1" />
+                        Download PDF
+                      </Button>
+                    </div>
+                    <PaymentVoucherDocumentView
+                      voucher={v as any}
+                      memo={{
+                        memo_number: memo.memo_number,
+                        title: memo.title,
+                        reviewed_by_name: memo.reviewed_by_name,
+                        reviewed_at: memo.reviewed_at ?? undefined,
+                        approved_by_name: memo.approved_by_name,
+                        approved_at: memo.approved_at ?? undefined,
+                        business_unit_name: memo.business_unit_name,
+                      }}
+                      onPaid={() => refetch()}
+                    />
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Review Dialog */}
+        <Dialog open={reviewDialog} onOpenChange={(o) => { if (!o) { setReviewDialog(false); setReviewNotes('') } }}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Review Memo</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <p className="text-sm text-gray-600">
+                Mark this memo as reviewed. Approvers will be notified automatically.
+              </p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Review Notes <span className="text-gray-400">(optional)</span>
+                </label>
+                <Textarea
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  placeholder="Optional notes for the approver..."
+                  rows={3}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setReviewDialog(false); setReviewNotes('') }} disabled={reviewing}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleReview}
+                loading={reviewing}
+                className="bg-[#D6892E] hover:bg-[#D6892E]/90 text-white"
+              >
+                Mark as Reviewed
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* Approval Dialog */}
         <Dialog open={!!approvalDialog} onOpenChange={() => { setApprovalDialog(null); setApprovalNotes('') }}>
@@ -471,12 +771,13 @@ export default function MemoDetailPage() {
             <div className="px-6 pb-2 space-y-4">
               <p className="text-sm text-gray-600">
                 {approvalDialog === 'approve'
-                  ? 'Are you sure you want to approve this procurement memo? This will allow a purchase order to be created.'
-                  : 'Are you sure you want to reject this procurement memo? Please provide a reason below.'}
+                  ? 'Approving this memo will generate the PDF document and a payment voucher automatically.'
+                  : 'Are you sure you want to reject this memo? Please provide a reason below.'}
               </p>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Approval Notes {approvalDialog === 'reject' && <span className="text-red-500">*</span>}
+                  {approvalDialog === 'approve' ? 'Approval Notes' : 'Rejection Reason'}
+                  {approvalDialog === 'reject' && <span className="text-red-500 ml-1">*</span>}
                 </label>
                 <Textarea
                   value={approvalNotes}
@@ -503,5 +804,35 @@ export default function MemoDetailPage() {
         </Dialog>
       </div>
     </AppLayout>
+  )
+}
+
+function TimelineItem({
+  icon, bg, title, time, by,
+}: { icon: React.ReactNode; bg: string; title: string; time: string; by?: string | null }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className={`w-8 h-8 rounded-full ${bg} flex items-center justify-center flex-shrink-0 mt-0.5`}>
+        {icon}
+      </div>
+      <div>
+        <p className="text-sm font-medium text-gray-900">{title}</p>
+        <p className="text-xs text-gray-500">{formatDateTime(time)}</p>
+        {by && <p className="text-xs text-gray-400">by {by}</p>}
+      </div>
+    </div>
+  )
+}
+
+function TimelinePlaceholder({ label }: { label: string }) {
+  return (
+    <div className="flex items-start gap-3 opacity-40">
+      <div className="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center flex-shrink-0 mt-0.5 border border-dashed border-gray-300">
+        <Clock className="w-4 h-4 text-gray-400" />
+      </div>
+      <div>
+        <p className="text-sm text-gray-400">{label}</p>
+      </div>
+    </div>
   )
 }

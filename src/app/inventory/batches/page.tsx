@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { Plus, Loader2, Package, Search } from 'lucide-react'
 
 interface InventoryBatch {
@@ -94,7 +95,7 @@ export default function BatchTrackingPage() {
       addToast({ type: 'success', title: 'Batch received successfully' })
       setDialogOpen(false)
     } catch (err: any) {
-      addToast({ type: 'error', title: 'Error', message: err?.message || 'Something went wrong' })
+      addToast({ type: 'error', title: 'Error', message: extractErrorMessage(err) })
     }
   }
 

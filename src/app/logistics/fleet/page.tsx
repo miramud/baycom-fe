@@ -14,6 +14,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { formatNumber } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Plus,
   Search,
@@ -183,13 +184,13 @@ export default function FleetPage() {
         { id: editingVehicle.id, data: payload },
         {
           onSuccess: () => { addToast({ type: 'success', title: 'Vehicle Updated' }); setVDialogOpen(false) },
-          onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: e?.message || 'Could not update.' }),
+          onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not update.') }),
         }
       )
     } else {
       vCreate.mutate(payload, {
         onSuccess: () => { addToast({ type: 'success', title: 'Vehicle Added' }); setVDialogOpen(false) },
-        onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: e?.message || 'Could not add.' }),
+        onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not add.') }),
       })
     }
   }
@@ -198,7 +199,7 @@ export default function FleetPage() {
     if (!vDeleteTarget) return
     vDelete.mutate(vDeleteTarget.id, {
       onSuccess: () => { addToast({ type: 'success', title: 'Vehicle Deleted' }); setVDeleteTarget(null) },
-      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: e?.message }); setVDeleteTarget(null) },
+      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) }); setVDeleteTarget(null) },
     })
   }
 
@@ -231,13 +232,13 @@ export default function FleetPage() {
         { id: editingDriver.id, data: dForm },
         {
           onSuccess: () => { addToast({ type: 'success', title: 'Driver Updated' }); setDDialogOpen(false) },
-          onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: e?.message || 'Could not update.' }),
+          onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not update.') }),
         }
       )
     } else {
       dCreate.mutate(dForm, {
         onSuccess: () => { addToast({ type: 'success', title: 'Driver Added' }); setDDialogOpen(false) },
-        onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: e?.message || 'Could not add.' }),
+        onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not add.') }),
       })
     }
   }
@@ -246,7 +247,7 @@ export default function FleetPage() {
     if (!dDeleteTarget) return
     dDelete.mutate(dDeleteTarget.id, {
       onSuccess: () => { addToast({ type: 'success', title: 'Driver Deleted' }); setDDeleteTarget(null) },
-      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: e?.message }); setDDeleteTarget(null) },
+      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) }); setDDeleteTarget(null) },
     })
   }
 

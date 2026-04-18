@@ -14,6 +14,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   ArrowLeft,
   Plus,
@@ -165,7 +166,7 @@ function CreatePurchaseOrderContent() {
           router.push('/procurement/purchase-orders')
         },
         onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create purchase order.' })
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create purchase order.') })
         },
       }
     )
@@ -182,7 +183,7 @@ function CreatePurchaseOrderContent() {
       addToast({
         type: 'error',
         title: 'Failed',
-        message: error?.response?.data?.detail || error?.message || 'Could not create PO from memo.',
+        message: extractErrorMessage(error, 'Could not create PO from memo.'),
       })
       setSelectedMemoId(null)
     } finally {

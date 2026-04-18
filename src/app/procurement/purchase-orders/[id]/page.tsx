@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiDetail } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   ArrowLeft,
   Download,
@@ -207,7 +208,7 @@ export default function PurchaseOrderDetailPage() {
       addToast({ type: 'success', title: 'PO Sent', message: 'Purchase order has been sent to supplier.' })
       refreshPO()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.response?.data?.detail || 'Could not send PO.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not send PO.') })
     } finally {
       setActionLoading(null)
     }
@@ -220,7 +221,7 @@ export default function PurchaseOrderDetailPage() {
       addToast({ type: 'success', title: 'PO Confirmed', message: 'Purchase order has been confirmed.' })
       refreshPO()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.response?.data?.detail || 'Could not confirm PO.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not confirm PO.') })
     } finally {
       setActionLoading(null)
     }
@@ -233,7 +234,7 @@ export default function PurchaseOrderDetailPage() {
       addToast({ type: 'warning', title: 'PO Cancelled', message: 'Purchase order has been cancelled.' })
       refreshPO()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.response?.data?.detail || 'Could not cancel PO.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not cancel PO.') })
     } finally {
       setActionLoading(null)
     }
@@ -314,7 +315,7 @@ export default function PurchaseOrderDetailPage() {
       setReceiveDialogOpen(false)
       refreshPO()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.response?.data?.detail || 'Could not record delivery.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not record delivery.') })
     } finally {
       setActionLoading(null)
     }
@@ -335,7 +336,7 @@ export default function PurchaseOrderDetailPage() {
       setRatingDialogOpen(false)
       refreshPO()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.response?.data?.detail || 'Could not rate supplier.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not rate supplier.') })
     } finally {
       setActionLoading(null)
     }

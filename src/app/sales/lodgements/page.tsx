@@ -16,10 +16,11 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts'
 import {
   Plus, Search, Loader2, Landmark, Camera, Upload, ArrowRight,
-  CheckCircle, Clock, AlertTriangle, Calendar, TrendingUp,
+  CheckCircle, Clock, AlertTriangle, Calendar, TrendingUp, User,
 } from 'lucide-react'
 
 const COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#14b8a6']
@@ -56,6 +57,7 @@ export default function LodgementsPage() {
 
   const [formBU, setFormBU] = useState('')
   const [formSalesDate, setFormSalesDate] = useState('')
+  const [formCustomer, setFormCustomer] = useState('')
   const [formDeposit, setFormDeposit] = useState('')
   const [formBank, setFormBank] = useState('')
   const [formAccount, setFormAccount] = useState('')
@@ -76,6 +78,29 @@ export default function LodgementsPage() {
   const salesDates = salesDatesData ?? []
   const selectedDateInfo = salesDates.find(d => d.date === formSalesDate)
 
+  // Fetch customer options for selected (BU, sales_date)
+  interface CustomerOption {
+    customer_id: number
+    customer_name: string
+    customer_code: string
+    customer_phone: string
+    expected_amount: number
+    total_quantity: number
+    amount_paid: number
+    already_lodged: number
+    remaining: number
+    status: string
+  }
+  const { data: customerOptionsData } = useQuery<CustomerOption[]>({
+    queryKey: ['lodgement-customer-options', formBU, formSalesDate],
+    queryFn: () => api.get('sales/lodgements/customer-options/', {
+      business_unit: formBU, sales_date: formSalesDate,
+    }),
+    enabled: !!formBU && !!formSalesDate,
+  })
+  const customerOptions = customerOptionsData ?? []
+  const selectedCustomer = customerOptions.find(c => String(c.customer_id) === formCustomer)
+
   const gParams: Record<string, any> = { page, page_size: PAGE_SIZE }
   if (search) gParams.search = search
   if (filterBU) gParams.business_unit = filterBU
@@ -95,19 +120,20 @@ export default function LodgementsPage() {
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
   const resetForm = () => {
-    setFormBU(''); setFormSalesDate('')
+    setFormBU(''); setFormSalesDate(''); setFormCustomer('')
     setFormDeposit(''); setFormBank(''); setFormAccount(''); setFormRef(''); setFormNotes(''); setFormFile(null)
   }
 
   const handleSubmit = async () => {
-    if (!formBU || !formSalesDate || !formDeposit || !formBank) {
-      addToast({ type: 'error', title: 'Required', message: 'Business unit, sales date, deposit amount, and bank are required.' })
+    if (!formBU || !formSalesDate || !formCustomer || !formDeposit || !formBank) {
+      addToast({ type: 'error', title: 'Required', message: 'Business unit, sales date, customer, deposit amount, and bank are required.' })
       return
     }
     setSubmitting(true)
     try {
       const fd = new FormData()
       fd.append('business_unit', formBU)
+      fd.append('customer', formCustomer)
       fd.append('sales_date', formSalesDate)
       fd.append('bank_deposit', formDeposit)
       fd.append('bank_name', formBank)
@@ -121,12 +147,16 @@ export default function LodgementsPage() {
       const r = await fetch(`${baseUrl}/sales/lodgements/`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd,
       })
-      if (!r.ok) { const d = await r.json(); throw new Error(d.detail || JSON.stringify(d)) }
+      if (!r.ok) {
+        const { extractFetchErrorMessage } = await import('@/lib/errorUtils')
+        const message = await extractFetchErrorMessage(r, 'Could not record lodgement.')
+        throw new Error(message)
+      }
 
       addToast({ type: 'success', title: 'Lodgement Recorded' })
       setDialogOpen(false); resetForm(); refetch(); refetchSummary()
     } catch (e: any) {
-      addToast({ type: 'error', title: 'Failed', message: e?.message || 'Error' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) })
     } finally { setSubmitting(false) }
   }
 
@@ -350,28 +380,26 @@ export default function LodgementsPage() {
               ) : salesDates.length === 0 ? (
                 <p className="text-sm text-gray-400 p-2.5 border border-gray-200 rounded-lg bg-gray-50">No sales dates available</p>
               ) : (
-                <Select value={formSalesDate} onValueChange={setFormSalesDate}>
+                <Select value={formSalesDate} onValueChange={(v) => { setFormSalesDate(v); setFormCustomer('') }}>
                   <SelectTrigger><SelectValue placeholder="Select sales date" />
                     <SelectContent>
-                      {salesDates.filter(sd => !sd.fully_lodged).map(sd => (
+                      {salesDates.map(sd => (
                         <SelectItem key={sd.date} value={sd.date}>
                           <div className="flex items-center justify-between w-full gap-3">
                             <span>{formatDate(sd.date)}</span>
-                            <span className={`text-xs ${sd.remaining < sd.revenue ? 'text-amber-600' : 'text-gray-500'}`}>
-                              {formatCurrency(sd.remaining)} to lodge
+                            <span className={`text-xs ${
+                              sd.fully_lodged ? 'text-green-600' : 'text-amber-600'
+                            }`}>
+                              {sd.fully_lodged ? '✓ Fully lodged' : `${formatCurrency(sd.remaining)} outstanding`}
                             </span>
                           </div>
                         </SelectItem>
                       ))}
-                      {salesDates.filter(sd => sd.fully_lodged).length > 0 && (
-                        <div className="px-3 py-2 text-xs text-gray-400 border-t border-gray-100">
-                          {salesDates.filter(sd => sd.fully_lodged).length} day(s) fully lodged
-                        </div>
-                      )}
                     </SelectContent>
                   </SelectTrigger>
                 </Select>
               )}
+              <p className="text-xs text-gray-400 mt-1">Pick any date — even fully-lodged days allow late customer payments.</p>
             </div>
             {/* Sales info for selected date */}
             {selectedDateInfo && (
@@ -382,18 +410,70 @@ export default function LodgementsPage() {
                 </div>
                 {selectedDateInfo.already_lodged > 0 && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Already Lodged</span>
+                    <span className="text-gray-500">Already Lodged (Day)</span>
                     <span className="font-semibold text-[#164E20]">{formatCurrency(selectedDateInfo.already_lodged)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-sm border-t border-gray-200 pt-1.5">
-                  <span className="font-medium text-gray-700">Amount to Lodge</span>
-                  <span className={`font-bold ${selectedDateInfo.remaining > 0 ? 'text-[#780E20]' : 'text-green-600'}`}>
-                    {formatCurrency(selectedDateInfo.remaining)}
+              </div>
+            )}
+
+            {/* Customer dropdown */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Customer <span className="text-red-400">*</span>
+              </label>
+              {!formSalesDate ? (
+                <p className="text-sm text-gray-400 p-2.5 border border-gray-200 rounded-lg bg-gray-50">Select a sales date first</p>
+              ) : customerOptions.length === 0 ? (
+                <p className="text-sm text-gray-400 p-2.5 border border-gray-200 rounded-lg bg-gray-50">No customers with sales on this date</p>
+              ) : (
+                <Select value={formCustomer} onValueChange={(v) => {
+                  setFormCustomer(v)
+                  const c = customerOptions.find(x => String(x.customer_id) === v)
+                  if (c && c.remaining > 0 && !formDeposit) setFormDeposit(String(c.remaining))
+                }}>
+                  <SelectTrigger><SelectValue placeholder="Select customer" />
+                    <SelectContent>
+                      {customerOptions.map(c => (
+                        <SelectItem key={c.customer_id} value={String(c.customer_id)}>
+                          <div className="flex items-center justify-between w-full gap-3">
+                            <span className="flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-gray-400" />{c.customer_name}</span>
+                            <span className={`text-xs ${
+                              c.status === 'completed' ? 'text-green-600'
+                              : c.status === 'partial' ? 'text-amber-600'
+                              : 'text-[#780E20]'
+                            }`}>
+                              {c.status === 'completed' ? '✓ Settled' : `${formatCurrency(c.remaining)} left`}
+                            </span>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </SelectTrigger>
+                </Select>
+              )}
+            </div>
+
+            {/* Selected-customer reconciliation preview */}
+            {selectedCustomer && (
+              <div className="p-3 bg-[#780E20]/5 rounded-xl border border-[#780E20]/15 space-y-1.5">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Expected (qty × price)</span>
+                  <span className="font-bold text-gray-900">{formatCurrency(selectedCustomer.expected_amount)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Already Lodged</span>
+                  <span className="font-semibold text-[#164E20]">{formatCurrency(selectedCustomer.already_lodged)}</span>
+                </div>
+                <div className="flex justify-between text-sm border-t border-[#780E20]/15 pt-1.5">
+                  <span className="font-medium text-gray-700">Outstanding</span>
+                  <span className={`font-bold ${selectedCustomer.remaining > 0 ? 'text-[#780E20]' : 'text-green-600'}`}>
+                    {formatCurrency(selectedCustomer.remaining)}
                   </span>
                 </div>
               </div>
             )}
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Deposit Amount <span className="text-red-400">*</span></label>
               <Input type="number" value={formDeposit} onChange={e => setFormDeposit(e.target.value)} placeholder="0.00" />
@@ -423,7 +503,7 @@ export default function LodgementsPage() {
           </div>
           <div className="px-7 py-4 bg-gray-50/80 rounded-b-2xl flex justify-end gap-3 border-t border-gray-100">
             <Button variant="outline" className="rounded-xl" onClick={() => setDialogOpen(false)} disabled={submitting}>Cancel</Button>
-            <Button className="rounded-xl" onClick={handleSubmit} loading={submitting} disabled={!formBU || !formSalesDate || !formDeposit || !formBank}>Save Lodgement</Button>
+            <Button className="rounded-xl" onClick={handleSubmit} loading={submitting} disabled={!formBU || !formSalesDate || !formCustomer || !formDeposit || !formBank}>Save Lodgement</Button>
           </div>
         </DialogContent>
       </Dialog>

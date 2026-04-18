@@ -14,6 +14,7 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import api from '@/lib/api-client'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Plus,
   Search,
@@ -65,6 +66,10 @@ const statusBadge = (status: string) => {
   switch (status) {
     case 'draft':
       return <Badge variant="secondary">Draft</Badge>
+    case 'pending_review':
+      return <Badge variant="outline" className="border-blue-400 text-blue-700 bg-blue-50">Pending Review</Badge>
+    case 'reviewed':
+      return <Badge variant="outline" className="border-[#D6892E] text-[#D6892E] bg-[#D6892E]/5">Reviewed</Badge>
     case 'pending':
       return <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50">Pending</Badge>
     case 'approved':
@@ -112,7 +117,9 @@ export default function ProcurementMemosPage() {
 
   // Summary stats
   const totalMemos = totalCount
-  const pendingCount = memos.filter((m) => m.status === 'pending').length
+  const pendingCount = memos.filter((m) =>
+    ['pending', 'pending_review', 'reviewed'].includes(m.status)
+  ).length
   const approvedCount = memos.filter((m) => m.status === 'approved').length
   const totalValue = memos.reduce((sum, m) => sum + Number(m.total_amount || 0), 0)
 
@@ -125,11 +132,11 @@ export default function ProcurementMemosPage() {
   const handleSubmit = async (memoId: number) => {
     setSubmittingId(memoId)
     try {
-      await api.post(`memos/${memoId}/submit/`)
-      addToast({ type: 'success', title: 'Memo Submitted', message: 'Memo has been submitted for approval.' })
+      await api.post(`memos/${memoId}/send-for-review/`)
+      addToast({ type: 'success', title: 'Sent for Review', message: 'Reviewers have been notified.' })
       refetch()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Submit Failed', message: error?.message || 'Could not submit memo.' })
+      addToast({ type: 'error', title: 'Action Failed', message: extractErrorMessage(error, 'Could not send memo for review.') })
     } finally {
       setSubmittingId(null)
     }
@@ -322,7 +329,7 @@ export default function ProcurementMemosPage() {
                                   ) : (
                                     <Send className="w-3.5 h-3.5 mr-1" />
                                   )}
-                                  Submit
+                                  Send for Review
                                 </Button>
                               )}
                               {memo.status === 'approved' && (

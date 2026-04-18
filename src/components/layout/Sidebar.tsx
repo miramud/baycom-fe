@@ -141,6 +141,12 @@ const navigationSections = [
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
+        label: 'Payment Vouchers',
+        href: '/procurement/payment-vouchers',
+        icon: CreditCard,
+        color: 'from-[#164E20] to-[#1d6629]',
+      },
+      {
         label: 'Supplier Management',
         href: '/procurement/suppliers',
         icon: Building2,

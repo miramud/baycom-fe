@@ -18,6 +18,7 @@ import { BatchSelect, type BatchOption } from '@/components/ui/BatchSelect'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import Link from 'next/link'
 import {
   Plus,
@@ -195,7 +196,7 @@ export default function OperationsActivityPage() {
       refetchDepots()
       return newDepot as any
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create depot.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create depot.') })
       return null
     }
   }
@@ -215,7 +216,7 @@ export default function OperationsActivityPage() {
       refetchBatches()
       return newBatch as any
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create batch.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create batch.') })
       return null
     }
   }
@@ -231,7 +232,7 @@ export default function OperationsActivityPage() {
       refetchCustomers()
       return newCustomer as any
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not create customer.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create customer.') })
       return null
     }
   }
@@ -325,7 +326,7 @@ export default function OperationsActivityPage() {
       // Refresh available stock
       fetchToday()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.detail || error?.message || 'Could not add sale entry.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not add sale entry.') })
     } finally {
       setAddingEntry(false)
     }
@@ -342,7 +343,7 @@ export default function OperationsActivityPage() {
       refetchHistory()
       fetchToday()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not remove entry.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not remove entry.') })
     } finally {
       setRemovingId(null)
     }
@@ -385,7 +386,7 @@ export default function OperationsActivityPage() {
       refetchHistory()
       fetchToday()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.detail || error?.message || 'Could not update entry.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not update entry.') })
     } finally {
       setUpdatingEntry(false)
     }
@@ -412,7 +413,7 @@ export default function OperationsActivityPage() {
       addToast({ type: 'success', title: 'Day Closed', message: 'Physical stock recorded.' })
       refetchHistory()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not save.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not save.') })
     } finally {
       setSavingPhysical(false)
     }
@@ -433,7 +434,7 @@ export default function OperationsActivityPage() {
       addToast({ type: 'success', title: 'Day Closed', message: 'Physical stock recorded and shortage computed.' })
       refetchHistory()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: error?.message || 'Could not close day.' })
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not close day.') })
     } finally {
       setClosingDay(false)
     }
@@ -456,12 +457,20 @@ export default function OperationsActivityPage() {
               <p className="text-gray-500 mt-0.5">{productLabel} — {new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
             </div>
           </div>
-          {todayActivity && todayActivity.physical_closing_stock === null && todayEntries.length > 0 && (
-            <Button variant="outline" onClick={() => setShowCloseDay(true)}>
-              <ClipboardCheck className="w-4 h-4 mr-2" />
-              Close Day
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            <Link href={`/operations/${type}/${activity}/products`}>
+              <Button variant="outline">
+                <Package className="w-4 h-4 mr-2" />
+                Products
+              </Button>
+            </Link>
+            {todayActivity && todayActivity.physical_closing_stock === null && todayEntries.length > 0 && (
+              <Button variant="outline" onClick={() => setShowCloseDay(true)}>
+                <ClipboardCheck className="w-4 h-4 mr-2" />
+                Close Day
+              </Button>
+            )}
+          </div>
         </div>
 
         {openingLoading ? (

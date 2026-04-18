@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api-client'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { Pagination } from '@/components/ui/Pagination'
 import {
   Shield, Plus, Edit2, Trash2, Lock, Users, Check, Search,
@@ -104,7 +105,7 @@ export default function RolesPage() {
       addToast({ type: 'success', title: 'Permissions updated successfully' })
       setShowPermissionsDialog(false)
     },
-    onError: () => addToast({ type: 'error', title: 'Failed to update permissions' }),
+    onError: (error: any) => addToast({ type: 'error', title: 'Failed to update permissions', message: extractErrorMessage(error) }),
   })
 
   const handleCreate = () => {
@@ -137,7 +138,7 @@ export default function RolesPage() {
       { ...formData, slug },
       {
         onSuccess: () => { addToast({ type: 'success', title: 'Role created' }); setShowCreateDialog(false) },
-        onError: () => addToast({ type: 'error', title: 'Failed to create role' }),
+        onError: (error: any) => addToast({ type: 'error', title: 'Failed to create role', message: extractErrorMessage(error) }),
       }
     )
   }
@@ -148,7 +149,7 @@ export default function RolesPage() {
       { id: selectedRole.id, data: formData },
       {
         onSuccess: () => { addToast({ type: 'success', title: 'Role updated' }); setShowEditDialog(false) },
-        onError: () => addToast({ type: 'error', title: 'Failed to update role' }),
+        onError: (error: any) => addToast({ type: 'error', title: 'Failed to update role', message: extractErrorMessage(error) }),
       }
     )
   }
@@ -292,7 +293,7 @@ export default function RolesPage() {
                               if (confirm(`Delete role "${role.name}"?`)) {
                                 deleteRole.mutate(role.id, {
                                   onSuccess: () => addToast({ type: 'success', title: 'Role deleted' }),
-                                  onError: () => addToast({ type: 'error', title: 'Failed to delete role' }),
+                                  onError: (error: any) => addToast({ type: 'error', title: 'Failed to delete role', message: extractErrorMessage(error) }),
                                 })
                               }
                             }} title="Delete">
