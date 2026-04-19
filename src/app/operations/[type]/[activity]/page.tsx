@@ -1062,7 +1062,7 @@ export default function OperationsActivityPage() {
             open={showImport}
             onOpenChange={setShowImport}
             title={`Import Sale Entries — ${pageTitle}`}
-            description={`CSV columns: date, activity_type, customer_name, customer_code, quantity, unit_price, amount_paid, depot_code, batch_title, vehicle_plate. Each row creates a sale entry; daily activity records are created or matched automatically by (activity_type, date).`}
+            description={`CSV columns: date, activity_type, customer_name, customer_code, customer_contact, quantity, unit_price, amount_paid, depot_code, batch_title, vehicle_plate. Each row creates a sale entry; daily activity records are created or matched automatically by (activity_type, date). New customers are auto-created when (name, contact) doesn't match an existing one.`}
             templatePath="sales/daily-activities/import-template/"
             uploadPath="sales/daily-activities/bulk-import/"
             templateFileName={`sales_template_${activityType}`}

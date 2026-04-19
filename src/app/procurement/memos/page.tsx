@@ -27,7 +27,9 @@ import {
   Clock,
   CheckCircle,
   DollarSign,
+  FileSpreadsheet,
 } from 'lucide-react'
+import { ImportDialog } from '@/components/ui/ImportDialog'
 
 interface Memo {
   id: number
@@ -88,6 +90,7 @@ export default function ProcurementMemosPage() {
   const [search, setSearch] = useState('')
   const [filterActivity, setFilterActivity] = useState('')
   const [submittingId, setSubmittingId] = useState<number | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
 
   const TARGET_OPERATIONS = [
     { value: 'ago_peddling', label: 'AGO Peddling' },
@@ -157,13 +160,32 @@ export default function ProcurementMemosPage() {
             <h1 className="text-3xl font-bold text-gray-900">Procurement Memos</h1>
             <p className="text-gray-600 mt-1">Create and manage procurement memos for approval.</p>
           </div>
-          <Link href="/procurement/memos/create">
-            <Button>
-              <Plus className="w-4 h-4 mr-2" />
-              Create Memo
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              Import Memos
             </Button>
-          </Link>
+            <Link href="/procurement/memos/create">
+              <Button>
+                <Plus className="w-4 h-4 mr-2" />
+                Create Memo
+              </Button>
+            </Link>
+          </div>
         </div>
+
+        {importOpen && (
+          <ImportDialog
+            open={importOpen}
+            onOpenChange={setImportOpen}
+            title="Import Memos"
+            description="CSV columns: memo_ref, date, title, description, supplier_type, trading_activity, target_activity, supplier_name, supplier_contact, product_code, product_name, quantity, unit_price, memo_status, voucher_status. Rows sharing the same memo_ref collapse into one memo. On approved + paid imports, voucher + PO + GRN are auto-created."
+            templatePath="memos/import-template/"
+            uploadPath="memos/bulk-import/"
+            templateFileName="memos_template"
+            onSuccess={() => { setImportOpen(false); refetch() }}
+          />
+        )}
 
         {/* Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

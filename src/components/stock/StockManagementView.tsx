@@ -399,7 +399,7 @@ function StockTab({
           title="Import Product Stock"
           description={
             filterBu
-              ? `CSV columns: product_code, product_name, unit_of_measure, opening_quantity, cost_per_unit. Rows will be imported into the selected business unit.`
+              ? `CSV columns: date, product_code, product_name, unit_of_measure, quantity_added, unit_cost, total_cost, supplier_name, supplier_contact. Each row records a stock receipt into the selected BU. New suppliers are auto-created when (name, contact) doesn't match an existing one.`
               : `Pick a business unit from the filter above first — stock is imported into one BU at a time.`
           }
           templatePath="inventory/product-stocks/import-template/"
