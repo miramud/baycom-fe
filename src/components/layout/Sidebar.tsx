@@ -76,6 +76,7 @@ const navigationSections = [
           { label: 'AGO Peddling', href: '/operations/peddling/ago', icon: Fuel },
           { label: 'DPK Peddling', href: '/operations/peddling/dpk', icon: Flame },
           { label: 'LPG Peddling', href: '/operations/peddling/lpg', icon: Flame },
+          { label: 'Peddling Stock Management', href: '/operations/peddling/stock-management', icon: Warehouse },
         ],
       },
       {
@@ -87,6 +88,7 @@ const navigationSections = [
           { label: 'AGO Trading', href: '/operations/trading/ago', icon: Fuel },
           { label: 'DPK Trading', href: '/operations/trading/dpk', icon: Flame },
           { label: 'LPG Trading', href: '/operations/trading/lpg', icon: Flame },
+          { label: 'Trading Stock Manager', href: '/operations/trading/stock-management', icon: Warehouse },
         ],
       },
       {

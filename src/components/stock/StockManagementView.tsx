@@ -1,0 +1,1009 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { AppLayout } from '@/components/layout/AppLayout'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Badge } from '@/components/ui/Badge'
+import { Pagination } from '@/components/ui/Pagination'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
+import { useToast } from '@/components/ui/Toast'
+import { useApiList } from '@/hooks/useApiQuery'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
+import api from '@/lib/api-client'
+import {
+  Package, Plus, Search, Loader2, AlertTriangle, CheckCircle,
+  Truck, UserRound, Warehouse, Link2,
+} from 'lucide-react'
+
+const PAGE_SIZE = 20
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+interface BusinessUnit {
+  id: number
+  name: string
+  code: string
+  activity_type: string | null
+}
+
+interface ProductStockRow {
+  id: number
+  product: number
+  product_name: string
+  product_code: string
+  unit_of_measure: string
+  unit_of_measure_display: string
+  cost_price: string | number | null
+  selling_price: string | number | null
+  business_unit: number
+  business_unit_name: string
+  activity_type: string
+  available_quantity: string | number
+  reserved_quantity: string | number
+  updated_at: string
+}
+
+interface GlobalProduct {
+  id: number
+  name: string
+  code: string
+  unit_of_measure: string
+  unit_of_measure_display: string
+}
+
+interface Vehicle {
+  id: number
+  plate_number: string
+  vehicle_type: string
+  capacity: string | number
+  activity: string | null
+  default_driver: number | null
+  default_driver_name: string | null
+  default_driver_phone: string | null
+  status: string
+  is_active: boolean
+}
+
+interface Driver {
+  id: number
+  name: string
+  phone: string
+  license_number: string
+  assigned_vehicle_count: number
+  assigned_plates: string[]
+  status: string
+  is_active: boolean
+}
+
+type TabKey = 'stock' | 'trucks' | 'drivers'
+
+interface Props {
+  /** 'peddling' or 'trading' — filters which BUs/vehicles show. */
+  scope: 'peddling' | 'trading'
+  title: string
+}
+
+const UOM_CHOICES = [
+  { value: 'liters', label: 'Liters' },
+  { value: 'gallons', label: 'Gallons' },
+  { value: 'kilograms', label: 'Kilograms' },
+  { value: 'pieces', label: 'Pieces' },
+]
+
+const VEHICLE_STATUSES = [
+  { value: 'active', label: 'Active' },
+  { value: 'maintenance', label: 'Under Maintenance' },
+  { value: 'inactive', label: 'Inactive' },
+]
+
+const DRIVER_STATUSES = [
+  { value: 'active', label: 'Active' },
+  { value: 'on_leave', label: 'On Leave' },
+  { value: 'inactive', label: 'Inactive' },
+]
+
+// ── Component ────────────────────────────────────────────────────────────────
+
+export function StockManagementView({ scope, title }: Props) {
+  const accent = scope === 'peddling' ? '#D6892E' : '#780E20'
+  const activitySuffix = `_${scope}`
+
+  const [activeTab, setActiveTab] = useState<TabKey>('stock')
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        {/* Header */}
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+          <p className="text-gray-500 text-sm mt-0.5">
+            View and manage stock, trucks, and drivers for all {scope} business units.
+          </p>
+        </div>
+
+        {/* Tabs */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-1">
+          <div className="flex gap-1">
+            <TabButton
+              label="Stock"
+              icon={<Warehouse className="w-4 h-4" />}
+              active={activeTab === 'stock'}
+              accent={accent}
+              onClick={() => setActiveTab('stock')}
+            />
+            <TabButton
+              label="Trucks"
+              icon={<Truck className="w-4 h-4" />}
+              active={activeTab === 'trucks'}
+              accent={accent}
+              onClick={() => setActiveTab('trucks')}
+            />
+            <TabButton
+              label="Drivers"
+              icon={<UserRound className="w-4 h-4" />}
+              active={activeTab === 'drivers'}
+              accent={accent}
+              onClick={() => setActiveTab('drivers')}
+            />
+          </div>
+        </div>
+
+        {activeTab === 'stock' && <StockTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
+        {activeTab === 'trucks' && <TrucksTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
+        {activeTab === 'drivers' && <DriversTab accent={accent} />}
+      </div>
+    </AppLayout>
+  )
+}
+
+function TabButton({
+  label, icon, active, accent, onClick,
+}: {
+  label: string
+  icon: React.ReactNode
+  active: boolean
+  accent: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex-1 px-4 py-2.5 rounded-md font-medium transition-all text-sm ${
+        active ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'
+      }`}
+      style={active ? { backgroundColor: accent } : undefined}
+    >
+      <span className="flex items-center justify-center gap-2">
+        {icon}
+        {label}
+      </span>
+    </button>
+  )
+}
+
+// ── Stock tab ────────────────────────────────────────────────────────────────
+
+function StockTab({
+  scope, accent, activitySuffix,
+}: {
+  scope: 'peddling' | 'trading'
+  accent: string
+  activitySuffix: string
+}) {
+  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [filterBu, setFilterBu] = useState('')
+  const [showAdd, setShowAdd] = useState(false)
+
+  // Load BUs of this scope
+  const { data: buData } = useApiList<BusinessUnit>(
+    `bus-${scope}`,
+    'business-units/',
+    { page_size: 50, is_active: true },
+  )
+  const scopedBus = (buData?.results ?? []).filter(b => b.activity_type?.endsWith(activitySuffix))
+
+  // Load product stocks
+  const listParams = useMemo(() => {
+    const p: Record<string, any> = { page, page_size: PAGE_SIZE }
+    if (search) p.search = search
+    if (filterBu) {
+      p.business_unit = filterBu
+    } else {
+      // Filter to the scope's BUs only
+      const ids = scopedBus.map(b => b.id)
+      if (ids.length > 0) p.business_unit__in = ids.join(',')
+    }
+    return p
+  }, [page, search, filterBu, scopedBus])
+
+  const { data, isLoading, refetch } = useApiList<ProductStockRow>(
+    `product-stocks-${scope}`,
+    'inventory/product-stocks/',
+    listParams,
+  )
+  let rows = data?.results ?? []
+  // Client-side fallback filter (defensive — in case backend doesn't honor __in)
+  const scopedBuIds = new Set(scopedBus.map(b => b.id))
+  if (!filterBu && scopedBuIds.size > 0) {
+    rows = rows.filter(r => scopedBuIds.has(r.business_unit))
+  }
+  const totalCount = data?.count ?? rows.length
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE)
+
+  const totalStock = rows.reduce((s, r) => s + Number(r.available_quantity || 0), 0)
+  const outOfStock = rows.filter(r => Number(r.available_quantity || 0) === 0).length
+
+  return (
+    <>
+      {/* Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="border-l-4" style={{ borderLeftColor: accent }}>
+          <CardContent className="p-4">
+            <p className="text-sm text-gray-500">Stock Records</p>
+            <p className="text-2xl font-bold mt-1" style={{ color: accent }}>{rows.length}</p>
+            <p className="text-xs text-gray-400 mt-1">Across {scopedBus.length} {scope} BUs</p>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-[#164E20]">
+          <CardContent className="p-4">
+            <p className="text-sm text-gray-500">Total On Hand</p>
+            <p className="text-2xl font-bold text-[#164E20] mt-1">
+              {new Intl.NumberFormat('en-NG').format(totalStock)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-red-400">
+          <CardContent className="p-4">
+            <p className="text-sm text-gray-500">Out of Stock</p>
+            <p className="text-2xl font-bold text-red-500 mt-1">{outOfStock}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filters + Add */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <CardTitle>Product Stock</CardTitle>
+            <div className="flex items-center gap-2">
+              <div className="relative w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Input
+                  placeholder="Search product..."
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                  className="pl-9 h-9 text-sm"
+                />
+              </div>
+              <div className="w-48">
+                <Select value={filterBu} onValueChange={(v) => { setFilterBu(v); setPage(1) }}>
+                  <SelectTrigger className="h-9 text-sm">
+                    <SelectValue placeholder="All BUs" />
+                    <SelectContent>
+                      <SelectItem value="">All BUs</SelectItem>
+                      {scopedBus.map(bu => (
+                        <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </SelectTrigger>
+                </Select>
+              </div>
+              <Button onClick={() => setShowAdd(true)} style={{ backgroundColor: accent }}>
+                <Plus className="w-4 h-4 mr-1" />
+                Add
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-6 h-6 animate-spin" style={{ color: accent }} />
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="py-12 text-center text-gray-500">
+              <Package className="w-10 h-10 mx-auto mb-2 text-gray-300" />
+              <p className="font-medium">No stock records</p>
+              <p className="text-sm mt-1">Add a product to a {scope} BU to get started.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Business Unit</TableHead>
+                    <TableHead>UOM</TableHead>
+                    <TableHead className="text-right">On Hand</TableHead>
+                    <TableHead className="text-right">Cost</TableHead>
+                    <TableHead className="text-right">Selling</TableHead>
+                    <TableHead>Last Updated</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r) => {
+                    const qty = Number(r.available_quantity || 0)
+                    return (
+                      <TableRow key={r.id}>
+                        <TableCell>
+                          <p className="font-medium text-gray-900">{r.product_name}</p>
+                          <p className="text-xs text-gray-400 font-mono">{r.product_code}</p>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-xs" style={{ borderColor: `${accent}40`, color: accent }}>
+                            {r.business_unit_name}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-gray-600">{r.unit_of_measure_display}</TableCell>
+                        <TableCell className={`text-right font-semibold ${qty === 0 ? 'text-red-500' : 'text-[#164E20]'}`}>
+                          {new Intl.NumberFormat('en-NG').format(qty)}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {r.cost_price ? formatCurrency(Number(r.cost_price)) : '—'}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {r.selling_price ? formatCurrency(Number(r.selling_price)) : '—'}
+                        </TableCell>
+                        <TableCell className="text-xs text-gray-400">{formatDate(r.updated_at)}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+              {totalPages > 1 && (
+                <Pagination
+                  currentPage={page}
+                  totalPages={totalPages}
+                  totalCount={totalCount}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setPage}
+                  className="mt-4"
+                />
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {showAdd && (
+        <AddStockDialog
+          open={showAdd}
+          onOpenChange={setShowAdd}
+          scopedBus={scopedBus}
+          accent={accent}
+          onSuccess={() => { setShowAdd(false); refetch() }}
+        />
+      )}
+    </>
+  )
+}
+
+// ── Add Stock dialog (link existing or create new product) ───────────────────
+
+function AddStockDialog({
+  open, onOpenChange, scopedBus, accent, onSuccess,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  scopedBus: BusinessUnit[]
+  accent: string
+  onSuccess: () => void
+}) {
+  const { addToast } = useToast()
+  const [mode, setMode] = useState<'link' | 'create'>('link')
+  const [submitting, setSubmitting] = useState(false)
+  const [buId, setBuId] = useState('')
+
+  // Link mode state
+  const [productId, setProductId] = useState<number | null>(null)
+  const [productSearch, setProductSearch] = useState('')
+  const [linkOpening, setLinkOpening] = useState('')
+
+  // Create mode state
+  const [name, setName] = useState('')
+  const [uom, setUom] = useState('liters')
+  const [cost, setCost] = useState('')
+  const [selling, setSelling] = useState('')
+  const [createOpening, setCreateOpening] = useState('')
+
+  const { data: productsData } = useApiList<GlobalProduct>(
+    'global-products-link',
+    'products/',
+    { page_size: 200, is_active: true, search: productSearch },
+  )
+  const products = productsData?.results ?? []
+
+  const reset = () => {
+    setMode('link'); setBuId(''); setProductId(null); setProductSearch(''); setLinkOpening('')
+    setName(''); setUom('liters'); setCost(''); setSelling(''); setCreateOpening('')
+  }
+  const close = () => { onOpenChange(false); reset() }
+
+  const handleSubmit = async () => {
+    if (!buId) {
+      addToast({ type: 'error', title: 'Required', message: 'Select a business unit.' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      if (mode === 'link') {
+        if (!productId) {
+          addToast({ type: 'error', title: 'Required', message: 'Select a product to link.' })
+          setSubmitting(false)
+          return
+        }
+        await api.post('inventory/product-stocks/link/', {
+          product: productId,
+          business_unit: Number(buId),
+          opening_quantity: linkOpening || 0,
+        })
+      } else {
+        if (!name.trim()) {
+          addToast({ type: 'error', title: 'Required', message: 'Product name is required.' })
+          setSubmitting(false)
+          return
+        }
+        await api.post('products/create-in-bu/', {
+          name: name.trim(),
+          unit_of_measure: uom,
+          cost_price: cost || null,
+          selling_price: selling || null,
+          business_unit: Number(buId),
+          opening_quantity: createOpening || 0,
+        })
+      }
+      addToast({ type: 'success', title: 'Stock Added' })
+      reset()
+      onSuccess()
+    } catch (e) {
+      addToast({
+        type: 'error',
+        title: 'Failed',
+        message: extractErrorMessage(e, 'Could not add stock.'),
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) close() }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Add Stock</DialogTitle>
+        </DialogHeader>
+        <div className="px-6 pb-2 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Business Unit <span className="text-red-400">*</span>
+            </label>
+            <Select value={buId} onValueChange={setBuId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select a business unit" />
+                <SelectContent>
+                  {scopedBus.map(bu => (
+                    <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </SelectTrigger>
+            </Select>
+          </div>
+
+          {/* Mode tabs */}
+          <div className="flex bg-gray-100 rounded-lg p-1">
+            <button
+              type="button"
+              onClick={() => setMode('link')}
+              className={`flex-1 px-3 py-2 text-sm rounded-md font-medium transition-all ${
+                mode === 'link' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'
+              }`}
+            >
+              <Link2 className="w-4 h-4 inline mr-1.5" />
+              Link existing product
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('create')}
+              className={`flex-1 px-3 py-2 text-sm rounded-md font-medium transition-all ${
+                mode === 'create' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'
+              }`}
+            >
+              <Plus className="w-4 h-4 inline mr-1.5" />
+              Create new product
+            </button>
+          </div>
+
+          {mode === 'link' ? (
+            <div className="space-y-3">
+              <Input
+                placeholder="Search products..."
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+              />
+              <div className="max-h-48 overflow-y-auto border rounded-lg">
+                {products.length === 0 ? (
+                  <p className="p-4 text-center text-sm text-gray-400">No products.</p>
+                ) : products.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setProductId(p.id)}
+                    className={`w-full px-4 py-2 text-left hover:bg-gray-50 border-b last:border-b-0 ${
+                      productId === p.id ? 'bg-[#780E20]/5 border-l-4 border-l-[#780E20]' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-medium">{p.name}</p>
+                        <p className="text-xs text-gray-500 font-mono">{p.code} — {p.unit_of_measure_display}</p>
+                      </div>
+                      {productId === p.id && <CheckCircle className="w-4 h-4 text-[#780E20]" />}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Opening Stock <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <Input type="number" value={linkOpening} onChange={(e) => setLinkOpening(e.target.value)} placeholder="0" />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Name <span className="text-red-400">*</span></label>
+                  <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. AGO" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Unit <span className="text-red-400">*</span></label>
+                  <Select value={uom} onValueChange={setUom}>
+                    <SelectTrigger>
+                      <SelectValue />
+                      <SelectContent>
+                        {UOM_CHOICES.map(u => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}
+                      </SelectContent>
+                    </SelectTrigger>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cost Price</label>
+                  <Input type="number" value={cost} onChange={(e) => setCost(e.target.value)} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Selling Price</label>
+                  <Input type="number" value={selling} onChange={(e) => setSelling(e.target.value)} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Opening Stock <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <Input type="number" value={createOpening} onChange={(e) => setCreateOpening(e.target.value)} placeholder="0" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={submitting}>Cancel</Button>
+          <Button onClick={handleSubmit} loading={submitting} style={{ backgroundColor: accent }}>
+            {mode === 'link' ? 'Link Product' : 'Create Product'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ── Trucks tab ───────────────────────────────────────────────────────────────
+
+function TrucksTab({
+  scope, accent, activitySuffix,
+}: {
+  scope: 'peddling' | 'trading'
+  accent: string
+  activitySuffix: string
+}) {
+  const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<Vehicle | null>(null)
+
+  const { data, isLoading, refetch } = useApiList<Vehicle>(
+    `vehicles-${scope}`,
+    'vehicles/',
+    { page_size: 200 },
+  )
+  let vehicles = data?.results ?? []
+  // Filter to trucks whose activity falls under this scope, OR have no activity set yet.
+  vehicles = vehicles.filter(v => !v.activity || v.activity.endsWith(activitySuffix))
+
+  return (
+    <>
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Trucks</CardTitle>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Trucks linked to any {scope} activity (or unassigned).
+              </p>
+            </div>
+            <Button onClick={() => { setEditing(null); setShowForm(true) }} style={{ backgroundColor: accent }}>
+              <Plus className="w-4 h-4 mr-1" />
+              Add Truck
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
+          ) : vehicles.length === 0 ? (
+            <div className="py-12 text-center text-gray-500">
+              <Truck className="w-10 h-10 mx-auto mb-2 text-gray-300" />
+              <p className="font-medium">No trucks yet</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Plate Number</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead className="text-right">Capacity</TableHead>
+                  <TableHead>Activity</TableHead>
+                  <TableHead>Driver</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {vehicles.map(v => (
+                  <TableRow key={v.id}>
+                    <TableCell className="font-mono font-medium">{v.plate_number}</TableCell>
+                    <TableCell>{v.vehicle_type}</TableCell>
+                    <TableCell className="text-right">{Number(v.capacity).toLocaleString('en-NG')}L</TableCell>
+                    <TableCell className="text-xs text-gray-500">{v.activity || '—'}</TableCell>
+                    <TableCell>{v.default_driver_name || <span className="text-gray-300">—</span>}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className={`text-xs ${
+                        v.status === 'active' ? 'border-green-300 text-green-700 bg-green-50' :
+                        v.status === 'maintenance' ? 'border-amber-300 text-amber-700 bg-amber-50' :
+                        'border-gray-300 text-gray-600'
+                      }`}>
+                        {v.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="outline" size="sm" onClick={() => { setEditing(v); setShowForm(true) }}>Edit</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {showForm && (
+        <VehicleFormDialog
+          open={showForm}
+          onOpenChange={setShowForm}
+          vehicle={editing}
+          defaultActivity={`ago${activitySuffix}`}
+          accent={accent}
+          onSuccess={() => { setShowForm(false); refetch() }}
+        />
+      )}
+    </>
+  )
+}
+
+function VehicleFormDialog({
+  open, onOpenChange, vehicle, defaultActivity, accent, onSuccess,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  vehicle: Vehicle | null
+  defaultActivity: string
+  accent: string
+  onSuccess: () => void
+}) {
+  const { addToast } = useToast()
+  const [submitting, setSubmitting] = useState(false)
+  const [plate, setPlate] = useState(vehicle?.plate_number || '')
+  const [type, setType] = useState(vehicle?.vehicle_type || '')
+  const [capacity, setCapacity] = useState(vehicle ? String(vehicle.capacity) : '')
+  const [activity, setActivity] = useState(vehicle?.activity || defaultActivity)
+  const [driverId, setDriverId] = useState(vehicle?.default_driver ? String(vehicle.default_driver) : '')
+  const [status, setStatus] = useState(vehicle?.status || 'active')
+
+  const { data: driversData } = useApiList<Driver>('all-drivers', 'drivers/', { page_size: 200 })
+  const drivers = driversData?.results ?? []
+
+  const handleSubmit = async () => {
+    if (!plate.trim() || !type.trim() || !capacity) {
+      addToast({ type: 'error', title: 'Required', message: 'Plate, type, and capacity are required.' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      const payload: Record<string, any> = {
+        plate_number: plate.trim(),
+        vehicle_type: type.trim(),
+        capacity: capacity,
+        activity: activity || null,
+        default_driver: driverId ? Number(driverId) : null,
+        status,
+      }
+      if (vehicle) {
+        await api.patch(`vehicles/${vehicle.id}/`, payload)
+      } else {
+        await api.post('vehicles/', payload)
+      }
+      addToast({ type: 'success', title: vehicle ? 'Truck Updated' : 'Truck Added' })
+      onSuccess()
+    } catch (e) {
+      addToast({
+        type: 'error',
+        title: 'Failed',
+        message: extractErrorMessage(e, 'Could not save truck.'),
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{vehicle ? 'Edit Truck' : 'Add Truck'}</DialogTitle>
+        </DialogHeader>
+        <div className="px-6 pb-2 space-y-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Plate Number <span className="text-red-400">*</span></label>
+            <Input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="e.g. ABC-123-XY" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Type <span className="text-red-400">*</span></label>
+              <Input value={type} onChange={(e) => setType(e.target.value)} placeholder="Tanker, truck..." />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Capacity (L) <span className="text-red-400">*</span></label>
+              <Input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Default Driver</label>
+            <Select value={driverId} onValueChange={setDriverId}>
+              <SelectTrigger>
+                <SelectValue placeholder="No driver assigned" />
+                <SelectContent>
+                  <SelectItem value="">No driver</SelectItem>
+                  {drivers.map(d => (
+                    <SelectItem key={d.id} value={String(d.id)}>
+                      {d.name} ({d.license_number})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </SelectTrigger>
+            </Select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger>
+                <SelectValue />
+                <SelectContent>
+                  {VEHICLE_STATUSES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+                </SelectContent>
+              </SelectTrigger>
+            </Select>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
+          <Button onClick={handleSubmit} loading={submitting} style={{ backgroundColor: accent }}>
+            {vehicle ? 'Save' : 'Add Truck'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ── Drivers tab ──────────────────────────────────────────────────────────────
+
+function DriversTab({ accent }: { accent: string }) {
+  const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<Driver | null>(null)
+
+  const { data, isLoading, refetch } = useApiList<Driver>('all-drivers-list', 'drivers/', { page_size: 200 })
+  const drivers = data?.results ?? []
+
+  return (
+    <>
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Drivers</CardTitle>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Drivers are standalone records; not tied to user accounts.
+              </p>
+            </div>
+            <Button onClick={() => { setEditing(null); setShowForm(true) }} style={{ backgroundColor: accent }}>
+              <Plus className="w-4 h-4 mr-1" />
+              Add Driver
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>
+          ) : drivers.length === 0 ? (
+            <div className="py-12 text-center text-gray-500">
+              <UserRound className="w-10 h-10 mx-auto mb-2 text-gray-300" />
+              <p className="font-medium">No drivers yet</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>License</TableHead>
+                  <TableHead>Assigned Trucks</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {drivers.map(d => (
+                  <TableRow key={d.id}>
+                    <TableCell className="font-medium">{d.name}</TableCell>
+                    <TableCell>{d.phone || '—'}</TableCell>
+                    <TableCell className="font-mono text-xs">{d.license_number}</TableCell>
+                    <TableCell className="text-sm text-gray-600">
+                      {d.assigned_vehicle_count > 0 ? (
+                        <>
+                          <span className="font-semibold">{d.assigned_vehicle_count}</span>
+                          <span className="text-xs text-gray-400 ml-1">
+                            ({d.assigned_plates.slice(0, 3).join(', ')}
+                            {d.assigned_plates.length > 3 ? '…' : ''})
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-gray-300">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className={`text-xs ${
+                        d.status === 'active' ? 'border-green-300 text-green-700 bg-green-50' :
+                        d.status === 'on_leave' ? 'border-amber-300 text-amber-700 bg-amber-50' :
+                        'border-gray-300 text-gray-600'
+                      }`}>
+                        {d.status.replace('_', ' ')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="outline" size="sm" onClick={() => { setEditing(d); setShowForm(true) }}>Edit</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {showForm && (
+        <DriverFormDialog
+          open={showForm}
+          onOpenChange={setShowForm}
+          driver={editing}
+          accent={accent}
+          onSuccess={() => { setShowForm(false); refetch() }}
+        />
+      )}
+    </>
+  )
+}
+
+function DriverFormDialog({
+  open, onOpenChange, driver, accent, onSuccess,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  driver: Driver | null
+  accent: string
+  onSuccess: () => void
+}) {
+  const { addToast } = useToast()
+  const [submitting, setSubmitting] = useState(false)
+  const [name, setName] = useState(driver?.name || '')
+  const [phone, setPhone] = useState(driver?.phone || '')
+  const [license, setLicense] = useState(driver?.license_number || '')
+  const [status, setStatus] = useState(driver?.status || 'active')
+
+  const handleSubmit = async () => {
+    if (!name.trim() || !license.trim()) {
+      addToast({ type: 'error', title: 'Required', message: 'Name and license number are required.' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      const payload = {
+        name: name.trim(),
+        phone: phone.trim(),
+        license_number: license.trim(),
+        status,
+      }
+      if (driver) {
+        await api.patch(`drivers/${driver.id}/`, payload)
+      } else {
+        await api.post('drivers/', payload)
+      }
+      addToast({ type: 'success', title: driver ? 'Driver Updated' : 'Driver Added' })
+      onSuccess()
+    } catch (e) {
+      addToast({
+        type: 'error',
+        title: 'Failed',
+        message: extractErrorMessage(e, 'Could not save driver.'),
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{driver ? 'Edit Driver' : 'Add Driver'}</DialogTitle>
+        </DialogHeader>
+        <div className="px-6 pb-2 space-y-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Name <span className="text-red-400">*</span></label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">License Number <span className="text-red-400">*</span></label>
+            <Input value={license} onChange={(e) => setLicense(e.target.value)} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger>
+                <SelectValue />
+                <SelectContent>
+                  {DRIVER_STATUSES.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+                </SelectContent>
+              </SelectTrigger>
+            </Select>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
+          <Button onClick={handleSubmit} loading={submitting} style={{ backgroundColor: accent }}>
+            {driver ? 'Save' : 'Add Driver'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

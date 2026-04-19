@@ -28,6 +28,7 @@ import {
 interface VoucherData {
   id: number
   voucher_number: string
+  memo?: number | null
   payee_name: string
   amount: number | string
   payment_method: string
@@ -92,12 +93,39 @@ const fmtMethod = (m: string) => {
 
 // ── Component ────────────────────────────────────────────────────────────────
 
+interface PoItemLine {
+  id: number
+  product_name?: string | null
+  item_name?: string | null
+  quantity: number | string
+  quantity_delivered: number | string
+  unit_price: number | string
+}
+
+interface PoForVoucher {
+  id: number
+  po_number: string
+  status: string
+  items: PoItemLine[]
+}
+
 export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Props) {
   const { addToast } = useToast()
   const [payDialogOpen, setPayDialogOpen] = useState(false)
   const [payReference, setPayReference] = useState('')
   const [payNotes, setPayNotes] = useState('')
+  const [grnNotes, setGrnNotes] = useState('')
   const [paying, setPaying] = useState(false)
+
+  // Related PO + its items — fetched when dialog opens
+  const [po, setPo] = useState<PoForVoucher | null>(null)
+  const [poLoading, setPoLoading] = useState(false)
+  const [poError, setPoError] = useState<string | null>(null)
+
+  // Per-line delivery inputs, keyed by purchase_item_id
+  const [deliveryLines, setDeliveryLines] = useState<
+    Record<number, { waybill: string; received: string }>
+  >({})
 
   const isPaid = voucher.status === 'paid'
 
@@ -137,27 +165,95 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
   const completedCount = steps.filter(s => s.completed).length
   const progressPct = Math.round((completedCount / steps.length) * 100)
 
+  const openPayDialog = async () => {
+    setPayDialogOpen(true)
+    setPoError(null)
+    setPo(null)
+    setDeliveryLines({})
+    if (!voucher.memo) {
+      setPoError('This voucher has no linked memo. Cannot record goods.')
+      return
+    }
+    setPoLoading(true)
+    try {
+      const res = await api.get<{ results: PoForVoucher[] }>('purchase-orders/', {
+        memo: voucher.memo,
+        page_size: 1,
+      })
+      const list = (res as any)?.results ?? []
+      if (!list.length) {
+        setPoError(
+          'No purchase order exists for this memo yet. Approve the memo again or contact support.',
+        )
+        return
+      }
+      // Fetch full PO (the list serializer omits items on some endpoints)
+      const full = await api.get<PoForVoucher>(`purchase-orders/${list[0].id}/`)
+      setPo(full as any)
+      // Pre-fill waybill + received = expected quantity per line
+      const prefill: Record<number, { waybill: string; received: string }> = {}
+      for (const item of (full as any).items || []) {
+        prefill[item.id] = {
+          waybill: String(item.quantity),
+          received: String(item.quantity),
+        }
+      }
+      setDeliveryLines(prefill)
+    } catch (e) {
+      setPoError(extractErrorMessage(e, 'Could not load the purchase order.'))
+    } finally {
+      setPoLoading(false)
+    }
+  }
+
   const handlePay = async () => {
+    if (!po) {
+      addToast({
+        type: 'error',
+        title: 'Not ready',
+        message: 'The purchase order has not loaded yet.',
+      })
+      return
+    }
+    const deliveries = (po.items || []).map(item => ({
+      purchase_item_id: item.id,
+      waybill_quantity: deliveryLines[item.id]?.waybill || '0',
+      quantity_received: deliveryLines[item.id]?.received || '0',
+    }))
+    if (deliveries.some(d => Number(d.waybill_quantity) < 0 || Number(d.quantity_received) < 0)) {
+      addToast({
+        type: 'error',
+        title: 'Invalid quantity',
+        message: 'Waybill and received quantities cannot be negative.',
+      })
+      return
+    }
+
     setPaying(true)
     try {
-      await api.post(`payment-vouchers/${voucher.id}/mark-paid/`, {
+      await api.post(`payment-vouchers/${voucher.id}/pay-and-receive/`, {
         payment_reference: payReference.trim(),
-        description: payNotes.trim(),
+        payment_notes: payNotes.trim(),
+        grn_notes: grnNotes.trim(),
+        deliveries,
       })
       addToast({
         type: 'success',
         title: 'Payment Recorded',
-        message: `Voucher ${voucher.voucher_number} marked as paid.`,
+        message: `Voucher ${voucher.voucher_number} paid and Goods Received Note created.`,
       })
       setPayDialogOpen(false)
       setPayReference('')
       setPayNotes('')
+      setGrnNotes('')
+      setDeliveryLines({})
+      setPo(null)
       onPaid?.()
     } catch (e: any) {
       addToast({
         type: 'error',
         title: 'Payment Failed',
-        message: extractErrorMessage(e, 'Could not mark as paid.'),
+        message: extractErrorMessage(e, 'Could not complete payment and receipt.'),
       })
     } finally {
       setPaying(false)
@@ -192,7 +288,7 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
           </span>
         ) : (
           <Button
-            onClick={() => setPayDialogOpen(true)}
+            onClick={openPayDialog}
             className="bg-[#164E20] hover:bg-[#164E20]/90 text-white rounded-full px-5 shrink-0 mt-1"
           >
             <Banknote className="w-4 h-4 mr-2" />
@@ -326,7 +422,7 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
         </Card>
       </div>
 
-      {/* Pay Now confirmation dialog */}
+      {/* Pay + Receive Goods dialog */}
       <Dialog
         open={payDialogOpen}
         onOpenChange={(o) => {
@@ -334,14 +430,19 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
             setPayDialogOpen(false)
             setPayReference('')
             setPayNotes('')
+            setGrnNotes('')
+            setPo(null)
+            setDeliveryLines({})
+            setPoError(null)
           }
         }}
       >
-        <DialogContent className="max-w-md !p-0 overflow-hidden">
+        <DialogContent className="max-w-2xl !p-0 overflow-hidden">
           <DialogHeader>
-            <DialogTitle>Confirm Payment</DialogTitle>
+            <DialogTitle>Confirm Payment & Record Goods Received</DialogTitle>
           </DialogHeader>
-          <div className="px-6 pb-2 space-y-4">
+          <div className="px-6 pb-2 space-y-4 max-h-[70vh] overflow-y-auto">
+            {/* Voucher summary */}
             <div className="p-3 rounded-xl bg-gray-50 border border-gray-100 space-y-1">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-gray-500">Voucher</span>
@@ -359,31 +460,142 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
               </div>
             </div>
 
+            {/* Goods Received section */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Payment Reference <span className="text-gray-400 text-xs">(optional)</span>
-              </label>
-              <Input
-                value={payReference}
-                onChange={(e) => setPayReference(e.target.value)}
-                placeholder="Transfer ref, cheque no., etc."
-              />
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-sm font-semibold text-gray-900">Goods Received</h4>
+                {po && (
+                  <span className="text-xs text-gray-500 font-mono">{po.po_number}</span>
+                )}
+              </div>
+
+              {poLoading ? (
+                <div className="py-6 flex items-center justify-center text-gray-400 text-sm">
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  Loading purchase order…
+                </div>
+              ) : poError ? (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
+                  {poError}
+                </div>
+              ) : po && po.items && po.items.length > 0 ? (
+                <div className="border border-gray-200 rounded-lg overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 text-xs text-gray-500">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium">Item</th>
+                        <th className="text-right px-3 py-2 font-medium w-24">Ordered</th>
+                        <th className="text-right px-3 py-2 font-medium w-28">Waybill qty</th>
+                        <th className="text-right px-3 py-2 font-medium w-28">Received qty</th>
+                        <th className="text-right px-3 py-2 font-medium w-20">Loss</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {po.items.map((item) => {
+                        const line = deliveryLines[item.id] || { waybill: '', received: '' }
+                        const loss = Number(line.waybill || 0) - Number(line.received || 0)
+                        return (
+                          <tr key={item.id} className="border-t border-gray-100">
+                            <td className="px-3 py-2">
+                              <p className="font-medium text-gray-900">
+                                {item.product_name || item.item_name || '—'}
+                              </p>
+                            </td>
+                            <td className="px-3 py-2 text-right text-gray-600">
+                              {Number(item.quantity).toLocaleString('en-NG')}
+                            </td>
+                            <td className="px-3 py-2">
+                              <Input
+                                type="number"
+                                value={line.waybill}
+                                onChange={(e) =>
+                                  setDeliveryLines((prev) => ({
+                                    ...prev,
+                                    [item.id]: {
+                                      waybill: e.target.value,
+                                      received: prev[item.id]?.received ?? '',
+                                    },
+                                  }))
+                                }
+                                className="h-8 text-right text-sm"
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <Input
+                                type="number"
+                                value={line.received}
+                                onChange={(e) =>
+                                  setDeliveryLines((prev) => ({
+                                    ...prev,
+                                    [item.id]: {
+                                      waybill: prev[item.id]?.waybill ?? '',
+                                      received: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="h-8 text-right text-sm"
+                              />
+                            </td>
+                            <td
+                              className={`px-3 py-2 text-right text-sm font-semibold ${
+                                loss > 0 ? 'text-red-600' : 'text-gray-400'
+                              }`}
+                            >
+                              {loss > 0 ? loss.toLocaleString('en-NG') : '—'}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="py-6 text-center text-gray-400 text-sm">
+                  No items on the linked purchase order.
+                </div>
+              )}
+            </div>
+
+            {/* Payment meta */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Payment Reference <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <Input
+                  value={payReference}
+                  onChange={(e) => setPayReference(e.target.value)}
+                  placeholder="Transfer ref, cheque no., etc."
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Payment Notes <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <Input
+                  value={payNotes}
+                  onChange={(e) => setPayNotes(e.target.value)}
+                  placeholder="Internal note for finance"
+                />
+              </div>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notes <span className="text-gray-400 text-xs">(optional)</span>
+                GRN Notes <span className="text-gray-400 text-xs">(optional)</span>
               </label>
               <Textarea
-                value={payNotes}
-                onChange={(e) => setPayNotes(e.target.value)}
-                placeholder="Anything to log about this payment..."
-                rows={3}
+                value={grnNotes}
+                onChange={(e) => setGrnNotes(e.target.value)}
+                placeholder="Notes about delivery, transit loss, damage, etc."
+                rows={2}
               />
             </div>
 
             <p className="text-xs text-gray-500">
-              This marks the voucher as paid. It cannot be undone from this screen.
+              Confirming will mark this voucher as paid <em>and</em> create a Goods Received Note
+              against the linked purchase order. Stock for the receiving business unit will be
+              updated automatically. This cannot be undone from here.
             </p>
           </div>
 
@@ -394,6 +606,10 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
                 setPayDialogOpen(false)
                 setPayReference('')
                 setPayNotes('')
+                setGrnNotes('')
+                setPo(null)
+                setDeliveryLines({})
+                setPoError(null)
               }}
               disabled={paying}
             >
@@ -402,6 +618,7 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
             <Button
               onClick={handlePay}
               loading={paying}
+              disabled={paying || !po || !!poError}
               className="bg-[#164E20] hover:bg-[#164E20]/90 text-white"
             >
               {paying ? (
@@ -412,7 +629,7 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
               ) : (
                 <>
                   <Banknote className="w-4 h-4 mr-2" />
-                  Confirm Payment
+                  Confirm Payment & Record Goods
                 </>
               )}
             </Button>

@@ -15,6 +15,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { CustomerSelect, type CustomerOption } from '@/components/ui/CustomerSelect'
 import { DepotSelect, type DepotOption } from '@/components/ui/DepotSelect'
 import { BatchSelect, type BatchOption } from '@/components/ui/BatchSelect'
+import { VehicleSelect, type VehicleOption } from '@/components/ui/VehicleSelect'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -151,6 +152,9 @@ export default function OperationsActivityPage() {
   const [selectedDepotId, setSelectedDepotId] = useState<number | null>(null)
   const [entryBatch, setEntryBatch] = useState('')
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null)
+  // Truck (all activity types)
+  const [entryVehicle, setEntryVehicle] = useState('')
+  const [selectedVehicleId, setSelectedVehicleId] = useState<number | null>(null)
   const isTrading = type === 'trading'
 
   // History pagination
@@ -208,6 +212,34 @@ export default function OperationsActivityPage() {
     { page_size: 500, is_active: true },
   )
   const batches = batchesData?.results ?? []
+
+  // Fetch trucks (vehicles) — filtered to this activity + general
+  const { data: vehiclesData, refetch: refetchVehicles } = useApiList<VehicleOption>(
+    `vehicles-${activityType}`,
+    'vehicles/',
+    { page_size: 500, is_active: true },
+  )
+  const vehicles = (vehiclesData?.results ?? []).filter(
+    v => !v.activity || v.activity === activityType || v.activity === 'general',
+  )
+
+  const handleCreateVehicle = async (plate: string): Promise<VehicleOption | null> => {
+    try {
+      const newVehicle = await api.post<VehicleOption>('vehicles/', {
+        plate_number: plate,
+        vehicle_type: 'Truck',
+        capacity: 0,
+        activity: activityType,
+        status: 'active',
+      })
+      addToast({ type: 'success', title: 'Truck Added', message: `${plate} has been added.` })
+      refetchVehicles()
+      return newVehicle as any
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create truck.') })
+      return null
+    }
+  }
 
   const handleCreateBatch = async (title: string): Promise<BatchOption | null> => {
     try {
@@ -313,6 +345,7 @@ export default function OperationsActivityPage() {
         if (selectedDepotId) payload.depot_id = selectedDepotId
         if (selectedBatchId) payload.batch_id = selectedBatchId
       }
+      if (selectedVehicleId) payload.vehicle_id = selectedVehicleId
       const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', payload)
       setTodayActivity(res as any)
       setEntryCustomer('')
@@ -618,6 +651,21 @@ export default function OperationsActivityPage() {
                     </div>
                   </div>
                 )}
+                {/* Truck row — all activity types */}
+                <div className="flex flex-col sm:flex-row gap-3 mt-3">
+                  <div className="flex-1">
+                    <VehicleSelect
+                      vehicles={vehicles}
+                      value={entryVehicle}
+                      onChange={(plate, id) => {
+                        setEntryVehicle(plate)
+                        setSelectedVehicleId(id)
+                      }}
+                      onCreateNew={handleCreateVehicle}
+                      placeholder="Search truck by plate…"
+                    />
+                  </div>
+                </div>
                 {entryQuantity && entryPrice && (
                   <div className="flex items-center gap-4 text-xs text-gray-400 mt-2">
                     <span>Total: <span className="font-semibold text-gray-600">{formatCurrency(Number(entryQuantity) * Number(entryPrice))}</span></span>
