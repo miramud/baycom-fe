@@ -20,8 +20,9 @@ import { extractErrorMessage } from '@/lib/errorUtils'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts'
 import {
   Plus, Search, Loader2, Landmark, Camera, Upload, ArrowRight,
-  CheckCircle, Clock, AlertTriangle, Calendar, TrendingUp, User,
+  CheckCircle, Clock, AlertTriangle, Calendar, TrendingUp, User, FileSpreadsheet,
 } from 'lucide-react'
+import { ImportDialog } from '@/components/ui/ImportDialog'
 
 const COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#14b8a6']
 const PAGE_SIZE = 12
@@ -53,6 +54,7 @@ export default function LodgementsPage() {
   const [search, setSearch] = useState('')
   const [filterBU, setFilterBU] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const [formBU, setFormBU] = useState('')
@@ -169,9 +171,15 @@ export default function LodgementsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Lodgements</h1>
             <p className="text-gray-500 text-sm mt-0.5">Bank deposit reconciliation against daily sales.</p>
           </div>
-          <Button onClick={() => { resetForm(); setDialogOpen(true) }}>
-            <Plus className="w-4 h-4 mr-2" /> Record Lodgement
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              Import Lodgements
+            </Button>
+            <Button onClick={() => { resetForm(); setDialogOpen(true) }}>
+              <Plus className="w-4 h-4 mr-2" /> Record Lodgement
+            </Button>
+          </div>
         </div>
 
         {/* ── Analytics ──────────────────────────────────────────────────── */}
@@ -507,6 +515,19 @@ export default function LodgementsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {importOpen && (
+        <ImportDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          title="Import Lodgements"
+          description="CSV columns: business_unit_code, customer_code, sales_date, bank_deposit, bank_name, account_number, reference, notes. Each row creates a lodgement; expected_amount is auto-computed from the customer's sales on that date."
+          templatePath="sales/lodgements/import-template/"
+          uploadPath="sales/lodgements/bulk-import/"
+          templateFileName="lodgements_template"
+          onSuccess={() => { setImportOpen(false); refetch(); refetchSummary() }}
+        />
+      )}
     </AppLayout>
   )
 }

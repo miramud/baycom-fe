@@ -15,9 +15,10 @@ import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
+import { ImportDialog } from '@/components/ui/ImportDialog'
 import {
   Package, Plus, Search, Loader2, AlertTriangle, CheckCircle,
-  Truck, UserRound, Warehouse, Link2,
+  Truck, UserRound, Warehouse, Link2, Upload,
 } from 'lucide-react'
 
 const PAGE_SIZE = 20
@@ -199,6 +200,7 @@ function StockTab({
   const [search, setSearch] = useState('')
   const [filterBu, setFilterBu] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  const [showImport, setShowImport] = useState(false)
 
   // Load BUs of this scope
   const { data: buData } = useApiList<BusinessUnit>(
@@ -294,6 +296,15 @@ function StockTab({
                   </SelectTrigger>
                 </Select>
               </div>
+              <Button
+                variant="outline"
+                onClick={() => setShowImport(true)}
+                disabled={!filterBu && scopedBus.length === 0}
+                title={!filterBu ? 'Pick a specific BU first, then import' : undefined}
+              >
+                <Upload className="w-4 h-4 mr-1" />
+                Import
+              </Button>
               <Button onClick={() => setShowAdd(true)} style={{ backgroundColor: accent }}>
                 <Plus className="w-4 h-4 mr-1" />
                 Add
@@ -378,6 +389,25 @@ function StockTab({
           scopedBus={scopedBus}
           accent={accent}
           onSuccess={() => { setShowAdd(false); refetch() }}
+        />
+      )}
+
+      {showImport && (
+        <ImportDialog
+          open={showImport}
+          onOpenChange={setShowImport}
+          title="Import Product Stock"
+          description={
+            filterBu
+              ? `CSV columns: product_code, product_name, unit_of_measure, opening_quantity, cost_per_unit. Rows will be imported into the selected business unit.`
+              : `Pick a business unit from the filter above first — stock is imported into one BU at a time.`
+          }
+          templatePath="inventory/product-stocks/import-template/"
+          uploadPath="inventory/product-stocks/bulk-import/"
+          templateFileName={`stock_template_${filterBu || 'bu'}`}
+          extraFields={{ business_unit: filterBu }}
+          accent={accent}
+          onSuccess={() => { setShowImport(false); refetch() }}
         />
       )}
     </>

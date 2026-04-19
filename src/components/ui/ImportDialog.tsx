@@ -1,0 +1,261 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
+import { Button } from '@/components/ui/Button'
+import { useToast } from '@/components/ui/Toast'
+import { extractErrorMessage, extractFetchErrorMessage } from '@/lib/errorUtils'
+import api from '@/lib/api-client'
+import {
+  Download, Upload, FileSpreadsheet, CheckCircle, AlertTriangle, Loader2,
+} from 'lucide-react'
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
+
+export interface ImportResult {
+  created?: number
+  linked?: number
+  seeded?: number
+  skipped?: number
+  errors?: Array<{ row?: number; detail?: string } | string>
+}
+
+interface Props {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  title: string
+  /**
+   * Short description of what this import does and what columns are expected.
+   */
+  description: string
+  /** Relative API path returning the CSV template (e.g. `sales/lodgements/import-template/`). */
+  templatePath: string
+  /** Relative API path receiving the multipart upload (e.g. `sales/lodgements/bulk-import/`). */
+  uploadPath: string
+  /** Name for the downloaded file. Don't include the extension. */
+  templateFileName: string
+  /** Extra form fields to send with the upload (e.g. business_unit id). */
+  extraFields?: Record<string, string | number | null | undefined>
+  /** Accent colour for buttons. */
+  accent?: string
+  /** Called after a successful import. */
+  onSuccess?: (result: ImportResult) => void
+}
+
+export function ImportDialog({
+  open, onOpenChange, title, description,
+  templatePath, uploadPath, templateFileName,
+  extraFields = {}, accent = '#780E20', onSuccess,
+}: Props) {
+  const { addToast } = useToast()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [result, setResult] = useState<ImportResult | null>(null)
+
+  const close = () => {
+    onOpenChange(false)
+    setFile(null)
+    setResult(null)
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  const handleDownloadTemplate = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    // Build the URL with extra fields as query params so the template can be
+    // BU-specific or activity-specific.
+    const params = new URLSearchParams()
+    for (const [k, v] of Object.entries(extraFields)) {
+      if (v != null && v !== '') params.set(k, String(v))
+    }
+    const url = `${API_BASE_URL}/${templatePath}${params.toString() ? `?${params}` : ''}`
+
+    try {
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (!res.ok) {
+        const msg = await extractFetchErrorMessage(res, 'Could not download template.')
+        throw new Error(msg)
+      }
+      const blob = await res.blob()
+      const href = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = href
+      a.download = `${templateFileName}.csv`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(href)
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Download Failed',
+        message: extractErrorMessage(err, 'Could not download the template.'),
+      })
+    }
+  }
+
+  const handleUpload = async () => {
+    if (!file) {
+      addToast({ type: 'error', title: 'Required', message: 'Choose a CSV file to upload.' })
+      return
+    }
+    setUploading(true)
+    setResult(null)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      for (const [k, v] of Object.entries(extraFields)) {
+        if (v != null && v !== '') fd.append(k, String(v))
+      }
+      const res = await api.post<ImportResult>(uploadPath, fd)
+      setResult(res)
+      const errorCount = res?.errors?.length || 0
+      const createdCount = (res?.created ?? 0) + (res?.linked ?? 0) + (res?.seeded ?? 0)
+      addToast({
+        type: errorCount > 0 ? 'warning' : 'success',
+        title: 'Import Complete',
+        message: `${createdCount} row(s) imported. ${errorCount} error(s).`,
+      })
+      if (!errorCount) {
+        onSuccess?.(res)
+      }
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Upload Failed',
+        message: extractErrorMessage(err, 'Could not import the file.'),
+      })
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) close() }}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+
+        <div className="px-6 pb-2 space-y-4">
+          <p className="text-sm text-gray-600">{description}</p>
+
+          {/* Template download */}
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-2">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="w-5 h-5 text-gray-500" />
+              <span className="text-sm font-medium text-gray-900">CSV Template</span>
+            </div>
+            <p className="text-xs text-gray-500">
+              Start by downloading this template, fill it in with your data, and upload it below.
+              The first few rows are explanatory comments — safe to leave or remove.
+            </p>
+            <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
+              <Download className="w-4 h-4 mr-1" />
+              Download Template
+            </Button>
+          </div>
+
+          {/* File input */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Upload filled CSV
+            </label>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              className="w-full text-sm border border-gray-200 rounded-lg p-2 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
+            />
+            {file && (
+              <p className="text-xs text-gray-500 mt-1">
+                Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)
+              </p>
+            )}
+          </div>
+
+          {/* Result summary */}
+          {result && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2">
+              <p className="text-sm font-semibold text-blue-800 flex items-center gap-1">
+                <CheckCircle className="w-4 h-4" />
+                Import Summary
+              </p>
+              <div className="grid grid-cols-3 gap-3 text-xs">
+                {'created' in result && result.created !== undefined && (
+                  <Stat label="Created" value={result.created} />
+                )}
+                {'linked' in result && result.linked !== undefined && (
+                  <Stat label="Linked" value={result.linked} />
+                )}
+                {'seeded' in result && result.seeded !== undefined && (
+                  <Stat label="Stock seeded" value={result.seeded} />
+                )}
+                {'skipped' in result && result.skipped !== undefined && (
+                  <Stat label="Skipped" value={result.skipped} />
+                )}
+              </div>
+              {result.errors && result.errors.length > 0 && (
+                <div className="mt-2 pt-2 border-t border-blue-200">
+                  <p className="text-xs font-semibold text-red-600 mb-1 flex items-center gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    {result.errors.length} error(s)
+                  </p>
+                  <ul className="max-h-40 overflow-y-auto text-xs text-red-700 space-y-0.5 list-disc pl-4">
+                    {result.errors.slice(0, 15).map((e, i) => {
+                      const row = typeof e === 'string' ? null : e.row
+                      const detail = typeof e === 'string' ? e : e.detail
+                      return (
+                        <li key={i}>
+                          {row ? <span className="font-mono">Row {row}: </span> : null}
+                          {detail}
+                        </li>
+                      )
+                    })}
+                    {result.errors.length > 15 && <li>… and {result.errors.length - 15} more</li>}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={uploading}>
+            {result ? 'Close' : 'Cancel'}
+          </Button>
+          <Button
+            onClick={handleUpload}
+            loading={uploading}
+            disabled={!file || uploading}
+            style={{ backgroundColor: accent }}
+          >
+            {uploading ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                Processing…
+              </>
+            ) : (
+              <>
+                <Upload className="w-4 h-4 mr-1" />
+                Upload & Import
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <p className="text-gray-500">{label}</p>
+      <p className="text-lg font-bold text-blue-700">{value}</p>
+    </div>
+  )
+}

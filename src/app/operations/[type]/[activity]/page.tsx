@@ -16,6 +16,7 @@ import { CustomerSelect, type CustomerOption } from '@/components/ui/CustomerSel
 import { DepotSelect, type DepotOption } from '@/components/ui/DepotSelect'
 import { BatchSelect, type BatchOption } from '@/components/ui/BatchSelect'
 import { VehicleSelect, type VehicleOption } from '@/components/ui/VehicleSelect'
+import { ImportDialog } from '@/components/ui/ImportDialog'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -163,6 +164,7 @@ export default function OperationsActivityPage() {
 
   // Close day dialog
   const [showCloseDay, setShowCloseDay] = useState(false)
+  const [showImport, setShowImport] = useState(false)
   const [physicalStock, setPhysicalStock] = useState('')
   const [closingDay, setClosingDay] = useState(false)
 
@@ -497,6 +499,10 @@ export default function OperationsActivityPage() {
                 Products
               </Button>
             </Link>
+            <Button variant="outline" onClick={() => setShowImport(true)}>
+              <Package className="w-4 h-4 mr-2" />
+              Import Sales
+            </Button>
             {todayActivity && todayActivity.physical_closing_stock === null && todayEntries.length > 0 && (
               <Button variant="outline" onClick={() => setShowCloseDay(true)}>
                 <ClipboardCheck className="w-4 h-4 mr-2" />
@@ -1049,6 +1055,22 @@ export default function OperationsActivityPage() {
             </div>
           </DialogContent>
         </Dialog>
+
+        {/* ── Bulk Import Dialog ─────────────────────────────────────────── */}
+        {showImport && (
+          <ImportDialog
+            open={showImport}
+            onOpenChange={setShowImport}
+            title={`Import Sale Entries — ${pageTitle}`}
+            description={`CSV columns: date, activity_type, customer_name, customer_code, quantity, unit_price, amount_paid, depot_code, batch_title, vehicle_plate. Each row creates a sale entry; daily activity records are created or matched automatically by (activity_type, date).`}
+            templatePath="sales/daily-activities/import-template/"
+            uploadPath="sales/daily-activities/bulk-import/"
+            templateFileName={`sales_template_${activityType}`}
+            extraFields={{ activity_type: activityType }}
+            accent={accent}
+            onSuccess={() => { setShowImport(false); fetchToday(); refetchHistory() }}
+          />
+        )}
 
         {/* ── Opening Stock Popup ─────────────────────────────────────────── */}
         <Dialog open={showOpeningPopup} onOpenChange={setShowOpeningPopup}>
