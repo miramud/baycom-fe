@@ -2,20 +2,28 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import apiClient from '@/lib/apiClient'
+import { extractErrorMessage } from '@/lib/errorUtils'
 
 export default function ChangePasswordPage() {
   const router = useRouter()
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showOld, setShowOld] = useState(false)
+  const [showNew, setShowNew] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    setSuccess('')
 
     if (newPassword !== confirmPassword) {
       setError('New passwords do not match.')
@@ -27,24 +35,67 @@ export default function ChangePasswordPage() {
       return
     }
 
+    if (newPassword === oldPassword) {
+      setError('New password must be different from the current password.')
+      return
+    }
+
     setIsLoading(true)
-    // TODO: call API to change password
     try {
-      setTimeout(() => {
-        setIsLoading(false)
-        router.push('/auth/login')
-      }, 1000)
-    } catch {
+      await apiClient.post('/auth/change-password/', {
+        old_password: oldPassword,
+        new_password: newPassword,
+      })
+      setSuccess('Password changed. Redirecting to sign in...')
+      setTimeout(() => router.push('/auth/login'), 900)
+    } catch (err: any) {
+      setError(extractErrorMessage(err, 'Failed to change password.'))
+    } finally {
       setIsLoading(false)
-      setError('Failed to change password. Please try again.')
     }
   }
+
+  const pwField = (
+    id: string,
+    label: string,
+    value: string,
+    setter: (v: string) => void,
+    show: boolean,
+    setShow: (v: boolean) => void,
+    autoComplete: string,
+  ) => (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-2">
+        {label}
+      </label>
+      <div className="relative">
+        <Input
+          id={id}
+          type={show ? 'text' : 'password'}
+          value={value}
+          onChange={(e) => setter(e.target.value)}
+          placeholder={label}
+          required
+          autoComplete={autoComplete}
+          className="pr-10"
+        />
+        <button
+          type="button"
+          onClick={() => setShow(!show)}
+          aria-label={show ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-700"
+          tabIndex={-1}
+        >
+          {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </button>
+      </div>
+    </div>
+  )
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#780E20] via-[#5a0a18] to-[#3c0410] p-4">
       <div className="w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-2xl p-8">
-          {/* Logo */}
           <div className="text-center mb-8">
             <div className="w-20 h-20 bg-gradient-to-br from-[#780E20] to-[#D6892E] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
               <span className="text-white font-bold text-3xl">B</span>
@@ -58,52 +109,16 @@ export default function ChangePasswordPage() {
               <p className="text-sm text-red-700">{error}</p>
             </div>
           )}
+          {success && (
+            <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
+              <p className="text-sm text-green-700">{success}</p>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label htmlFor="oldPassword" className="block text-sm font-medium text-gray-700 mb-2">
-                Current Password
-              </label>
-              <Input
-                id="oldPassword"
-                type="password"
-                value={oldPassword}
-                onChange={(e) => setOldPassword(e.target.value)}
-                placeholder="Enter current password"
-                required
-                autoComplete="current-password"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="newPassword" className="block text-sm font-medium text-gray-700 mb-2">
-                New Password
-              </label>
-              <Input
-                id="newPassword"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Enter new password"
-                required
-                autoComplete="new-password"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-2">
-                Confirm New Password
-              </label>
-              <Input
-                id="confirmPassword"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm new password"
-                required
-                autoComplete="new-password"
-              />
-            </div>
+            {pwField('oldPassword', 'Current Password', oldPassword, setOldPassword, showOld, setShowOld, 'current-password')}
+            {pwField('newPassword', 'New Password', newPassword, setNewPassword, showNew, setShowNew, 'new-password')}
+            {pwField('confirmPassword', 'Confirm New Password', confirmPassword, setConfirmPassword, showConfirm, setShowConfirm, 'new-password')}
 
             <Button type="submit" className="w-full bg-[#780E20] hover:bg-[#5a0a18]" loading={isLoading}>
               Change Password
@@ -120,9 +135,7 @@ export default function ChangePasswordPage() {
           </form>
 
           <div className="mt-8 text-center">
-            <p className="text-xs text-gray-500">
-              Bayscom Energy ERP v1.0
-            </p>
+            <p className="text-xs text-gray-500">Bayscom Energy ERP v1.0</p>
           </div>
         </div>
       </div>
