@@ -46,6 +46,9 @@ interface ProductStockRow {
   activity_type: string
   available_quantity: string | number
   reserved_quantity: string | number
+  total_ordered: string | number
+  total_received: string | number
+  transit_loss: string | number
   updated_at: string
 }
 
@@ -331,6 +334,9 @@ function StockTab({
                     <TableHead>Product</TableHead>
                     <TableHead>Business Unit</TableHead>
                     <TableHead>UOM</TableHead>
+                    <TableHead className="text-right">Ordered</TableHead>
+                    <TableHead className="text-right">Received</TableHead>
+                    <TableHead className="text-right">Transit Loss</TableHead>
                     <TableHead className="text-right">On Hand</TableHead>
                     <TableHead className="text-right">Cost</TableHead>
                     <TableHead className="text-right">Selling</TableHead>
@@ -339,7 +345,10 @@ function StockTab({
                 </TableHeader>
                 <TableBody>
                   {rows.map((r) => {
-                    const qty = Number(r.available_quantity || 0)
+                    const onHand = Number(r.available_quantity || 0)
+                    const ordered = Number(r.total_ordered || 0)
+                    const received = Number(r.total_received || 0)
+                    const loss = Number(r.transit_loss || 0)
                     return (
                       <TableRow key={r.id}>
                         <TableCell>
@@ -352,8 +361,23 @@ function StockTab({
                           </Badge>
                         </TableCell>
                         <TableCell className="text-sm text-gray-600">{r.unit_of_measure_display}</TableCell>
-                        <TableCell className={`text-right font-semibold ${qty === 0 ? 'text-red-500' : 'text-[#164E20]'}`}>
-                          {new Intl.NumberFormat('en-NG').format(qty)}
+                        <TableCell className="text-right text-sm font-mono text-gray-700">
+                          {ordered > 0 ? new Intl.NumberFormat('en-NG').format(ordered) : <span className="text-gray-300">—</span>}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-mono text-gray-700">
+                          {received > 0 ? new Intl.NumberFormat('en-NG').format(received) : <span className="text-gray-300">—</span>}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-mono">
+                          {loss > 0 ? (
+                            <span className="text-red-600 font-semibold">
+                              {new Intl.NumberFormat('en-NG').format(loss)}
+                            </span>
+                          ) : (
+                            <span className="text-gray-300">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className={`text-right font-semibold ${onHand === 0 ? 'text-red-500' : 'text-[#164E20]'}`}>
+                          {new Intl.NumberFormat('en-NG').format(onHand)}
                         </TableCell>
                         <TableCell className="text-right text-sm">
                           {r.cost_price ? formatCurrency(Number(r.cost_price)) : '—'}
@@ -399,7 +423,7 @@ function StockTab({
           title="Import Product Stock"
           description={
             filterBu
-              ? `CSV columns: date, product_code, product_name, unit_of_measure, quantity_added, unit_cost, total_cost, supplier_name, supplier_contact. Each row records a stock receipt into the selected BU. New suppliers are auto-created when (name, contact) doesn't match an existing one.`
+              ? `CSV columns: date, product_code, product_name, unit_of_measure, quantity_ordered, quantity_received, unit_cost, total_cost, supplier_name, supplier_contact. Each row records a stock receipt into the selected BU. Transit loss is auto-calculated from (ordered − received). New suppliers are auto-created when (name, contact) doesn't match an existing one.`
               : `Pick a business unit from the filter above first — stock is imported into one BU at a time.`
           }
           templatePath="inventory/product-stocks/import-template/"
