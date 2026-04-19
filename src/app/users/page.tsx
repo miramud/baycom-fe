@@ -36,6 +36,7 @@ interface User {
   role: string
   department: string
   is_active: boolean
+  is_mfa_enabled: boolean
   date_joined: string
 }
 
@@ -69,6 +70,7 @@ const emptyForm = {
   role: '',
   department: '',
   password: '',
+  is_mfa_enabled: false,
 }
 
 export default function UsersPage() {
@@ -125,6 +127,7 @@ export default function UsersPage() {
       role: user.role,
       department: user.department || '',
       password: '',
+      is_mfa_enabled: !!user.is_mfa_enabled,
     })
     setDialogOpen(true)
   }
@@ -436,6 +439,23 @@ export default function UsersPage() {
                   />
                 </div>
               )}
+              <div className="flex items-start gap-3 rounded-lg border border-gray-200 p-3">
+                <input
+                  id="is_mfa_enabled"
+                  type="checkbox"
+                  checked={form.is_mfa_enabled}
+                  onChange={(e) => setForm({ ...form, is_mfa_enabled: e.target.checked })}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-[#780E20] focus:ring-[#780E20]"
+                />
+                <label htmlFor="is_mfa_enabled" className="flex-1 cursor-pointer">
+                  <div className="text-sm font-medium text-gray-900">
+                    Require two-factor authentication (MFA)
+                  </div>
+                  <div className="text-xs text-gray-500 mt-0.5">
+                    When enabled, the user must enter a one-time code sent to their email on every login.
+                  </div>
+                </label>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
