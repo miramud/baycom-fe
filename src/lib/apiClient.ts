@@ -19,15 +19,9 @@ apiClient.interceptors.request.use(
         config.headers.Authorization = `Bearer ${token}`
       }
     }
-    // Belt-and-braces: ensure no Content-Type is pinned for FormData so
-    // the browser can add the multipart boundary itself. AxiosHeaders in
-    // v1.x needs .delete() — bracket delete is unreliable.
-    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
-      if (config.headers && typeof (config.headers as any).delete === 'function') {
-        (config.headers as any).delete('Content-Type')
-      } else if (config.headers) {
-        delete (config.headers as any)['Content-Type']
-      }
+    // Set Content-Type for JSON requests, but let browser handle FormData
+    if (config.data && !(config.data instanceof FormData) && !config.headers['Content-Type']) {
+      config.headers['Content-Type'] = 'application/json'
     }
     return config
   },

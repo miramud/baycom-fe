@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { extractErrorMessage, extractFetchErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
+import * as XLSX from 'xlsx'
 import {
   Download, Upload, FileSpreadsheet, CheckCircle, AlertTriangle, Loader2,
 } from 'lucide-react'
@@ -96,16 +97,147 @@ export function ImportDialog({
     }
   }
 
+  const convertExcelToCSV = async (file: File): Promise<File> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        try {
+          const data = e.target?.result
+          const workbook = XLSX.read(data, { type: 'binary', cellDates: true })
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]]
+
+          // Convert to JSON first to normalize headers
+          const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '', raw: false })
+
+          if (jsonData.length === 0) {
+            reject(new Error('Excel file is empty'))
+            return
+          }
+
+          // Find the header row (skip title rows)
+          let headerRowIndex = 0
+          for (let i = 0; i < Math.min(5, jsonData.length); i++) {
+            const row = jsonData[i] as any[]
+            const firstCell = String(row[0] || '').toLowerCase().trim()
+            // Look for common header indicators
+            if (firstCell === 'date' || firstCell.includes('date')) {
+              headerRowIndex = i
+              break
+            }
+          }
+
+          // Normalize headers (trim spaces, handle case, replace spaces with underscores)
+          const headers = (jsonData[headerRowIndex] as any[]).map((h: any) =>
+            String(h).trim().toLowerCase().replace(/\s+/g, '_')
+          )
+
+          // Find date column index
+          const dateColIndex = headers.findIndex((h: string) => h === 'date')
+
+          // Helper function to format dates to YYYY-MM-DD
+          const formatDate = (value: any): string => {
+            if (!value) return ''
+
+            // If it's already a Date object
+            if (value instanceof Date) {
+              const year = value.getFullYear()
+              const month = String(value.getMonth() + 1).padStart(2, '0')
+              const day = String(value.getDate()).padStart(2, '0')
+              return `${year}-${month}-${day}`
+            }
+
+            // Try parsing various date formats
+            const str = String(value).trim()
+
+            // Already in YYYY-MM-DD format
+            if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+              return str
+            }
+
+            // Handle DD/MM/YYYY or D/M/YYYY formats
+            const ddmmyyyyMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+            if (ddmmyyyyMatch) {
+              const [, day, month, year] = ddmmyyyyMatch
+              return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+            }
+
+            // Handle MM/DD/YYYY or M/D/YYYY formats
+            const mmddyyyyMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+            if (mmddyyyyMatch) {
+              const [, first, second, year] = mmddyyyyMatch
+              // Assume day/month if first number > 12, otherwise month/day
+              if (parseInt(first) > 12) {
+                return `${year}-${second.padStart(2, '0')}-${first.padStart(2, '0')}`
+              } else {
+                return `${year}-${first.padStart(2, '0')}-${second.padStart(2, '0')}`
+              }
+            }
+
+            return str
+          }
+
+          // Build CSV with normalized headers
+          const rows = jsonData.slice(headerRowIndex + 1)
+            .filter((row: any) => {
+              // Skip empty rows
+              return (row as any[]).some((cell: any) => cell !== '' && cell != null)
+            })
+            .map((row: any) =>
+              (row as any[]).map((cell: any, index: number) => {
+                // Format date columns
+                if (index === dateColIndex) {
+                  return formatDate(cell)
+                }
+
+                const value = String(cell ?? '')
+                // Escape values that contain commas, quotes, or newlines
+                if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+                  return `"${value.replace(/"/g, '""')}"`
+                }
+                return value
+              }).join(',')
+            )
+
+          const csv = [headers.join(','), ...rows].join('\n')
+          const csvBlob = new Blob([csv], { type: 'text/csv' })
+          const csvFile = new File([csvBlob], file.name.replace(/\.(xlsx?|xls)$/i, '.csv'), { type: 'text/csv' })
+          resolve(csvFile)
+        } catch (error) {
+          reject(error)
+        }
+      }
+      reader.onerror = () => reject(new Error('Failed to read file'))
+      reader.readAsBinaryString(file)
+    })
+  }
+
   const handleUpload = async () => {
     if (!file) {
-      addToast({ type: 'error', title: 'Required', message: 'Choose a CSV file to upload.' })
+      addToast({ type: 'error', title: 'Required', message: 'Choose a CSV or Excel file to upload.' })
       return
     }
     setUploading(true)
     setResult(null)
     try {
+      let fileToUpload = file
+
+      // Convert Excel to CSV if needed
+      if (file.name.match(/\.(xlsx?|xls)$/i)) {
+        try {
+          fileToUpload = await convertExcelToCSV(file)
+        } catch (conversionError) {
+          addToast({
+            type: 'error',
+            title: 'Conversion Failed',
+            message: 'Could not convert Excel file to CSV. Please check the file format.',
+          })
+          setUploading(false)
+          return
+        }
+      }
+
       const fd = new FormData()
-      fd.append('file', file)
+      fd.append('file', fileToUpload)
       for (const [k, v] of Object.entries(extraFields)) {
         if (v != null && v !== '') fd.append(k, String(v))
       }
@@ -151,6 +283,7 @@ export function ImportDialog({
             <p className="text-xs text-gray-500">
               Start by downloading this template, fill it in with your data, and upload it below.
               The first few rows are explanatory comments — safe to leave or remove.
+              You can also open the CSV in Excel, edit it, and upload the Excel file directly.
             </p>
             <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
               <Download className="w-4 h-4 mr-1" />
@@ -161,18 +294,21 @@ export function ImportDialog({
           {/* File input */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Upload filled CSV
+              Upload filled CSV or Excel file
             </label>
             <input
               ref={fileRef}
               type="file"
-              accept=".csv,text/csv"
+              accept=".csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               className="w-full text-sm border border-gray-200 rounded-lg p-2 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
             />
             {file && (
               <p className="text-xs text-gray-500 mt-1">
                 Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                {file.name.match(/\.(xlsx?|xls)$/i) && (
+                  <span className="ml-2 text-blue-600">(will be converted to CSV)</span>
+                )}
               </p>
             )}
           </div>
