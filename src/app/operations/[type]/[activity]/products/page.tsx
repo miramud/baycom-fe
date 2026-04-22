@@ -280,7 +280,11 @@ export default function BuProductsPage() {
                         const qty = Number(row.available_quantity || 0)
                         const outOfStock = qty === 0
                         return (
-                          <TableRow key={row.id}>
+                          <TableRow
+                            key={row.id}
+                            onClick={() => router.push(`/operations/${type}/${activity}/products/${row.id}`)}
+                            className="cursor-pointer hover:bg-gray-50 transition-colors"
+                          >
                             <TableCell className="font-mono text-xs text-gray-500">{row.product_code}</TableCell>
                             <TableCell className="font-medium">{row.product_name}</TableCell>
                             <TableCell>

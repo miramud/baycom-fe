@@ -10,10 +10,16 @@ interface PaginatedResponse<T> {
   previous: string | null
 }
 
-export function useApiList<T>(key: string, url: string, params?: Record<string, any>) {
+export function useApiList<T>(
+  key: string,
+  url: string,
+  params?: Record<string, any>,
+  enabled = true,
+) {
   return useQuery<PaginatedResponse<T>>({
     queryKey: [key, params],
     queryFn: () => api.get<PaginatedResponse<T>>(url, params),
+    enabled,
   })
 }
 
