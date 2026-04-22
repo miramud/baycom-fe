@@ -12,13 +12,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList } from '@/hooks/useApiQuery'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
 import { ImportDialog } from '@/components/ui/ImportDialog'
+import { useQuery } from '@tanstack/react-query'
 import {
   Package, Plus, Search, Loader2, AlertTriangle, CheckCircle,
-  Truck, UserRound, Warehouse, Link2, Upload,
+  Truck, UserRound, Warehouse, Link2, Upload, FileText, Calendar,
 } from 'lucide-react'
 
 const PAGE_SIZE = 20
@@ -50,6 +51,22 @@ interface ProductStockRow {
   total_received: string | number
   transit_loss: string | number
   updated_at: string
+}
+
+interface StockMovement {
+  id: number
+  product: number
+  product_name?: string
+  business_unit: number
+  business_unit_name?: string
+  movement_type: string
+  quantity: string
+  balance_before: string
+  balance_after: string
+  reference_type: string
+  reference_id: number | null
+  description: string
+  created_at: string
 }
 
 interface GlobalProduct {
@@ -84,7 +101,7 @@ interface Driver {
   is_active: boolean
 }
 
-type TabKey = 'stock' | 'trucks' | 'drivers'
+type TabKey = 'stock' | 'receipts' | 'trucks' | 'drivers'
 
 interface Props {
   /** 'peddling' or 'trading' — filters which BUs/vehicles show. */
@@ -141,6 +158,13 @@ export function StockManagementView({ scope, title }: Props) {
               onClick={() => setActiveTab('stock')}
             />
             <TabButton
+              label="Receipts"
+              icon={<FileText className="w-4 h-4" />}
+              active={activeTab === 'receipts'}
+              accent={accent}
+              onClick={() => setActiveTab('receipts')}
+            />
+            <TabButton
               label="Trucks"
               icon={<Truck className="w-4 h-4" />}
               active={activeTab === 'trucks'}
@@ -158,6 +182,7 @@ export function StockManagementView({ scope, title }: Props) {
         </div>
 
         {activeTab === 'stock' && <StockTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
+        {activeTab === 'receipts' && <ReceiptsTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
         {activeTab === 'trucks' && <TrucksTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
         {activeTab === 'drivers' && <DriversTab accent={accent} />}
       </div>
@@ -204,6 +229,7 @@ function StockTab({
   const [filterBu, setFilterBu] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [showImport, setShowImport] = useState(false)
+  const [viewingReceipts, setViewingReceipts] = useState<ProductStockRow | null>(null)
 
   // Load BUs of this scope
   const { data: buData } = useApiList<BusinessUnit>(
@@ -341,6 +367,7 @@ function StockTab({
                     <TableHead className="text-right">Cost</TableHead>
                     <TableHead className="text-right">Selling</TableHead>
                     <TableHead>Last Updated</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -386,6 +413,17 @@ function StockTab({
                           {r.selling_price ? formatCurrency(Number(r.selling_price)) : '—'}
                         </TableCell>
                         <TableCell className="text-xs text-gray-400">{formatDate(r.updated_at)}</TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setViewingReceipts(r)}
+                            className="text-xs"
+                          >
+                            <FileText className="w-3.5 h-3.5 mr-1" />
+                            Receipts
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     )
                   })}
@@ -434,7 +472,283 @@ function StockTab({
           onSuccess={() => { setShowImport(false); refetch() }}
         />
       )}
+
+      {viewingReceipts && (
+        <ReceiptsDialog
+          open={!!viewingReceipts}
+          onOpenChange={(open) => !open && setViewingReceipts(null)}
+          productStock={viewingReceipts}
+          accent={accent}
+        />
+      )}
     </>
+  )
+}
+
+// ── Receipts tab ─────────────────────────────────────────────────────────────
+
+function ReceiptsTab({
+  scope, accent, activitySuffix,
+}: {
+  scope: 'peddling' | 'trading'
+  accent: string
+  activitySuffix: string
+}) {
+  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [filterBu, setFilterBu] = useState('')
+  const pageSize = 20
+
+  // Load BUs of this scope
+  const { data: buData } = useApiList<BusinessUnit>(
+    `bus-receipts-${scope}`,
+    'business-units/',
+    { page_size: 50, is_active: true },
+  )
+  const scopedBus = (buData?.results ?? []).filter(b => b.activity_type?.endsWith(activitySuffix))
+
+  // Build query params
+  const params = useMemo(() => {
+    const p: Record<string, any> = {
+      page,
+      page_size: pageSize,
+      movement_type: 'purchase_in',
+      ordering: '-created_at',
+    }
+    if (search) p.search = search
+    if (filterBu) {
+      p.business_unit = filterBu
+    } else {
+      // Filter to scope's BUs
+      const ids = scopedBus.map(b => b.id)
+      if (ids.length > 0) p.business_unit__in = ids.join(',')
+    }
+    return p
+  }, [page, search, filterBu, scopedBus])
+
+  const { data, isLoading } = useApiList<StockMovement>(
+    `stock-receipts-${scope}`,
+    'inventory/stock-movements/',
+    params,
+  )
+
+  let movements = data?.results || []
+  // Client-side fallback filter
+  const scopedBuIds = new Set(scopedBus.map(b => b.id))
+  if (!filterBu && scopedBuIds.size > 0) {
+    movements = movements.filter(m => scopedBuIds.has(m.business_unit))
+  }
+
+  const totalCount = data?.count ?? movements.length
+  const totalPages = Math.ceil(totalCount / pageSize)
+
+  const totalReceived = movements.reduce((sum, m) => sum + parseFloat(m.quantity || '0'), 0)
+
+  return (
+    <>
+      {/* Filters */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <CardTitle>Purchase Receipts</CardTitle>
+            <div className="flex items-center gap-2">
+              <div className="relative w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Input
+                  placeholder="Search product..."
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                  className="pl-9 h-9 text-sm"
+                />
+              </div>
+              <div className="w-48">
+                <Select value={filterBu} onValueChange={(v) => { setFilterBu(v); setPage(1) }}>
+                  <SelectTrigger className="h-9 text-sm">
+                    <SelectValue placeholder="All BUs" />
+                    <SelectContent>
+                      <SelectItem value="">All BUs</SelectItem>
+                      {scopedBus.map(bu => (
+                        <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </SelectTrigger>
+                </Select>
+              </div>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-6 h-6 animate-spin" style={{ color: accent }} />
+            </div>
+          ) : movements.length === 0 ? (
+            <div className="py-12 text-center text-gray-500">
+              <FileText className="w-10 h-10 mx-auto mb-2 text-gray-300" />
+              <p className="font-medium">No receipts found</p>
+              <p className="text-sm mt-1">Import stock to see receipt transactions here.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Business Unit</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead className="text-right">Quantity</TableHead>
+                    <TableHead className="text-right">Balance After</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {movements.map((m) => (
+                    <TableRow key={m.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                          <span className="text-sm">{formatDate(m.created_at)}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <p className="font-medium text-sm text-gray-900">{m.product_name || `#${m.product}`}</p>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-xs" style={{ borderColor: `${accent}40`, color: accent }}>
+                          {m.business_unit_name || `#${m.business_unit}`}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-sm text-gray-700 max-w-md truncate">
+                        {m.description}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold text-sm text-[#164E20]">
+                        +{formatNumber(parseFloat(m.quantity))}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-sm font-semibold">
+                        {formatNumber(parseFloat(m.balance_after))}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {totalPages > 1 && (
+                <Pagination
+                  currentPage={page}
+                  totalPages={totalPages}
+                  totalCount={totalCount}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  className="mt-4"
+                />
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </>
+  )
+}
+
+// ── Receipts Dialog ──────────────────────────────────────────────────────────
+
+function ReceiptsDialog({
+  open, onOpenChange, productStock, accent,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  productStock: ProductStockRow
+  accent: string
+}) {
+  const { data, isLoading } = useApiList<StockMovement>(
+    `stock-movements-${productStock.product}-${productStock.business_unit}`,
+    'inventory/stock-movements/',
+    {
+      product: productStock.product,
+      business_unit: productStock.business_unit,
+      movement_type: 'purchase_in',
+      ordering: '-created_at',
+      page_size: 100,
+    },
+  )
+
+  const movements = data?.results || []
+
+  const movementBadge = (type: string) => {
+    if (type === 'purchase_in') {
+      return <Badge variant="outline" className="text-xs border-green-300 text-green-700 bg-green-50">Purchase In</Badge>
+    }
+    return <Badge variant="secondary" className="text-xs">{type}</Badge>
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="w-5 h-5" style={{ color: accent }} />
+            Stock Receipts — {productStock.product_name}
+          </DialogTitle>
+          <p className="text-sm text-gray-500 mt-1">
+            {productStock.business_unit_name} • {movements.length} receipt(s)
+          </p>
+        </DialogHeader>
+
+        <div className="px-6 pb-4">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-6 h-6 animate-spin" style={{ color: accent }} />
+            </div>
+          ) : movements.length === 0 ? (
+            <div className="py-12 text-center text-gray-500">
+              <Package className="w-10 h-10 mx-auto mb-2 text-gray-300" />
+              <p className="font-medium">No receipts found</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead className="text-right">Quantity</TableHead>
+                    <TableHead className="text-right">Balance Before</TableHead>
+                    <TableHead className="text-right">Balance After</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {movements.map((m) => (
+                    <TableRow key={m.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                          <span className="text-sm">{formatDate(m.created_at)}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>{movementBadge(m.movement_type)}</TableCell>
+                      <TableCell className="text-sm text-gray-700 max-w-md">{m.description}</TableCell>
+                      <TableCell className="text-right font-semibold text-sm text-[#164E20]">
+                        +{formatNumber(parseFloat(m.quantity))}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-sm text-gray-500">
+                        {formatNumber(parseFloat(m.balance_before))}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-sm font-semibold">
+                        {formatNumber(parseFloat(m.balance_after))}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

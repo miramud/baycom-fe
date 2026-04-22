@@ -16,6 +16,7 @@ import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import api from '@/lib/api-client'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import * as XLSX from 'xlsx'
 import {
   Package,
   Plus,
@@ -652,17 +653,91 @@ function ImportDialog({
       })
   }
 
+  const convertExcelToCSV = async (file: File): Promise<File> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        try {
+          const data = e.target?.result
+          const workbook = XLSX.read(data, { type: 'binary', cellDates: true })
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]]
+          const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '', raw: false })
+
+          if (jsonData.length === 0) {
+            reject(new Error('Excel file is empty'))
+            return
+          }
+
+          // Find header row
+          let headerRowIndex = 0
+          for (let i = 0; i < Math.min(5, jsonData.length); i++) {
+            const row = jsonData[i] as any[]
+            const firstCell = String(row[0] || '').toLowerCase().trim()
+            if (firstCell.includes('product') || firstCell === 'date') {
+              headerRowIndex = i
+              break
+            }
+          }
+
+          // Normalize headers
+          const headers = (jsonData[headerRowIndex] as any[]).map((h: any) =>
+            String(h).trim().toLowerCase().replace(/\s+/g, '_')
+          )
+
+          // Build CSV
+          const rows = jsonData.slice(headerRowIndex + 1)
+            .filter((row: any) => (row as any[]).some((cell: any) => cell !== '' && cell != null))
+            .map((row: any) =>
+              (row as any[]).map((cell: any) => {
+                const value = String(cell ?? '')
+                if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+                  return `"${value.replace(/"/g, '""')}"`
+                }
+                return value
+              }).join(',')
+            )
+
+          const csv = [headers.join(','), ...rows].join('\n')
+          const csvBlob = new Blob([csv], { type: 'text/csv' })
+          const csvFile = new File([csvBlob], file.name.replace(/\.(xlsx?|xls)$/i, '.csv'), { type: 'text/csv' })
+          resolve(csvFile)
+        } catch (error) {
+          reject(error)
+        }
+      }
+      reader.onerror = () => reject(new Error('Failed to read file'))
+      reader.readAsBinaryString(file)
+    })
+  }
+
   const handleUpload = async () => {
     if (!file) {
-      addToast({ type: 'error', title: 'Required', message: 'Choose a CSV file to upload.' })
+      addToast({ type: 'error', title: 'Required', message: 'Choose a CSV or Excel file to upload.' })
       return
     }
     setUploading(true)
     setResult(null)
     try {
+      let fileToUpload = file
+
+      // Convert Excel to CSV if needed
+      if (file.name.match(/\.(xlsx?|xls)$/i)) {
+        try {
+          fileToUpload = await convertExcelToCSV(file)
+        } catch (conversionError) {
+          addToast({
+            type: 'error',
+            title: 'Conversion Failed',
+            message: 'Could not convert Excel file to CSV. Please check the file format.',
+          })
+          setUploading(false)
+          return
+        }
+      }
+
       const fd = new FormData()
       fd.append('business_unit', String(businessUnit.id))
-      fd.append('file', file)
+      fd.append('file', fileToUpload)
       const res = await api.post<any>('inventory/product-stocks/bulk-import/', fd)
       setResult(res)
       addToast({
@@ -713,7 +788,7 @@ function ImportDialog({
               <code className="bg-white px-1 rounded">product_name</code>,{' '}
               <code className="bg-white px-1 rounded">unit_of_measure</code>,{' '}
               <code className="bg-white px-1 rounded">opening_quantity</code>,{' '}
-              <code className="bg-white px-1 rounded">cost_per_unit</code>
+              <code className="bg-white px-1 rounded">cost_per_unit</code>. You can also open the CSV in Excel, edit it, and upload the Excel file directly.
             </p>
             <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
               <Download className="w-4 h-4 mr-1" />
@@ -722,15 +797,22 @@ function ImportDialog({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Upload Filled CSV</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Upload filled CSV or Excel file</label>
             <input
               ref={fileRef}
               type="file"
-              accept=".csv,text/csv"
+              accept=".csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               className="w-full text-sm border border-gray-200 rounded-lg p-2 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
             />
-            {file && <p className="text-xs text-gray-500 mt-1">Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)</p>}
+            {file && (
+              <p className="text-xs text-gray-500 mt-1">
+                Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                {file.name.match(/\.(xlsx?|xls)$/i) && (
+                  <span className="ml-2 text-blue-600">(will be converted to CSV)</span>
+                )}
+              </p>
+            )}
           </div>
 
           {result && (

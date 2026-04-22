@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 
@@ -25,8 +26,14 @@ export default function ForgotPasswordPage() {
         <div className="bg-white rounded-2xl shadow-2xl p-8">
           {/* Logo */}
           <div className="text-center mb-8">
-            <div className="w-20 h-20 bg-gradient-to-br from-[#780E20] to-[#D6892E] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-              <span className="text-white font-bold text-3xl">B</span>
+            <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
+              <Image
+                src="/bayscom-logo.jpg"
+                alt="Bayscom Energy"
+                width={80}
+                height={80}
+                className="object-cover w-full h-full"
+              />
             </div>
             <h1 className="text-2xl font-bold text-gray-900">Forgot Password</h1>
             <p className="text-gray-600 mt-1">Enter your email to receive a reset link</p>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
@@ -492,8 +493,14 @@ export function Sidebar({ collapsed }: SidebarProps) {
             {!collapsed && (
               <div className="flex items-center">
                 <div className="relative">
-                  <div className="w-14 h-14 bg-gradient-to-br from-[#780E20] to-[#D6892E] rounded-xl flex items-center justify-center shadow-lg">
-                    <span className="text-white font-bold text-xl">B</span>
+                  <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
+                    <Image
+                      src="/bayscom-logo.jpg"
+                      alt="Bayscom Energy"
+                      width={56}
+                      height={56}
+                      className="object-cover w-full h-full"
+                    />
                   </div>
                   <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow-sm animate-pulse" />
                 </div>
@@ -505,8 +512,14 @@ export function Sidebar({ collapsed }: SidebarProps) {
             )}
             {collapsed && (
               <div className="relative">
-                <div className="w-10 h-10 bg-gradient-to-br from-[#780E20] to-[#D6892E] rounded-xl flex items-center justify-center shadow-lg">
-                  <span className="text-white font-bold text-sm">B</span>
+                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
+                  <Image
+                    src="/bayscom-logo.jpg"
+                    alt="Bayscom Energy"
+                    width={40}
+                    height={40}
+                    className="object-cover w-full h-full"
+                  />
                 </div>
                 <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border border-white shadow-sm animate-pulse" />
               </div>
