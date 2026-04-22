@@ -219,6 +219,13 @@ export default function ProductStockDetailPage() {
   const batchCount = batchesData?.count ?? 0
   const batchPages = Math.ceil(batchCount / BATCH_PAGE_SIZE)
 
+  // Batches list is ordered by -received_date server-side, so index 0 is
+  // the most recent receipt date from the CSV / sheet.
+  const lastReceivedDate = batches[0]?.received_date ?? null
+  const historicalBatchCount = batches.filter(
+    (b) => b.batch_number?.startsWith('HIST-'),
+  ).length
+
   const adjustments = adjustmentsData?.results ?? []
   const pendingAdjustments = adjustments.filter((a) => a.status === 'pending')
 
@@ -420,8 +427,20 @@ export default function ProductStockDetailPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-3 text-sm">
+                <Row label="Last received">
+                  {lastReceivedDate
+                    ? <span className="font-medium">{formatDate(lastReceivedDate)}</span>
+                    : <span className="text-gray-300">—</span>}
+                </Row>
                 <Row label="FIFO batches">
-                  <span className="font-medium">{batchCount}</span>
+                  <span className="font-medium">
+                    {batchCount}
+                    {historicalBatchCount > 0 && (
+                      <span className="text-gray-400 text-xs ml-1">
+                        ({historicalBatchCount} history)
+                      </span>
+                    )}
+                  </span>
                 </Row>
                 <Row label="Movements recorded">
                   <span className="font-medium">{moveCount}</span>
@@ -514,18 +533,34 @@ export default function ProductStockDetailPage() {
                       const remaining = Number(b.remaining_quantity || 0)
                       const received = Number(b.quantity_received || 0)
                       const depleted = remaining === 0
+                      const isHistorical = b.batch_number?.startsWith('HIST-')
                       const pct = received > 0 ? Math.round((remaining / received) * 100) : 0
                       return (
-                        <TableRow key={b.id}>
-                          <TableCell className="font-mono text-xs">{b.batch_number}</TableCell>
+                        <TableRow key={b.id} className={isHistorical ? 'bg-gray-50/60' : ''}>
+                          <TableCell className="font-mono text-xs">
+                            <div className="flex items-center gap-1.5">
+                              {b.batch_number}
+                              {isHistorical && (
+                                <Badge variant="outline" className="border-gray-400 text-gray-600 bg-gray-100 text-[10px] px-1.5 py-0">
+                                  history
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell className="text-sm">{formatDate(b.received_date)}</TableCell>
                           <TableCell className="text-right text-sm">{formatNum(received)}</TableCell>
                           <TableCell className="text-right">
-                            <span className={`font-semibold text-sm ${depleted ? 'text-gray-400' : 'text-[#164E20]'}`}>
-                              {formatNum(remaining)}
-                            </span>
-                            {!depleted && (
-                              <span className="ml-2 text-xs text-gray-400">({pct}%)</span>
+                            {isHistorical ? (
+                              <span className="text-xs text-gray-400 italic">no stock impact</span>
+                            ) : (
+                              <>
+                                <span className={`font-semibold text-sm ${depleted ? 'text-gray-400' : 'text-[#164E20]'}`}>
+                                  {formatNum(remaining)}
+                                </span>
+                                {!depleted && (
+                                  <span className="ml-2 text-xs text-gray-400">({pct}%)</span>
+                                )}
+                              </>
                             )}
                           </TableCell>
                           <TableCell className="text-right text-sm">

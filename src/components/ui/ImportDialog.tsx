@@ -18,6 +18,8 @@ export interface ImportResult {
   linked?: number
   seeded?: number
   skipped?: number
+  /** Rows recorded as historical audit entries — did not affect current stock. */
+  historical?: number
   errors?: Array<{ row?: number; detail?: string } | string>
 }
 
@@ -245,10 +247,16 @@ export function ImportDialog({
       setResult(res)
       const errorCount = res?.errors?.length || 0
       const createdCount = (res?.created ?? 0) + (res?.linked ?? 0) + (res?.seeded ?? 0)
+      const historicalCount = res?.historical ?? 0
       addToast({
         type: errorCount > 0 ? 'warning' : 'success',
         title: 'Import Complete',
-        message: `${createdCount} row(s) imported. ${errorCount} error(s).`,
+        message:
+          `${createdCount} row(s) added to stock. ` +
+          (historicalCount > 0
+            ? `${historicalCount} older row(s) recorded as history (no stock change). `
+            : '') +
+          `${errorCount} error(s).`,
       })
       if (!errorCount) {
         onSuccess?.(res)
@@ -330,10 +338,19 @@ export function ImportDialog({
                 {'seeded' in result && result.seeded !== undefined && (
                   <Stat label="Stock seeded" value={result.seeded} />
                 )}
+                {'historical' in result && result.historical !== undefined && (
+                  <Stat label="Historical" value={result.historical} />
+                )}
                 {'skipped' in result && result.skipped !== undefined && (
                   <Stat label="Skipped" value={result.skipped} />
                 )}
               </div>
+              {result.historical !== undefined && result.historical > 0 && (
+                <p className="text-xs text-blue-700 mt-1">
+                  Rows dated earlier than existing stock activity were logged as history
+                  and did not change current stock levels.
+                </p>
+              )}
               {result.errors && result.errors.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-blue-200">
                   <p className="text-xs font-semibold text-red-600 mb-1 flex items-center gap-1">
