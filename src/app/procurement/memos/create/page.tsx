@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useRef, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -14,6 +14,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatCurrency } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import api from '@/lib/api-client'
 import {
   ArrowLeft,
   Plus,
@@ -82,6 +83,9 @@ const TARGET_OPERATIONS = [
 
 export default function CreateMemoPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const editingId = searchParams.get('id')
+  const isEditing = !!editingId
   const { addToast } = useToast()
   const queryClient = useQueryClient()
 
@@ -94,6 +98,8 @@ export default function CreateMemoPage() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [items, setItems] = useState<MemoItemForm[]>([emptyItem()])
+  const [loadingExisting, setLoadingExisting] = useState(isEditing)
+  const [saving, setSaving] = useState(false)
 
   // Add new supplier dialog
   const [newSupplierOpen, setNewSupplierOpen] = useState(false)
@@ -104,6 +110,46 @@ export default function CreateMemoPage() {
   const { data: productsData } = useApiList<ItemOrProduct>('products-select-memo', 'products/', { page_size: 200 })
   const createMutation = useApiCreate('memos/', 'memos')
   const createSupplierMutation = useApiCreate<any>('suppliers/', 'suppliers')
+
+  useEffect(() => {
+    if (!editingId) return
+    let alive = true
+    ;(async () => {
+      try {
+        const memo: any = await api.get(`memos/${editingId}/`)
+        if (!alive) return
+        if (memo?.status === 'approved') {
+          addToast({ type: 'error', title: 'Locked', message: 'Approved memos cannot be edited.' })
+          router.replace(`/procurement/memos/${editingId}`)
+          return
+        }
+        setSupplierType(memo?.supplier_type === 'trading_unit' ? 'trading_unit' : 'external')
+        setTradingActivity(memo?.trading_activity || '')
+        setTargetActivity(memo?.target_activity || '')
+        setSelectedSupplier(memo?.supplier ? String(memo.supplier) : '')
+        setTitle(memo?.title || '')
+        setDescription(memo?.description || '')
+        if (Array.isArray(memo?.items) && memo.items.length > 0) {
+          setItems(
+            memo.items.map((i: any) => ({
+              ref_type: i.product ? 'product' : 'item',
+              item: i.item ? Number(i.item) : 0,
+              product: i.product ? Number(i.product) : 0,
+              quantity: String(i.quantity ?? ''),
+              unit_price: String(i.unit_price ?? ''),
+            })),
+          )
+        }
+      } catch (err: any) {
+        addToast({ type: 'error', title: 'Load failed', message: extractErrorMessage(err, 'Could not load memo for editing.') })
+      } finally {
+        if (alive) setLoadingExisting(false)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [editingId, addToast, router])
 
   const suppliers = suppliersData?.results ?? []
   const itemsList = itemsData?.results ?? []
@@ -193,30 +239,57 @@ export default function CreateMemoPage() {
       return
     }
 
-    createMutation.mutate(
-      {
-        supplier_type: supplierType,
-        trading_activity: supplierType === 'trading_unit' ? tradingActivity : null,
-        target_activity: targetActivity || null,
-        supplier: supplierType === 'external' ? Number(selectedSupplier) : null,
-        title: title.trim(),
-        description: description.trim(),
-        items: validItems.map((i) => ({
-          item: i.ref_type === 'item' && i.item ? Number(i.item) : null,
-          product: i.ref_type === 'product' && i.product ? Number(i.product) : null,
-          quantity: i.quantity,
-          unit_price: i.unit_price,
-        })),
+    const payload = {
+      supplier_type: supplierType,
+      trading_activity: supplierType === 'trading_unit' ? tradingActivity : null,
+      target_activity: targetActivity || null,
+      supplier: supplierType === 'external' ? Number(selectedSupplier) : null,
+      title: title.trim(),
+      description: description.trim(),
+      items: validItems.map((i) => ({
+        item: i.ref_type === 'item' && i.item ? Number(i.item) : null,
+        product: i.ref_type === 'product' && i.product ? Number(i.product) : null,
+        quantity: i.quantity,
+        unit_price: i.unit_price,
+      })),
+    }
+
+    if (isEditing && editingId) {
+      setSaving(true)
+      api
+        .patch(`memos/${editingId}/`, payload)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ['memos'] })
+          queryClient.invalidateQueries({ queryKey: [`memo-${editingId}`] })
+          addToast({ type: 'success', title: 'Memo Updated', message: 'Changes have been saved.' })
+          router.push(`/procurement/memos/${editingId}`)
+        })
+        .catch((error: any) => {
+          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not update memo.') })
+        })
+        .finally(() => setSaving(false))
+      return
+    }
+
+    createMutation.mutate(payload, {
+      onSuccess: () => {
+        addToast({ type: 'success', title: 'Memo Created', message: 'Procurement memo has been created successfully.' })
+        router.push('/procurement/memos')
       },
-      {
-        onSuccess: () => {
-          addToast({ type: 'success', title: 'Memo Created', message: 'Procurement memo has been created successfully.' })
-          router.push('/procurement/memos')
-        },
-        onError: (error: any) => {
-          addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create memo.') })
-        },
-      }
+      onError: (error: any) => {
+        addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create memo.') })
+      },
+    })
+  }
+
+  if (loadingExisting) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center py-32">
+          <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
+          <span className="ml-3 text-gray-500">Loading memo...</span>
+        </div>
+      </AppLayout>
     )
   }
 
@@ -225,13 +298,25 @@ export default function CreateMemoPage() {
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center gap-4">
-          <Button variant="outline" size="sm" onClick={() => router.push('/procurement/memos')}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              router.push(isEditing ? `/procurement/memos/${editingId}` : '/procurement/memos')
+            }
+          >
             <ArrowLeft className="w-4 h-4 mr-1" />
             Back
           </Button>
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Create Procurement Memo</h1>
-            <p className="text-gray-600 mt-1">Fill out the form to create a new procurement memo.</p>
+            <h1 className="text-3xl font-bold text-gray-900">
+              {isEditing ? 'Edit Procurement Memo' : 'Create Procurement Memo'}
+            </h1>
+            <p className="text-gray-600 mt-1">
+              {isEditing
+                ? 'Update memo details. Changes are saved against the existing memo number.'
+                : 'Fill out the form to create a new procurement memo.'}
+            </p>
           </div>
         </div>
 
@@ -601,10 +686,21 @@ export default function CreateMemoPage() {
             </Card>
 
             <div className="space-y-3">
-              <Button className="w-full" onClick={handleSubmit} loading={createMutation.isPending}>
-                Create Memo
+              <Button
+                className="w-full"
+                onClick={handleSubmit}
+                loading={createMutation.isPending || saving}
+              >
+                {isEditing ? 'Save Changes' : 'Create Memo'}
               </Button>
-              <Button variant="outline" className="w-full" onClick={() => router.push('/procurement/memos')} disabled={createMutation.isPending}>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() =>
+                  router.push(isEditing ? `/procurement/memos/${editingId}` : '/procurement/memos')
+                }
+                disabled={createMutation.isPending || saving}
+              >
                 Cancel
               </Button>
             </div>

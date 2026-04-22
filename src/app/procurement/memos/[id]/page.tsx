@@ -33,6 +33,7 @@ import {
   ClipboardList,
   CreditCard,
   Eye,
+  Edit2,
 } from 'lucide-react'
 
 interface MemoItem {
@@ -145,7 +146,7 @@ export default function MemoDetailPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('details')
   const [sending, setSending] = useState(false)
   const [reviewing, setReviewing] = useState(false)
-  const [reviewDialog, setReviewDialog] = useState(false)
+  const [reviewDialog, setReviewDialog] = useState<null | 'accept' | 'reject'>(null)
   const [reviewNotes, setReviewNotes] = useState('')
   const [approvalDialog, setApprovalDialog] = useState<'approve' | 'reject' | null>(null)
   const [approvalNotes, setApprovalNotes] = useState('')
@@ -179,18 +180,37 @@ export default function MemoDetailPage() {
   }
 
   const handleReview = async () => {
+    if (!reviewDialog) return
+    const isReject = reviewDialog === 'reject'
+    if (isReject && !reviewNotes.trim()) {
+      addToast({ type: 'error', title: 'Note Required', message: 'Please provide a reason for rejection.' })
+      return
+    }
     setReviewing(true)
     try {
-      await api.post(`memos/${memoId}/review/`, {
-        review_notes: reviewNotes.trim() || undefined,
-      })
-      addToast({ type: 'success', title: 'Memo Reviewed', message: 'Approvers have been notified.' })
-      setReviewDialog(false)
+      if (isReject) {
+        await api.post(`memos/${memoId}/reject/`, { notes: reviewNotes.trim() })
+        addToast({
+          type: 'warning',
+          title: 'Memo Rejected',
+          message: 'The submitter has been notified and may edit and resubmit.',
+        })
+      } else {
+        await api.post(`memos/${memoId}/review/`, {
+          review_notes: reviewNotes.trim() || undefined,
+        })
+        addToast({ type: 'success', title: 'Memo Reviewed', message: 'Approvers have been notified.' })
+      }
+      setReviewDialog(null)
       setReviewNotes('')
       refetch()
       queryClient.invalidateQueries({ queryKey: ['memos'] })
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Action Failed', message: extractErrorMessage(error, 'Could not review memo.') })
+      addToast({
+        type: 'error',
+        title: 'Action Failed',
+        message: extractErrorMessage(error, isReject ? 'Could not reject memo.' : 'Could not review memo.'),
+      })
     } finally {
       setReviewing(false)
     }
@@ -198,12 +218,18 @@ export default function MemoDetailPage() {
 
   const handleApprovalAction = async () => {
     if (!approvalDialog) return
+    if (approvalDialog === 'reject' && !approvalNotes.trim()) {
+      addToast({ type: 'error', title: 'Note Required', message: 'Please provide a reason for rejection.' })
+      return
+    }
     setProcessing(true)
     try {
-      const endpoint = approvalDialog === 'approve' ? 'approve' : 'reject'
-      await api.post(`memos/${memoId}/${endpoint}/`, {
-        approval_notes: approvalNotes.trim() || undefined,
-      })
+      const isReject = approvalDialog === 'reject'
+      const endpoint = isReject ? 'reject' : 'approve'
+      const payload = isReject
+        ? { notes: approvalNotes.trim() }
+        : { approval_notes: approvalNotes.trim() || undefined }
+      await api.post(`memos/${memoId}/${endpoint}/`, payload)
       addToast({
         type: approvalDialog === 'approve' ? 'success' : 'warning',
         title: approvalDialog === 'approve' ? 'Memo Approved' : 'Memo Rejected',
@@ -317,14 +343,24 @@ export default function MemoDetailPage() {
               <p className="text-sm text-gray-400 mt-0.5">Created {formatDate(memo.created_at)}</p>
             </div>
           </div>
-          {hasPdf && (
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
+            {memo.status !== 'approved' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push(`/procurement/memos/create?id=${memo.id}`)}
+              >
+                <Edit2 className="w-4 h-4 mr-1" />
+                Edit
+              </Button>
+            )}
+            {hasPdf && (
               <Button variant="outline" size="sm" onClick={handleDownloadPdf}>
                 <Download className="w-4 h-4 mr-1" />
                 Download PDF
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Tabs */}
@@ -509,24 +545,34 @@ export default function MemoDetailPage() {
                     <p className="text-2xl font-bold text-[#780E20] mt-1">{formatCurrency(memo.total_amount)}</p>
                   </div>
 
-                  {/* DRAFT → Send for Review */}
-                  {memo.status === 'draft' && (
+                  {/* DRAFT or REJECTED → Send (or Resend) for Review */}
+                  {(memo.status === 'draft' || memo.status === 'rejected') && (
                     <Button className="w-full" onClick={handleSendForReview} disabled={sending}>
                       {sending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
-                      Send for Review
+                      {memo.status === 'rejected' ? 'Resend for Review' : 'Send for Review'}
                     </Button>
                   )}
 
-                  {/* PENDING_REVIEW → Review (reviewers only) */}
+                  {/* PENDING_REVIEW → Accept/Reject (reviewers only) */}
                   {memo.status === 'pending_review' && (
                     canReview ? (
-                      <Button
-                        className="w-full bg-[#D6892E] hover:bg-[#D6892E]/90 text-white"
-                        onClick={() => setReviewDialog(true)}
-                      >
-                        <Eye className="w-4 h-4 mr-2" />
-                        Review
-                      </Button>
+                      <div className="space-y-2">
+                        <Button
+                          className="w-full bg-[#D6892E] hover:bg-[#D6892E]/90 text-white"
+                          onClick={() => setReviewDialog('accept')}
+                        >
+                          <CheckCircle className="w-4 h-4 mr-2" />
+                          Accept for Approval
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="w-full border-red-400 text-red-600 hover:bg-red-50"
+                          onClick={() => setReviewDialog('reject')}
+                        >
+                          <XCircle className="w-4 h-4 mr-2" />
+                          Reject
+                        </Button>
+                      </div>
                     ) : (
                       <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-700">
                         Awaiting a reviewer. You&apos;ll be notified when this memo is ready for approval.
@@ -724,37 +770,51 @@ export default function MemoDetailPage() {
         )}
 
         {/* Review Dialog */}
-        <Dialog open={reviewDialog} onOpenChange={(o) => { if (!o) { setReviewDialog(false); setReviewNotes('') } }}>
+        <Dialog open={!!reviewDialog} onOpenChange={(o) => { if (!o) { setReviewDialog(null); setReviewNotes('') } }}>
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle>Review Memo</DialogTitle>
+              <DialogTitle>
+                {reviewDialog === 'reject' ? 'Reject Memo' : 'Accept for Approval'}
+              </DialogTitle>
             </DialogHeader>
             <div className="px-6 pb-2 space-y-4">
               <p className="text-sm text-gray-600">
-                Mark this memo as reviewed. Approvers will be notified automatically.
+                {reviewDialog === 'reject'
+                  ? 'Send the memo back to the submitter with a reason. They can edit and resend it for review.'
+                  : 'Mark this memo as reviewed. Approvers will be notified automatically.'}
               </p>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Review Notes <span className="text-gray-400">(optional)</span>
+                  {reviewDialog === 'reject' ? 'Rejection Reason' : 'Review Notes'}
+                  {reviewDialog === 'reject'
+                    ? <span className="text-red-500 ml-1">*</span>
+                    : <span className="text-gray-400 ml-1">(optional)</span>}
                 </label>
                 <Textarea
                   value={reviewNotes}
                   onChange={(e) => setReviewNotes(e.target.value)}
-                  placeholder="Optional notes for the approver..."
+                  placeholder={
+                    reviewDialog === 'reject'
+                      ? 'Explain why this memo is being sent back...'
+                      : 'Optional notes for the approver...'
+                  }
                   rows={3}
                 />
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => { setReviewDialog(false); setReviewNotes('') }} disabled={reviewing}>
+              <Button variant="outline" onClick={() => { setReviewDialog(null); setReviewNotes('') }} disabled={reviewing}>
                 Cancel
               </Button>
               <Button
                 onClick={handleReview}
                 loading={reviewing}
-                className="bg-[#D6892E] hover:bg-[#D6892E]/90 text-white"
+                disabled={reviewDialog === 'reject' && !reviewNotes.trim()}
+                className={reviewDialog === 'reject'
+                  ? 'bg-red-600 hover:bg-red-700 text-white'
+                  : 'bg-[#D6892E] hover:bg-[#D6892E]/90 text-white'}
               >
-                Mark as Reviewed
+                {reviewDialog === 'reject' ? 'Reject Memo' : 'Mark as Reviewed'}
               </Button>
             </DialogFooter>
           </DialogContent>

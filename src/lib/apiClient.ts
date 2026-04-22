@@ -19,6 +19,12 @@ apiClient.interceptors.request.use(
         config.headers.Authorization = `Bearer ${token}`
       }
     }
+    // Let the browser set multipart/form-data with the correct boundary
+    // when the payload is FormData — otherwise the instance-level
+    // application/json default wins and the body is JSON-stringified to '{}'.
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      delete config.headers['Content-Type']
+    }
     return config
   },
   (error) => Promise.reject(error)

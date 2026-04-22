@@ -338,7 +338,7 @@ export default function ProcurementMemosPage() {
                                   View
                                 </Button>
                               </Link>
-                              {memo.status === 'draft' && (
+                              {(memo.status === 'draft' || memo.status === 'rejected') && (
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -351,7 +351,7 @@ export default function ProcurementMemosPage() {
                                   ) : (
                                     <Send className="w-3.5 h-3.5 mr-1" />
                                   )}
-                                  Send for Review
+                                  {memo.status === 'rejected' ? 'Resend for Review' : 'Send for Review'}
                                 </Button>
                               )}
                               {memo.status === 'approved' && (
