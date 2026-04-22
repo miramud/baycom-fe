@@ -4,11 +4,11 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
   withCredentials: true,
 })
+// No default Content-Type: axios auto-sets application/json for plain
+// objects and leaves FormData alone so the browser can add the
+// multipart boundary. Pinning 'application/json' here breaks file uploads.
 
 // Request interceptor — attach JWT Bearer token
 apiClient.interceptors.request.use(
@@ -19,11 +19,15 @@ apiClient.interceptors.request.use(
         config.headers.Authorization = `Bearer ${token}`
       }
     }
-    // Let the browser set multipart/form-data with the correct boundary
-    // when the payload is FormData — otherwise the instance-level
-    // application/json default wins and the body is JSON-stringified to '{}'.
+    // Belt-and-braces: ensure no Content-Type is pinned for FormData so
+    // the browser can add the multipart boundary itself. AxiosHeaders in
+    // v1.x needs .delete() — bracket delete is unreliable.
     if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
-      delete config.headers['Content-Type']
+      if (config.headers && typeof (config.headers as any).delete === 'function') {
+        (config.headers as any).delete('Content-Type')
+      } else if (config.headers) {
+        delete (config.headers as any)['Content-Type']
+      }
     }
     return config
   },
