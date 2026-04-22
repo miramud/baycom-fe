@@ -629,19 +629,46 @@ export default function ProductStockDetailPage() {
                     {movements.map((m) => {
                       const isInbound = m.movement_type === 'purchase_in' || m.movement_type === 'transfer_in'
                       const qty = Number(m.quantity || 0)
+                      const isHistorical = (m.description || '').startsWith('Historical receipt')
+                      // Pull the business date out of the description —
+                      // format is "Historical receipt (YYYY-MM-DD) -- ..."
+                      const historicalDateMatch = isHistorical
+                        ? (m.description || '').match(/\((\d{4}-\d{2}-\d{2})\)/)
+                        : null
+                      const historicalDate = historicalDateMatch?.[1]
                       return (
-                        <TableRow key={m.id}>
-                          <TableCell className="text-sm">{formatDateTime(m.created_at)}</TableCell>
+                        <TableRow key={m.id} className={isHistorical ? 'bg-gray-50/60' : ''}>
+                          <TableCell className="text-sm">
+                            {isHistorical && historicalDate ? (
+                              <div className="flex flex-col">
+                                <span className="font-medium">{formatDate(historicalDate)}</span>
+                                <span className="text-xs text-gray-400">imported {formatDateTime(m.created_at)}</span>
+                              </div>
+                            ) : (
+                              formatDateTime(m.created_at)
+                            )}
+                          </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
                               {movementIcon(m.movement_type)}
                               {movementBadge(m.movement_type, m.movement_type_display)}
+                              {isHistorical && (
+                                <Badge variant="outline" className="border-gray-400 text-gray-600 bg-gray-100 text-[10px] px-1.5 py-0">
+                                  history
+                                </Badge>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell className="text-right">
-                            <span className={`font-semibold ${isInbound ? 'text-[#164E20]' : 'text-[#780E20]'}`}>
-                              {isInbound ? '+' : '-'}{formatNum(qty)}
-                            </span>
+                            {isHistorical ? (
+                              <span className="font-semibold text-gray-500">
+                                {formatNum(qty)}
+                              </span>
+                            ) : (
+                              <span className={`font-semibold ${isInbound ? 'text-[#164E20]' : 'text-[#780E20]'}`}>
+                                {isInbound ? '+' : '-'}{formatNum(qty)}
+                              </span>
+                            )}
                           </TableCell>
                           <TableCell className="text-right font-mono text-sm text-gray-500">{formatNum(m.balance_before)}</TableCell>
                           <TableCell className="text-right font-mono text-sm font-semibold">{formatNum(m.balance_after)}</TableCell>
