@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { Suspense, useState, useMemo, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -82,6 +82,23 @@ const TARGET_OPERATIONS = [
 ]
 
 export default function CreateMemoPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppLayout>
+          <div className="flex items-center justify-center py-32">
+            <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
+            <span className="ml-3 text-gray-500">Loading...</span>
+          </div>
+        </AppLayout>
+      }
+    >
+      <CreateMemoForm />
+    </Suspense>
+  )
+}
+
+function CreateMemoForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const editingId = searchParams.get('id')
