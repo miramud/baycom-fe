@@ -1,11 +1,14 @@
 'use client'
 
+import { useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
 import { useApiDetail } from '@/hooks/useApiQuery'
 import { PaymentVoucherDocumentView } from '@/components/memo/PaymentVoucherDocumentView'
-import { ArrowLeft, Loader2, CreditCard } from 'lucide-react'
+import { PaymentVoucherPrintView } from '@/components/memo/PaymentVoucherPrintView'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
+import { ArrowLeft, Loader2, CreditCard, Printer, Download } from 'lucide-react'
 
 interface PaymentVoucherDetail {
   id: number
@@ -42,12 +45,20 @@ export default function PaymentVoucherDetailPage() {
   const params = useParams()
   const router = useRouter()
   const voucherId = params.id as string
+  const [showPrintView, setShowPrintView] = useState(false)
 
   const { data: voucher, isLoading, refetch } = useApiDetail<PaymentVoucherDetail>(
     `voucher-${voucherId}`,
     `payment-vouchers/${voucherId}/`,
     !!voucherId,
   )
+
+  const handlePrint = () => {
+    setShowPrintView(true)
+    setTimeout(() => {
+      window.print()
+    }, 100)
+  }
 
   if (isLoading) {
     return (
@@ -81,19 +92,46 @@ export default function PaymentVoucherDetailPage() {
 
   return (
     <AppLayout>
-      <PaymentVoucherDocumentView
-        voucher={voucher as any}
-        memo={{
-          memo_number: voucher.memo_number ?? `#${voucher.memo}`,
-          title: voucher.memo_title ?? undefined,
-          reviewed_by_name: voucher.memo_reviewed_by_name,
-          reviewed_at: voucher.memo_reviewed_at ?? undefined,
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <Button
+          variant="outline"
+          onClick={() => router.push('/procurement/payment-vouchers')}
+          className="flex items-center gap-2"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Vouchers
+        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handlePrint}
+            className="flex items-center gap-2"
+          >
+            <Printer className="w-4 h-4" />
+            Print
+          </Button>
+        </div>
+      </div>
+
+      {/* PDF View */}
+      <PaymentVoucherPrintView
+        voucher={{
+          id: voucher.id,
+          voucher_number: voucher.voucher_number,
+          date: voucher.created_at,
+          payee_name: voucher.payee_name,
+          amount: voucher.amount,
+          description: voucher.description,
+          payment_method: voucher.payment_method,
+          created_at: voucher.created_at,
+          created_by_name: voucher.created_by_name,
+          prepared_by_name: voucher.created_by_name,
+          checked_by_name: voucher.memo_reviewed_by_name,
           approved_by_name: voucher.memo_approved_by_name,
-          approved_at: voucher.memo_approved_at ?? undefined,
-          business_unit_name: voucher.business_unit_name,
+          prepared_at: voucher.created_at,
+          checked_at: voucher.memo_reviewed_at,
+          approved_at: voucher.memo_approved_at,
         }}
-        onPaid={() => refetch()}
-        onBack={() => router.push('/procurement/payment-vouchers')}
       />
     </AppLayout>
   )
