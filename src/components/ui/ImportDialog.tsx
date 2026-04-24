@@ -99,6 +99,75 @@ export function ImportDialog({
     }
   }
 
+  const normalizeCSV = async (file: File): Promise<File> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        try {
+          const csvText = e.target?.result as string
+          const lines = csvText.split('\n')
+
+          if (lines.length === 0) {
+            reject(new Error('CSV file is empty'))
+            return
+          }
+
+          // Parse headers
+          const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/\s+/g, '_'))
+          const activityTypeColIndex = headers.findIndex(h => h === 'activity_type')
+
+          // If no activity_type column, return original file
+          if (activityTypeColIndex === -1) {
+            resolve(file)
+            return
+          }
+
+          // Process rows and normalize activity_type
+          const processedLines = [lines[0]] // Keep original header
+          for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trim()
+            if (!line) continue
+
+            // Simple CSV parsing (handles quoted fields)
+            const cells: string[] = []
+            let currentCell = ''
+            let inQuotes = false
+
+            for (let j = 0; j < line.length; j++) {
+              const char = line[j]
+              if (char === '"') {
+                inQuotes = !inQuotes
+              } else if (char === ',' && !inQuotes) {
+                cells.push(currentCell)
+                currentCell = ''
+              } else {
+                currentCell += char
+              }
+            }
+            cells.push(currentCell)
+
+            // Normalize activity_type cell
+            if (activityTypeColIndex < cells.length) {
+              const value = cells[activityTypeColIndex].trim().replace(/^"|"$/g, '')
+              cells[activityTypeColIndex] = value.toLowerCase().replace(/\s+/g, '_')
+            }
+
+            processedLines.push(cells.join(','))
+          }
+
+          const processedCSV = processedLines.join('\n')
+          const csvBlob = new Blob([processedCSV], { type: 'text/csv' })
+          const csvFile = new File([csvBlob], file.name, { type: 'text/csv' })
+          resolve(csvFile)
+        } catch (error) {
+          reject(error)
+        }
+      }
+      reader.onerror = () => reject(new Error('Failed to read CSV file'))
+      reader.readAsText(file)
+    })
+  }
+
   const convertExcelToCSV = async (file: File): Promise<File> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader()
@@ -135,6 +204,16 @@ export function ImportDialog({
 
           // Find date column index
           const dateColIndex = headers.findIndex((h: string) => h === 'date')
+          // Find activity_type column index
+          const activityTypeColIndex = headers.findIndex((h: string) => h === 'activity_type')
+
+          // Helper function to normalize activity_type values
+          const normalizeActivityType = (value: any): string => {
+            if (!value) return ''
+            const str = String(value).trim().toLowerCase()
+            // Replace spaces with underscores (e.g., "ago peddling" -> "ago_peddling")
+            return str.replace(/\s+/g, '_')
+          }
 
           // Helper function to format dates to YYYY-MM-DD
           const formatDate = (value: any): string => {
@@ -191,6 +270,11 @@ export function ImportDialog({
                   return formatDate(cell)
                 }
 
+                // Normalize activity_type column
+                if (index === activityTypeColIndex) {
+                  return normalizeActivityType(cell)
+                }
+
                 const value = String(cell ?? '')
                 // Escape values that contain commas, quotes, or newlines
                 if (value.includes(',') || value.includes('"') || value.includes('\n')) {
@@ -223,7 +307,7 @@ export function ImportDialog({
     try {
       let fileToUpload = file
 
-      // Convert Excel to CSV if needed
+      // Convert Excel to CSV if needed (already includes normalization)
       if (file.name.match(/\.(xlsx?|xls)$/i)) {
         try {
           fileToUpload = await convertExcelToCSV(file)
@@ -232,6 +316,19 @@ export function ImportDialog({
             type: 'error',
             title: 'Conversion Failed',
             message: 'Could not convert Excel file to CSV. Please check the file format.',
+          })
+          setUploading(false)
+          return
+        }
+      } else if (file.name.match(/\.csv$/i)) {
+        // Normalize CSV files (handles activity_type formatting)
+        try {
+          fileToUpload = await normalizeCSV(file)
+        } catch (normalizationError) {
+          addToast({
+            type: 'error',
+            title: 'Processing Failed',
+            message: 'Could not process CSV file. Please check the file format.',
           })
           setUploading(false)
           return
