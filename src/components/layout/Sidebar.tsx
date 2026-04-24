@@ -620,12 +620,12 @@ export function Sidebar({ collapsed }: SidebarProps) {
             {!collapsed && (
               <div className="flex items-center">
                 <div className="relative">
-                  <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
+                  <div className="w-20 h-20 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
                     <Image
                       src="/bayscom-logo.jpg"
                       alt="Bayscom Energy"
-                      width={56}
-                      height={56}
+                      width={80}
+                      height={80}
                       className="object-cover w-full h-full"
                     />
                   </div>
@@ -639,12 +639,12 @@ export function Sidebar({ collapsed }: SidebarProps) {
             )}
             {collapsed && (
               <div className="relative">
-                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
+                <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
                   <Image
                     src="/bayscom-logo.jpg"
                     alt="Bayscom Energy"
-                    width={40}
-                    height={40}
+                    width={56}
+                    height={56}
                     className="object-cover w-full h-full"
                   />
                 </div>

@@ -37,16 +37,15 @@ export default function LoginPage() {
         <div className="bg-white rounded-2xl shadow-2xl p-8">
           {/* Logo */}
           <div className="text-center mb-8">
-            <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
+            <div className="w-32 h-32 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
               <Image
                 src="/bayscom-logo.jpg"
                 alt="Bayscom Energy"
-                width={80}
-                height={80}
+                width={128}
+                height={128}
                 className="object-cover w-full h-full"
               />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900">Bayscom Energy</h1>
             <p className="text-gray-600 mt-1">Sign in to your ERP account</p>
           </div>
 
