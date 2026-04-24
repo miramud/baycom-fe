@@ -53,19 +53,19 @@ interface ProductStockRow {
   updated_at: string
 }
 
-interface StockMovement {
+interface InventoryBatch {
   id: number
   product: number
   product_name?: string
   business_unit: number
   business_unit_name?: string
-  movement_type: string
-  quantity: string
-  balance_before: string
-  balance_after: string
-  reference_type: string
-  reference_id: number | null
-  description: string
+  batch_number: string
+  quantity_received: string | number
+  remaining_quantity: string | number
+  cost_per_unit: string | number | null
+  total_cost: string | number | null
+  supplier_name: string
+  received_date: string
   created_at: string
 }
 
@@ -507,42 +507,40 @@ function ReceiptsTab({
   )
   const scopedBus = (buData?.results ?? []).filter(b => b.activity_type?.endsWith(activitySuffix))
 
-  // Build query params
+  // Build query params — pull from inventory/batches/ so each row
+  // carries per-receipt unit price, total price, and supplier info
+  // that StockMovement doesn't expose.
   const params = useMemo(() => {
     const p: Record<string, any> = {
       page,
       page_size: pageSize,
-      movement_type: 'purchase_in',
-      ordering: '-created_at',
+      ordering: '-received_date',
     }
     if (search) p.search = search
     if (filterBu) {
       p.business_unit = filterBu
     } else {
-      // Filter to scope's BUs
       const ids = scopedBus.map(b => b.id)
       if (ids.length > 0) p.business_unit__in = ids.join(',')
     }
     return p
   }, [page, search, filterBu, scopedBus])
 
-  const { data, isLoading } = useApiList<StockMovement>(
+  const { data, isLoading } = useApiList<InventoryBatch>(
     `stock-receipts-${scope}`,
-    'inventory/stock-movements/',
+    'inventory/batches/',
     params,
   )
 
-  let movements = data?.results || []
-  // Client-side fallback filter
+  let batches = data?.results || []
+  // Client-side fallback filter for scope (backend may not honour __in)
   const scopedBuIds = new Set(scopedBus.map(b => b.id))
   if (!filterBu && scopedBuIds.size > 0) {
-    movements = movements.filter(m => scopedBuIds.has(m.business_unit))
+    batches = batches.filter(b => scopedBuIds.has(b.business_unit))
   }
 
-  const totalCount = data?.count ?? movements.length
+  const totalCount = data?.count ?? batches.length
   const totalPages = Math.ceil(totalCount / pageSize)
-
-  const totalReceived = movements.reduce((sum, m) => sum + parseFloat(m.quantity || '0'), 0)
 
   return (
     <>
@@ -582,7 +580,7 @@ function ReceiptsTab({
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-6 h-6 animate-spin" style={{ color: accent }} />
             </div>
-          ) : movements.length === 0 ? (
+          ) : batches.length === 0 ? (
             <div className="py-12 text-center text-gray-500">
               <FileText className="w-10 h-10 mx-auto mb-2 text-gray-300" />
               <p className="font-medium">No receipts found</p>
@@ -594,41 +592,59 @@ function ReceiptsTab({
                 <TableHeader>
                   <TableRow>
                     <TableHead>Date</TableHead>
+                    <TableHead>Batch #</TableHead>
                     <TableHead>Product</TableHead>
                     <TableHead>Business Unit</TableHead>
-                    <TableHead>Description</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="text-right">Balance After</TableHead>
+                    <TableHead className="text-right">Unit Price</TableHead>
+                    <TableHead className="text-right">Total Price</TableHead>
+                    <TableHead>Supplier</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {movements.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                          <span className="text-sm">{formatDate(m.created_at)}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-medium text-sm text-gray-900">{m.product_name || `#${m.product}`}</p>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-xs" style={{ borderColor: `${accent}40`, color: accent }}>
-                          {m.business_unit_name || `#${m.business_unit}`}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-gray-700 max-w-md truncate">
-                        {m.description}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold text-sm text-[#164E20]">
-                        +{formatNumber(parseFloat(m.quantity))}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-sm font-semibold">
-                        {formatNumber(parseFloat(m.balance_after))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {batches.map((b) => {
+                    const isHistorical = b.batch_number?.startsWith('HIST-')
+                    return (
+                      <TableRow key={b.id} className={isHistorical ? 'bg-gray-50/60' : ''}>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                            <span className="text-sm">{formatDate(b.received_date)}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate max-w-[180px]" title={b.batch_number}>{b.batch_number}</span>
+                            {isHistorical && (
+                              <Badge variant="outline" className="border-gray-400 text-gray-600 bg-gray-100 text-[10px] px-1.5 py-0">
+                                history
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <p className="font-medium text-sm text-gray-900">{b.product_name || `#${b.product}`}</p>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-xs" style={{ borderColor: `${accent}40`, color: accent }}>
+                            {b.business_unit_name || `#${b.business_unit}`}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-semibold text-sm text-[#164E20]">
+                          +{formatNumber(parseFloat(String(b.quantity_received || 0)))}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {b.cost_per_unit ? formatCurrency(Number(b.cost_per_unit)) : <span className="text-gray-300">—</span>}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-semibold">
+                          {b.total_cost ? formatCurrency(Number(b.total_cost)) : <span className="text-gray-300">—</span>}
+                        </TableCell>
+                        <TableCell className="text-sm text-gray-600 max-w-[180px] truncate">
+                          {b.supplier_name || <span className="text-gray-300">—</span>}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
               {totalPages > 1 && (
@@ -659,37 +675,29 @@ function ReceiptsDialog({
   productStock: ProductStockRow
   accent: string
 }) {
-  const { data, isLoading } = useApiList<StockMovement>(
-    `stock-movements-${productStock.product}-${productStock.business_unit}`,
-    'inventory/stock-movements/',
+  const { data, isLoading } = useApiList<InventoryBatch>(
+    `stock-batches-${productStock.product}-${productStock.business_unit}`,
+    'inventory/batches/',
     {
       product: productStock.product,
       business_unit: productStock.business_unit,
-      movement_type: 'purchase_in',
-      ordering: '-created_at',
+      ordering: '-received_date',
       page_size: 100,
     },
   )
 
-  const movements = data?.results || []
-
-  const movementBadge = (type: string) => {
-    if (type === 'purchase_in') {
-      return <Badge variant="outline" className="text-xs border-green-300 text-green-700 bg-green-50">Purchase In</Badge>
-    }
-    return <Badge variant="secondary" className="text-xs">{type}</Badge>
-  }
+  const batches = data?.results || []
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-5xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="w-5 h-5" style={{ color: accent }} />
             Stock Receipts — {productStock.product_name}
           </DialogTitle>
           <p className="text-sm text-gray-500 mt-1">
-            {productStock.business_unit_name} • {movements.length} receipt(s)
+            {productStock.business_unit_name} • {batches.length} receipt(s)
           </p>
         </DialogHeader>
 
@@ -698,7 +706,7 @@ function ReceiptsDialog({
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-6 h-6 animate-spin" style={{ color: accent }} />
             </div>
-          ) : movements.length === 0 ? (
+          ) : batches.length === 0 ? (
             <div className="py-12 text-center text-gray-500">
               <Package className="w-10 h-10 mx-auto mb-2 text-gray-300" />
               <p className="font-medium">No receipts found</p>
@@ -709,35 +717,49 @@ function ReceiptsDialog({
                 <TableHeader>
                   <TableRow>
                     <TableHead>Date</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Description</TableHead>
+                    <TableHead>Batch #</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="text-right">Balance Before</TableHead>
-                    <TableHead className="text-right">Balance After</TableHead>
+                    <TableHead className="text-right">Unit Price</TableHead>
+                    <TableHead className="text-right">Total Price</TableHead>
+                    <TableHead>Supplier</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {movements.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                          <span className="text-sm">{formatDate(m.created_at)}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>{movementBadge(m.movement_type)}</TableCell>
-                      <TableCell className="text-sm text-gray-700 max-w-md">{m.description}</TableCell>
-                      <TableCell className="text-right font-semibold text-sm text-[#164E20]">
-                        +{formatNumber(parseFloat(m.quantity))}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-sm text-gray-500">
-                        {formatNumber(parseFloat(m.balance_before))}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-sm font-semibold">
-                        {formatNumber(parseFloat(m.balance_after))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {batches.map((b) => {
+                    const isHistorical = b.batch_number?.startsWith('HIST-')
+                    return (
+                      <TableRow key={b.id} className={isHistorical ? 'bg-gray-50/60' : ''}>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                            <span className="text-sm">{formatDate(b.received_date)}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate max-w-[200px]" title={b.batch_number}>{b.batch_number}</span>
+                            {isHistorical && (
+                              <Badge variant="outline" className="border-gray-400 text-gray-600 bg-gray-100 text-[10px] px-1.5 py-0">
+                                history
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-semibold text-sm text-[#164E20]">
+                          +{formatNumber(parseFloat(String(b.quantity_received || 0)))}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {b.cost_per_unit ? formatCurrency(Number(b.cost_per_unit)) : <span className="text-gray-300">—</span>}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-semibold">
+                          {b.total_cost ? formatCurrency(Number(b.total_cost)) : <span className="text-gray-300">—</span>}
+                        </TableCell>
+                        <TableCell className="text-sm text-gray-600 max-w-[200px] truncate">
+                          {b.supplier_name || <span className="text-gray-300">—</span>}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             </div>
