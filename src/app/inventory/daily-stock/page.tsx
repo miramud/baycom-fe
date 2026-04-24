@@ -60,6 +60,7 @@ export default function DailyStockPage() {
 
   // Inline editing state
   const [editingKey, setEditingKey] = useState<string | null>(null)
+  const [editingField, setEditingField] = useState<'opening' | 'physical' | null>(null)
   const [editValue, setEditValue] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -94,40 +95,56 @@ export default function DailyStockPage() {
     return { totalSales, totalReceipts, shortages, overages, closedDays, totalRecords: records.length }
   }, [records])
 
-  const startEdit = (record: ComputedStockRecord) => {
+  const startEdit = (record: ComputedStockRecord, field: 'opening' | 'physical') => {
     const key = `${record.date}-${record.product_id}-${record.business_unit_id}`
     setEditingKey(key)
-    setEditValue(record.physical_closing !== null ? String(record.physical_closing) : String(record.book_closing))
+    setEditingField(field)
+    if (field === 'opening') {
+      setEditValue(String(record.opening_stock))
+    } else {
+      setEditValue(record.physical_closing !== null ? String(record.physical_closing) : String(record.book_closing))
+    }
   }
 
   const cancelEdit = () => {
     setEditingKey(null)
+    setEditingField(null)
     setEditValue('')
   }
 
   const saveEdit = async (record: ComputedStockRecord) => {
-    if (!editValue) return
+    if (!editValue || !editingField) return
     setSaving(true)
     try {
-      await api.post('inventory/daily-stock/update-physical-stock/', {
+      const payload: any = {
         date: record.date,
         product_id: record.product_id,
         business_unit_id: record.business_unit_id,
-        physical_closing: editValue,
-      })
+      }
+
+      if (editingField === 'opening') {
+        payload.opening_stock = editValue
+      } else {
+        payload.physical_closing = editValue
+      }
+
+      await api.post('inventory/daily-stock/update-physical-stock/', payload)
+
+      const fieldName = editingField === 'opening' ? 'Opening stock' : 'Physical stock'
       addToast({
         type: 'success',
         title: 'Updated',
-        message: `Physical stock updated for ${record.product_name} on ${formatDate(record.date)}`,
+        message: `${fieldName} updated for ${record.product_name} on ${formatDate(record.date)}`,
       })
       setEditingKey(null)
+      setEditingField(null)
       setEditValue('')
       queryClient.invalidateQueries({ queryKey: ['daily-stock-computed'] })
     } catch (error: any) {
       addToast({
         type: 'error',
         title: 'Failed',
-        message: extractErrorMessage(error, 'Could not update physical stock.'),
+        message: extractErrorMessage(error, 'Could not update stock.'),
       })
     } finally {
       setSaving(false)
@@ -252,6 +269,8 @@ export default function DailyStockPage() {
                   <TableBody>
                     {records.map((r) => {
                       const key = `${r.date}-${r.product_id}-${r.business_unit_id}`
+                      const isEditingOpening = editingKey === key && editingField === 'opening'
+                      const isEditingPhysical = editingKey === key && editingField === 'physical'
                       const isEditing = editingKey === key
                       return (
                         <TableRow key={key} className={isEditing ? 'bg-blue-50/30' : ''}>
@@ -265,7 +284,35 @@ export default function DailyStockPage() {
                           <TableCell>
                             <Badge variant="outline" className="text-[10px] px-1.5 py-0">{r.business_unit_name}</Badge>
                           </TableCell>
-                          <TableCell className="text-right font-mono text-sm">{formatNumber(r.opening_stock)}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              {isEditingOpening ? (
+                                <Input
+                                  type="number"
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') saveEdit(r)
+                                    if (e.key === 'Escape') cancelEdit()
+                                  }}
+                                  className="h-8 text-sm text-right w-28"
+                                  autoFocus
+                                  placeholder="Opening stock"
+                                />
+                              ) : (
+                                <span className="font-mono text-sm">{formatNumber(r.opening_stock)}</span>
+                              )}
+                              {!isEditing && r.sales > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => startEdit(r, 'opening')}
+                                  className="p-1 text-gray-300 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell className="text-right text-sm">
                             {r.receipts > 0 ? (
                               <span className="text-[#164E20] font-semibold">+{formatNumber(r.receipts)}</span>
@@ -281,25 +328,36 @@ export default function DailyStockPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-right font-mono text-sm font-semibold">{formatNumber(r.book_closing)}</TableCell>
-                          <TableCell className="text-right text-sm">
-                            {isEditing ? (
-                              <Input
-                                type="number"
-                                value={editValue}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') saveEdit(r)
-                                  if (e.key === 'Escape') cancelEdit()
-                                }}
-                                className="h-8 text-sm text-right w-28 ml-auto"
-                                autoFocus
-                                placeholder="Physical stock"
-                              />
-                            ) : r.physical_closing !== null ? (
-                              <span className="font-mono font-semibold">{formatNumber(r.physical_closing)}</span>
-                            ) : (
-                              <span className="text-gray-400 text-xs italic">Not set</span>
-                            )}
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              {isEditingPhysical ? (
+                                <Input
+                                  type="number"
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') saveEdit(r)
+                                    if (e.key === 'Escape') cancelEdit()
+                                  }}
+                                  className="h-8 text-sm text-right w-28"
+                                  autoFocus
+                                  placeholder="Physical stock"
+                                />
+                              ) : r.physical_closing !== null ? (
+                                <span className="font-mono font-semibold text-sm">{formatNumber(r.physical_closing)}</span>
+                              ) : (
+                                <span className="text-gray-400 text-xs italic">Not set</span>
+                              )}
+                              {!isEditing && r.sales > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => startEdit(r, 'physical')}
+                                  className="p-1 text-gray-300 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
                           </TableCell>
                           <TableCell className="text-right text-sm">
                             {isEditing ? (
@@ -325,35 +383,25 @@ export default function DailyStockPage() {
                             )}
                           </TableCell>
                           <TableCell>
-                            {r.sales > 0 && (
-                              isEditing ? (
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => saveEdit(r)}
-                                    disabled={saving || !editValue}
-                                    className="p-1.5 text-green-500 hover:bg-green-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                                  >
-                                    {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={cancelEdit}
-                                    className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              ) : (
+                            {isEditing ? (
+                              <div className="flex items-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => startEdit(r)}
-                                  className="p-1.5 text-gray-300 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                                  onClick={() => saveEdit(r)}
+                                  disabled={saving || !editValue}
+                                  className="p-1.5 text-green-500 hover:bg-green-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                  <Pencil className="w-3.5 h-3.5" />
+                                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                                 </button>
-                              )
-                            )}
+                                <button
+                                  type="button"
+                                  onClick={cancelEdit}
+                                  className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : null}
                           </TableCell>
                         </TableRow>
                       )
