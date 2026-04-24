@@ -44,6 +44,7 @@ interface Customer {
   customer_type: CustomerType
   customer_type_display: string
   name: string
+  display_name?: string
   code: string
   phone: string
   email: string
@@ -377,7 +378,7 @@ export default function CustomersPage() {
                             href={`/customers/${customer.id}`}
                             className="font-medium text-[#780E20] hover:text-[#9a1a30] hover:underline transition-colors"
                           >
-                            {customer.name}
+                            {customer.display_name || customer.name}
                           </Link>
                         </TableCell>
                         <TableCell className="font-mono text-xs text-gray-500">{customer.code}</TableCell>

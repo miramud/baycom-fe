@@ -6,7 +6,6 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { Textarea } from '@/components/ui/Textarea'
 import { Badge } from '@/components/ui/Badge'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
@@ -19,7 +18,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts'
 import {
-  Plus, Search, Loader2, Landmark, Camera, Upload,
+  Plus, Search, Loader2, Landmark,
   CheckCircle, Clock, AlertTriangle, Calendar, TrendingUp,
 } from 'lucide-react'
 
@@ -67,11 +66,7 @@ export default function LodgementsPage() {
   // Selected sale for lodgement
   const [selectedSale, setSelectedSale] = useState<SaleForLodgement | null>(null)
   const [formDeposit, setFormDeposit] = useState('')
-  const [formBank, setFormBank] = useState('')
-  const [formAccount, setFormAccount] = useState('')
-  const [formRef, setFormRef] = useState('')
-  const [formNotes, setFormNotes] = useState('')
-  const [formFile, setFormFile] = useState<File | null>(null)
+  const [formLodgementDate, setFormLodgementDate] = useState('')
 
   const { data: buData } = useApiList<BU>('bus-lodg', 'business-units/', { page_size: 50 })
   const businessUnits = (buData?.results ?? []).filter(bu => bu.activity_type)
@@ -98,17 +93,13 @@ export default function LodgementsPage() {
   const openLodgementDialog = (sale: SaleForLodgement) => {
     setSelectedSale(sale)
     setFormDeposit(String(sale.outstanding))
-    setFormBank('')
-    setFormAccount('')
-    setFormRef('')
-    setFormNotes('')
-    setFormFile(null)
+    setFormLodgementDate(new Date().toISOString().split('T')[0])
     setDialogOpen(true)
   }
 
   const handleSubmit = async () => {
-    if (!selectedSale || !formDeposit || !formBank) {
-      addToast({ type: 'error', title: 'Required', message: 'Deposit amount and bank name are required.' })
+    if (!selectedSale || !formDeposit || !formLodgementDate) {
+      addToast({ type: 'error', title: 'Required', message: 'Deposit amount and lodgement date are required.' })
       return
     }
     setSubmitting(true)
@@ -119,11 +110,11 @@ export default function LodgementsPage() {
       fd.append('customer', String(selectedSale.customer_id))
       fd.append('sales_date', selectedSale.date)
       fd.append('bank_deposit', formDeposit)
-      fd.append('bank_name', formBank)
-      fd.append('account_number', formAccount)
-      fd.append('reference', formRef)
-      fd.append('notes', formNotes)
-      if (formFile) fd.append('deposit_slip', formFile)
+      fd.append('lodgement_date', formLodgementDate)
+      fd.append('bank_name', 'N/A')
+      fd.append('account_number', '')
+      fd.append('reference', '')
+      fd.append('notes', '')
 
       const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
       const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : ''
@@ -411,32 +402,14 @@ export default function LodgementsPage() {
                 <Input type="number" value={formDeposit} onChange={e => setFormDeposit(e.target.value)} placeholder="0.00" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Bank Name <span className="text-red-400">*</span></label>
-                <Input value={formBank} onChange={e => setFormBank(e.target.value)} placeholder="e.g. GTBank" />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Lodgement Date <span className="text-red-400">*</span></label>
+                <Input type="date" value={formLodgementDate} onChange={e => setFormLodgementDate(e.target.value)} />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Account No.</label><Input value={formAccount} onChange={e => setFormAccount(e.target.value)} placeholder="Optional" /></div>
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Reference</label><Input value={formRef} onChange={e => setFormRef(e.target.value)} placeholder="Teller no." /></div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Deposit Slip</label>
-                <div className="flex items-center gap-2">
-                  <label className="flex-1 flex items-center gap-2 p-3 border border-dashed border-gray-300 rounded-xl cursor-pointer hover:border-[#780E20]/30 transition-colors">
-                    {formFile ? <span className="text-sm text-gray-700 truncate">{formFile.name}</span> : <><Upload className="w-4 h-4 text-gray-400" /><span className="text-sm text-gray-400">Upload or take photo</span></>}
-                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={e => setFormFile(e.target.files?.[0] || null)} />
-                  </label>
-                  <label className="p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-50" title="Take photo">
-                    <Camera className="w-5 h-5 text-gray-500" />
-                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => setFormFile(e.target.files?.[0] || null)} />
-                  </label>
-                </div>
-              </div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1">Notes</label><Textarea value={formNotes} onChange={e => setFormNotes(e.target.value)} placeholder="Optional..." rows={2} /></div>
             </div>
           )}
           <div className="px-7 py-4 bg-gray-50/80 rounded-b-2xl flex justify-end gap-3 border-t border-gray-100">
             <Button variant="outline" className="rounded-xl" onClick={() => setDialogOpen(false)} disabled={submitting}>Cancel</Button>
-            <Button className="rounded-xl" onClick={handleSubmit} loading={submitting} disabled={!formDeposit || !formBank}>Save Lodgement</Button>
+            <Button className="rounded-xl" onClick={handleSubmit} loading={submitting} disabled={!formDeposit || !formLodgementDate}>Save Lodgement</Button>
           </div>
         </DialogContent>
       </Dialog>

@@ -60,8 +60,10 @@ interface InventoryBatch {
   business_unit: number
   business_unit_name?: string
   batch_number: string
+  quantity_ordered: string | number
   quantity_received: string | number
   remaining_quantity: string | number
+  transit_loss: string | number
   cost_per_unit: string | number | null
   total_cost: string | number | null
   supplier_name: string
@@ -596,6 +598,7 @@ function ReceiptsTab({
                     <TableHead>Product</TableHead>
                     <TableHead>Business Unit</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
+                    <TableHead className="text-right">Transit Loss</TableHead>
                     <TableHead className="text-right">Unit Price</TableHead>
                     <TableHead className="text-right">Total Price</TableHead>
                     <TableHead>Supplier</TableHead>
@@ -604,6 +607,7 @@ function ReceiptsTab({
                 <TableBody>
                   {batches.map((b) => {
                     const isHistorical = b.batch_number?.startsWith('HIST-')
+                    const transitLoss = Number(b.transit_loss || 0)
                     return (
                       <TableRow key={b.id} className={isHistorical ? 'bg-gray-50/60' : ''}>
                         <TableCell>
@@ -632,6 +636,13 @@ function ReceiptsTab({
                         </TableCell>
                         <TableCell className="text-right font-semibold text-sm text-[#164E20]">
                           +{formatNumber(parseFloat(String(b.quantity_received || 0)))}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-mono">
+                          {transitLoss > 0 ? (
+                            <span className="text-red-600 font-semibold">-{formatNumber(transitLoss)}</span>
+                          ) : (
+                            <span className="text-gray-300">—</span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right text-sm">
                           {b.cost_per_unit ? formatCurrency(Number(b.cost_per_unit)) : <span className="text-gray-300">—</span>}
@@ -719,6 +730,7 @@ function ReceiptsDialog({
                     <TableHead>Date</TableHead>
                     <TableHead>Batch #</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
+                    <TableHead className="text-right">Transit Loss</TableHead>
                     <TableHead className="text-right">Unit Price</TableHead>
                     <TableHead className="text-right">Total Price</TableHead>
                     <TableHead>Supplier</TableHead>
@@ -727,6 +739,7 @@ function ReceiptsDialog({
                 <TableBody>
                   {batches.map((b) => {
                     const isHistorical = b.batch_number?.startsWith('HIST-')
+                    const transitLoss = Number(b.transit_loss || 0)
                     return (
                       <TableRow key={b.id} className={isHistorical ? 'bg-gray-50/60' : ''}>
                         <TableCell>
@@ -747,6 +760,13 @@ function ReceiptsDialog({
                         </TableCell>
                         <TableCell className="text-right font-semibold text-sm text-[#164E20]">
                           +{formatNumber(parseFloat(String(b.quantity_received || 0)))}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-mono">
+                          {transitLoss > 0 ? (
+                            <span className="text-red-600 font-semibold">-{formatNumber(transitLoss)}</span>
+                          ) : (
+                            <span className="text-gray-300">—</span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right text-sm">
                           {b.cost_per_unit ? formatCurrency(Number(b.cost_per_unit)) : <span className="text-gray-300">—</span>}
