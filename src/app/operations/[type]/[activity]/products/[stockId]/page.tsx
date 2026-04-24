@@ -65,6 +65,10 @@ interface StockMovement {
   reference_type: string
   reference_id: number | null
   description: string
+  business_date: string | null
+  supplier: number | null
+  supplier_name: string | null
+  supplier_phone: string | null
   created_at: string
   created_by: number | null
 }
@@ -630,20 +634,22 @@ export default function ProductStockDetailPage() {
                       const isInbound = m.movement_type === 'purchase_in' || m.movement_type === 'transfer_in'
                       const qty = Number(m.quantity || 0)
                       const isHistorical = (m.description || '').startsWith('Historical receipt')
-                      // Pull the business date out of the description —
-                      // format is "Historical receipt (YYYY-MM-DD) -- ..."
-                      const historicalDateMatch = isHistorical
-                        ? (m.description || '').match(/\((\d{4}-\d{2}-\d{2})\)/)
-                        : null
-                      const historicalDate = historicalDateMatch?.[1]
+                      // Prefer the structured business_date field; fall
+                      // back to created_at when null (pre-backfill rows).
+                      const businessDate = m.business_date
+                      const shouldShowSplitDate = Boolean(
+                        businessDate && businessDate !== m.created_at.slice(0, 10)
+                      )
                       return (
                         <TableRow key={m.id} className={isHistorical ? 'bg-gray-50/60' : ''}>
                           <TableCell className="text-sm">
-                            {isHistorical && historicalDate ? (
+                            {shouldShowSplitDate && businessDate ? (
                               <div className="flex flex-col">
-                                <span className="font-medium">{formatDate(historicalDate)}</span>
-                                <span className="text-xs text-gray-400">imported {formatDateTime(m.created_at)}</span>
+                                <span className="font-medium">{formatDate(businessDate)}</span>
+                                <span className="text-xs text-gray-400">recorded {formatDateTime(m.created_at)}</span>
                               </div>
+                            ) : businessDate ? (
+                              <span>{formatDate(businessDate)}</span>
                             ) : (
                               formatDateTime(m.created_at)
                             )}
@@ -672,7 +678,12 @@ export default function ProductStockDetailPage() {
                           </TableCell>
                           <TableCell className="text-right font-mono text-sm text-gray-500">{formatNum(m.balance_before)}</TableCell>
                           <TableCell className="text-right font-mono text-sm font-semibold">{formatNum(m.balance_after)}</TableCell>
-                          <TableCell className="text-sm text-gray-600 max-w-[280px] truncate">{m.description || '-'}</TableCell>
+                          <TableCell className="text-sm text-gray-600 max-w-[280px] truncate">
+                            {m.description || '-'}
+                            {m.supplier_name && (
+                              <span className="text-gray-400"> · {m.supplier_name}</span>
+                            )}
+                          </TableCell>
                         </TableRow>
                       )
                     })}
