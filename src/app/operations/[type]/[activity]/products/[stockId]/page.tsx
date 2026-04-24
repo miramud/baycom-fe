@@ -523,8 +523,8 @@ export default function ProductStockDetailPage() {
                       <TableHead>Received</TableHead>
                       <TableHead className="text-right">Received Qty</TableHead>
                       <TableHead className="text-right">Remaining</TableHead>
-                      <TableHead className="text-right">Unit Cost</TableHead>
-                      <TableHead className="text-right">Total Cost</TableHead>
+                      <TableHead className="text-right">Unit Price</TableHead>
+                      <TableHead className="text-right">Total Price</TableHead>
                       <TableHead>Supplier</TableHead>
                     </TableRow>
                   </TableHeader>
