@@ -39,6 +39,7 @@ import {
   Pencil,
   Check,
   X,
+  Warehouse,
 } from 'lucide-react'
 
 // ── Config ───────────────────────────────────────────────────────────────────
@@ -167,6 +168,12 @@ export default function OperationsActivityPage() {
   const [showImport, setShowImport] = useState(false)
   const [physicalStock, setPhysicalStock] = useState('')
   const [closingDay, setClosingDay] = useState(false)
+
+  // Opening stock dialog
+  const [showOpeningStock, setShowOpeningStock] = useState(false)
+  const [openingStockQty, setOpeningStockQty] = useState('')
+  const [openingStockDate, setOpeningStockDate] = useState('')
+  const [settingOpeningStock, setSettingOpeningStock] = useState(false)
 
   const productLabel = PRODUCT_LABELS[activity] || activity
   const productShort = PRODUCT_SHORT[activity] || activity
@@ -475,6 +482,39 @@ export default function OperationsActivityPage() {
     }
   }
 
+  // ── Set opening stock ──────────────────────────────────────────────────────────
+
+  const handleSetOpeningStock = async () => {
+    if (!openingStockQty || !openingStockDate) {
+      addToast({ type: 'error', title: 'Required', message: 'Enter quantity and date.' })
+      return
+    }
+    setSettingOpeningStock(true)
+    try {
+      // Call the set-opening-stock endpoint
+      await api.post('sales/daily-activities/set-opening-stock/', {
+        activity_type: activityType,
+        quantity: openingStockQty,
+        date: openingStockDate,
+        unit_cost: '0',  // Default to 0, can be updated later
+      })
+
+      setShowOpeningStock(false)
+      setOpeningStockQty('')
+      setOpeningStockDate('')
+      addToast({
+        type: 'success',
+        title: 'Opening Stock Set',
+        message: `${formatNum(Number(openingStockQty))} ${unit} added as opening stock for ${openingStockDate}.`
+      })
+      fetchToday()
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not set opening stock.') })
+    } finally {
+      setSettingOpeningStock(false)
+    }
+  }
+
   const computedClosing = todayActivity ? todayActivity.closing_stock : availableStock
   const shortageVal = physicalStock ? computedClosing - Number(physicalStock) : 0
 
@@ -502,6 +542,16 @@ export default function OperationsActivityPage() {
             <Button variant="outline" onClick={() => setShowImport(true)}>
               <Package className="w-4 h-4 mr-2" />
               Import Sales
+            </Button>
+            <Button variant="outline" onClick={() => {
+              setShowOpeningStock(true)
+              // Default to first day of current month
+              const today = new Date()
+              const firstDay = new Date(today.getFullYear(), today.getMonth(), 1)
+              setOpeningStockDate(firstDay.toISOString().split('T')[0])
+            }}>
+              <Warehouse className="w-4 h-4 mr-2" />
+              Set Opening Stock
             </Button>
             {todayActivity && todayActivity.physical_closing_stock === null && todayEntries.length > 0 && (
               <Button variant="outline" onClick={() => setShowCloseDay(true)}>
@@ -1071,6 +1121,65 @@ export default function OperationsActivityPage() {
             onSuccess={() => { setShowImport(false); fetchToday(); refetchHistory() }}
           />
         )}
+
+        {/* ── Set Opening Stock Dialog ────────────────────────────────────── */}
+        <Dialog open={showOpeningStock} onOpenChange={setShowOpeningStock}>
+          <DialogContent className="max-w-md !p-0 overflow-hidden">
+            <div className="px-7 pt-7 pb-5 border-b border-gray-100">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-green-100 ring-1 ring-green-200">
+                  <Warehouse className="w-5 h-5 text-green-600" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900">Set Opening Stock</h2>
+                  <p className="text-sm text-gray-400 mt-0.5">{pageTitle}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-7 py-6 space-y-5">
+              <p className="text-sm text-gray-600">
+                Set the initial stock quantity for the beginning of the period. This is typically used for the first day of the month or when starting to use the system.
+              </p>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Date <span className="text-red-400">*</span>
+                </label>
+                <Input
+                  type="date"
+                  value={openingStockDate}
+                  onChange={(e) => setOpeningStockDate(e.target.value)}
+                  placeholder="Select date"
+                />
+                <p className="text-xs text-gray-400 mt-1.5">Usually the 1st day of the month</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Opening Stock Quantity ({unit}) <span className="text-red-400">*</span>
+                </label>
+                <Input
+                  type="number"
+                  value={openingStockQty}
+                  onChange={(e) => setOpeningStockQty(e.target.value)}
+                  placeholder={`Enter quantity in ${unit}`}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSetOpeningStock()}
+                />
+                <p className="text-xs text-gray-400 mt-1.5">The stock quantity at the beginning of the period</p>
+              </div>
+            </div>
+
+            <div className="px-7 py-5 bg-gray-50/80 rounded-b-2xl flex justify-end gap-3 border-t border-gray-100">
+              <Button variant="outline" className="rounded-xl" onClick={() => setShowOpeningStock(false)} disabled={settingOpeningStock}>
+                Cancel
+              </Button>
+              <Button className="rounded-xl" onClick={handleSetOpeningStock} loading={settingOpeningStock} disabled={!openingStockQty || !openingStockDate}>
+                Set Opening Stock
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* ── Opening Stock Popup ─────────────────────────────────────────── */}
         <Dialog open={showOpeningPopup} onOpenChange={setShowOpeningPopup}>
