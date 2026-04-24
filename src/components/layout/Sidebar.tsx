@@ -86,12 +86,12 @@ const navigationSections = [
         ],
       },
       {
-        label: 'DPK Peddling',
-        href: '/operations/peddling/dpk',
+        label: 'PMS Peddling',
+        href: '/operations/peddling/pms',
         icon: Flame,
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
-          { label: 'Daily Sales', href: '/operations/peddling/dpk', icon: ShoppingCart },
+          { label: 'Daily Sales', href: '/operations/peddling/pms', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/sales/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/sales/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/operations/peddling/stock-management', icon: Warehouse },
@@ -142,12 +142,12 @@ const navigationSections = [
         ],
       },
       {
-        label: 'DPK Trading',
-        href: '/operations/trading/dpk',
+        label: 'PMS Trading',
+        href: '/operations/trading/pms',
         icon: Flame,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
-          { label: 'Daily Sales', href: '/operations/trading/dpk', icon: ShoppingCart },
+          { label: 'Daily Sales', href: '/operations/trading/pms', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/sales/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/sales/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/operations/trading/stock-management', icon: Warehouse },
