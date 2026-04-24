@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -10,11 +10,13 @@ import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useApiList } from '@/hooks/useApiQuery'
+import { useToast } from '@/components/ui/Toast'
 import api from '@/lib/api-client'
 import { formatDate, formatNumber, formatCurrency } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Loader2, ClipboardList, Package, TrendingDown, TrendingUp, BarChart3,
-  AlertTriangle, CheckCircle, Calendar,
+  AlertTriangle, CheckCircle, Calendar, Pencil, Check, X,
 } from 'lucide-react'
 
 interface ComputedStockRecord {
@@ -49,9 +51,17 @@ export default function DailyStockPage() {
   const today = new Date().toISOString().split('T')[0]
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0]
 
+  const queryClient = useQueryClient()
+  const { addToast } = useToast()
+
   const [dateFrom, setDateFrom] = useState(thirtyDaysAgo)
   const [dateTo, setDateTo] = useState(today)
   const [filterBU, setFilterBU] = useState('')
+
+  // Inline editing state
+  const [editingKey, setEditingKey] = useState<string | null>(null)
+  const [editValue, setEditValue] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const { data: buData } = useApiList<BusinessUnit>('bus-stock', 'business-units/', { page_size: 50 })
   const businessUnits = (buData?.results || []).filter(bu => bu.activity_type)
@@ -83,6 +93,46 @@ export default function DailyStockPage() {
     })
     return { totalSales, totalReceipts, shortages, overages, closedDays, totalRecords: records.length }
   }, [records])
+
+  const startEdit = (record: ComputedStockRecord) => {
+    const key = `${record.date}-${record.product_id}-${record.business_unit_id}`
+    setEditingKey(key)
+    setEditValue(record.physical_closing !== null ? String(record.physical_closing) : String(record.book_closing))
+  }
+
+  const cancelEdit = () => {
+    setEditingKey(null)
+    setEditValue('')
+  }
+
+  const saveEdit = async (record: ComputedStockRecord) => {
+    if (!editValue) return
+    setSaving(true)
+    try {
+      await api.post('inventory/daily-stock/update-physical-stock/', {
+        date: record.date,
+        product_id: record.product_id,
+        business_unit_id: record.business_unit_id,
+        physical_closing: editValue,
+      })
+      addToast({
+        type: 'success',
+        title: 'Updated',
+        message: `Physical stock updated for ${record.product_name} on ${formatDate(record.date)}`,
+      })
+      setEditingKey(null)
+      setEditValue('')
+      queryClient.invalidateQueries({ queryKey: ['daily-stock-computed'] })
+    } catch (error: any) {
+      addToast({
+        type: 'error',
+        title: 'Failed',
+        message: extractErrorMessage(error, 'Could not update physical stock.'),
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <AppLayout>
@@ -196,67 +246,118 @@ export default function DailyStockPage() {
                       <TableHead className="text-right">Book Closing</TableHead>
                       <TableHead className="text-right">Physical</TableHead>
                       <TableHead className="text-right">Variance</TableHead>
+                      <TableHead className="w-10"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {records.map((r, i) => (
-                      <TableRow key={`${r.date}-${r.product_id}-${r.business_unit_id}`}>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                            <span className="text-sm font-medium">{formatDate(r.date)}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-medium text-gray-900">{r.product_name}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">{r.business_unit_name}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-sm">{formatNumber(r.opening_stock)}</TableCell>
-                        <TableCell className="text-right text-sm">
-                          {r.receipts > 0 ? (
-                            <span className="text-[#164E20] font-semibold">+{formatNumber(r.receipts)}</span>
-                          ) : (
-                            <span className="text-gray-300">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right text-sm">
-                          {r.sales > 0 ? (
-                            <span className="text-[#780E20] font-semibold">-{formatNumber(r.sales)}</span>
-                          ) : (
-                            <span className="text-gray-300">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-sm font-semibold">{formatNumber(r.book_closing)}</TableCell>
-                        <TableCell className="text-right text-sm">
-                          {r.physical_closing !== null ? (
-                            <span className="font-mono font-semibold">{formatNumber(r.physical_closing)}</span>
-                          ) : (
-                            <span className="text-gray-300">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right text-sm">
-                          {r.variance !== null ? (
-                            r.variance > 0.5 ? (
-                              <span className="text-red-600 font-semibold flex items-center justify-end gap-1">
-                                <AlertTriangle className="w-3 h-3" />
-                                -{formatNumber(r.variance)}
-                              </span>
-                            ) : r.variance < -0.5 ? (
-                              <span className="text-blue-600 font-semibold flex items-center justify-end gap-1">
-                                <TrendingUp className="w-3 h-3" />
-                                +{formatNumber(Math.abs(r.variance))}
-                              </span>
+                    {records.map((r) => {
+                      const key = `${r.date}-${r.product_id}-${r.business_unit_id}`
+                      const isEditing = editingKey === key
+                      return (
+                        <TableRow key={key} className={isEditing ? 'bg-blue-50/30' : ''}>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                              <span className="text-sm font-medium">{formatDate(r.date)}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="font-medium text-gray-900">{r.product_name}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">{r.business_unit_name}</Badge>
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-sm">{formatNumber(r.opening_stock)}</TableCell>
+                          <TableCell className="text-right text-sm">
+                            {r.receipts > 0 ? (
+                              <span className="text-[#164E20] font-semibold">+{formatNumber(r.receipts)}</span>
                             ) : (
-                              <span className="text-green-600 font-medium flex items-center justify-end gap-1">
-                                <CheckCircle className="w-3 h-3" /> OK
-                              </span>
-                            )
-                          ) : (
-                            <span className="text-gray-300">—</span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                              <span className="text-gray-300">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right text-sm">
+                            {r.sales > 0 ? (
+                              <span className="text-[#780E20] font-semibold">-{formatNumber(r.sales)}</span>
+                            ) : (
+                              <span className="text-gray-300">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-sm font-semibold">{formatNumber(r.book_closing)}</TableCell>
+                          <TableCell className="text-right text-sm">
+                            {isEditing ? (
+                              <Input
+                                type="number"
+                                value={editValue}
+                                onChange={(e) => setEditValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') saveEdit(r)
+                                  if (e.key === 'Escape') cancelEdit()
+                                }}
+                                className="h-8 text-sm text-right w-28 ml-auto"
+                                autoFocus
+                                placeholder="Physical stock"
+                              />
+                            ) : r.physical_closing !== null ? (
+                              <span className="font-mono font-semibold">{formatNumber(r.physical_closing)}</span>
+                            ) : (
+                              <span className="text-gray-400 text-xs italic">Not set</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right text-sm">
+                            {isEditing ? (
+                              <span className="text-gray-400 text-xs">—</span>
+                            ) : r.variance !== null ? (
+                              r.variance > 0.5 ? (
+                                <span className="text-red-600 font-semibold flex items-center justify-end gap-1">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  -{formatNumber(r.variance)}
+                                </span>
+                              ) : r.variance < -0.5 ? (
+                                <span className="text-blue-600 font-semibold flex items-center justify-end gap-1">
+                                  <TrendingUp className="w-3 h-3" />
+                                  +{formatNumber(Math.abs(r.variance))}
+                                </span>
+                              ) : (
+                                <span className="text-green-600 font-medium flex items-center justify-end gap-1">
+                                  <CheckCircle className="w-3 h-3" /> OK
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-gray-300">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {r.sales > 0 && (
+                              isEditing ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => saveEdit(r)}
+                                    disabled={saving || !editValue}
+                                    className="p-1.5 text-green-500 hover:bg-green-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={cancelEdit}
+                                    className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => startEdit(r)}
+                                  className="p-1.5 text-gray-300 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                              )
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </div>
