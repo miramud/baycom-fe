@@ -46,6 +46,7 @@ interface Role {
 
 const MODULE_COLORS: Record<string, string> = {
   users: 'bg-rose-100 text-rose-700 border-rose-200',
+  roles: 'bg-pink-100 text-pink-700 border-pink-200',
   business_units: 'bg-purple-100 text-purple-700 border-purple-200',
   products: 'bg-blue-100 text-blue-700 border-blue-200',
   inventory: 'bg-green-100 text-green-700 border-green-200',
@@ -54,7 +55,9 @@ const MODULE_COLORS: Record<string, string> = {
   logistics: 'bg-cyan-100 text-cyan-700 border-cyan-200',
   customers: 'bg-indigo-100 text-indigo-700 border-indigo-200',
   finance: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  items: 'bg-teal-100 text-teal-700 border-teal-200',
   reports: 'bg-violet-100 text-violet-700 border-violet-200',
+  activity_log: 'bg-slate-100 text-slate-700 border-slate-200',
 }
 
 export default function RolesPage() {
@@ -73,10 +76,10 @@ export default function RolesPage() {
   // Fetch roles
   const { data: rolesData, isLoading: rolesLoading } = useApiList<Role>('roles', '/roles/', { search })
 
-  // Fetch all permissions
+  // Fetch all permissions (increased to 200 to handle all granular permissions)
   const { data: permsData } = useQuery({
     queryKey: ['permissions'],
-    queryFn: () => api.get<{ results: Permission[] }>('/permissions/', { page_size: 100 }),
+    queryFn: () => api.get<{ results: Permission[] }>('/permissions/', { page_size: 200 }),
   })
 
   const allRoles = (rolesData as any)?.results || []
@@ -377,9 +380,29 @@ export default function RolesPage() {
             </DialogHeader>
             <div className="px-6 pb-2">
               <div className="flex items-center justify-between mb-4">
-                <p className="text-sm text-gray-500">
-                  {selectedPermissions.length} of {allPermissions.length} permissions selected
-                </p>
+                <div className="flex items-center gap-3">
+                  <p className="text-sm text-gray-500">
+                    {selectedPermissions.length} of {allPermissions.length} permissions selected
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedPermissions(allPermissions.map(p => p.id))}
+                      className="h-8 text-xs"
+                    >
+                      Select All
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedPermissions([])}
+                      className="h-8 text-xs"
+                    >
+                      Deselect All
+                    </Button>
+                  </div>
+                </div>
                 <div className="relative w-64">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <Input placeholder="Filter permissions..." value={permSearch} onChange={e => setPermSearch(e.target.value)} className="pl-10 h-9 text-sm" />
@@ -414,6 +437,7 @@ export default function RolesPage() {
                             <button
                               key={perm.id}
                               onClick={() => togglePermission(perm.id)}
+                              title={perm.description || perm.name}
                               className={`flex items-start gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer ${
                                 isSelected ? 'border-[#780E20]/30 bg-[#780E20]/5' : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
                               }`}
@@ -423,9 +447,12 @@ export default function RolesPage() {
                               }`}>
                                 {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
                               </div>
-                              <div className="min-w-0">
+                              <div className="min-w-0 flex-1">
                                 <p className="text-sm font-medium text-gray-900">{perm.name}</p>
                                 <p className="text-xs text-gray-400 font-mono truncate">{perm.codename}</p>
+                                {perm.description && (
+                                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">{perm.description}</p>
+                                )}
                               </div>
                             </button>
                           )
