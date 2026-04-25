@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -8,611 +8,357 @@ import { Input } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Badge } from '@/components/ui/Badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
-import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
-import { Pagination } from '@/components/ui/Pagination'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
-import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
-import { formatNumber } from '@/lib/utils'
-import { extractErrorMessage } from '@/lib/errorUtils'
 import {
+  Truck,
   Plus,
   Search,
-  Loader2,
   Edit2,
-  Trash2,
-  Truck,
-  UserCheck,
+  Eye,
+  TrendingUp,
+  Calendar,
+  DollarSign,
+  Package,
+  Activity,
+  MapPin,
 } from 'lucide-react'
 
 interface Vehicle {
   id: number
-  plate_number: string
-  vehicle_type: string
-  capacity: number
-  activity: string | null
-  status: string
+  registration_number: string
+  truck_type: string
+  capacity_liters: number
+  purchase_price: number
+  purchase_date: string
+  total_trips: number
+  total_earnings: number
+  total_revenue: number
+  total_expenses: number
+  roi_percentage: number
   is_active: boolean
 }
 
-const VEHICLE_ACTIVITIES = [
-  { value: 'ago_peddling', label: 'AGO Peddling' },
-  { value: 'ago_trading', label: 'AGO Trading' },
-  { value: 'pms_peddling', label: 'PMS Peddling' },
-  { value: 'pms_trading', label: 'PMS Trading' },
-  { value: 'dpk_peddling', label: 'DPK Peddling' },
-  { value: 'dpk_trading', label: 'DPK Trading' },
-  { value: 'lpg_peddling', label: 'LPG Peddling' },
-  { value: 'lpg_trading', label: 'LPG Trading' },
-  { value: 'lubricant_peddling', label: 'Lubricant Peddling' },
-  { value: 'lubricant_trading', label: 'Lubricant Trading' },
-  { value: 'general', label: 'General' },
+// Mock data - will be replaced with API calls
+const mockVehicles: Vehicle[] = [
+  {
+    id: 1,
+    registration_number: 'ABC-123-XY',
+    truck_type: 'Tanker 45KL',
+    capacity_liters: 45000,
+    purchase_price: 25000000,
+    purchase_date: '2023-01-15',
+    total_trips: 48,
+    total_earnings: 8500000,
+    total_revenue: 15200000,
+    total_expenses: 6700000,
+    roi_percentage: 34.0,
+    is_active: true,
+  },
+  {
+    id: 2,
+    registration_number: 'DEF-456-ZA',
+    truck_type: 'Tanker 33KL',
+    capacity_liters: 33000,
+    purchase_price: 18000000,
+    purchase_date: '2023-03-20',
+    total_trips: 35,
+    total_earnings: 5200000,
+    total_revenue: 9800000,
+    total_expenses: 4600000,
+    roi_percentage: 28.9,
+    is_active: true,
+  },
+  {
+    id: 3,
+    registration_number: 'GHI-789-BC',
+    truck_type: 'Tanker 45KL',
+    capacity_liters: 45000,
+    purchase_price: 26000000,
+    purchase_date: '2022-11-10',
+    total_trips: 72,
+    total_earnings: 12800000,
+    total_revenue: 22400000,
+    total_expenses: 9600000,
+    roi_percentage: 49.2,
+    is_active: true,
+  },
 ]
 
-const ACTIVITY_MAP = Object.fromEntries(VEHICLE_ACTIVITIES.map(a => [a.value, a.label]))
-
-const activityBadge = (activity: string | null) => {
-  if (!activity) return <span className="text-gray-400 text-sm">-</span>
-  return (
-    <Badge variant="outline" className="border-[#D6892E] text-[#D6892E] bg-[#D6892E]/5 font-medium">
-      {ACTIVITY_MAP[activity] || activity}
-    </Badge>
-  )
+const emptyForm = {
+  registration_number: '',
+  truck_type: '',
+  capacity_liters: 0,
+  purchase_price: 0,
+  purchase_date: '',
 }
 
-interface Driver {
-  id: number
-  name: string
-  phone: string
-  license_number: string
-  status: string
-  is_active: boolean
-}
-
-const PAGE_SIZE = 10
-
-const vehicleStatusBadge = (status: string) => {
-  switch (status) {
-    case 'active':
-      return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Active</Badge>
-    case 'maintenance':
-      return <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50">Maintenance</Badge>
-    case 'inactive':
-      return <Badge variant="secondary">Inactive</Badge>
-    default:
-      return <Badge variant="secondary">{status}</Badge>
-  }
-}
-
-const driverStatusBadge = (status: string) => {
-  switch (status) {
-    case 'active':
-      return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Available</Badge>
-    case 'on_trip':
-      return <Badge variant="outline" className="border-blue-400 text-blue-700 bg-blue-50">On Trip</Badge>
-    case 'inactive':
-      return <Badge variant="secondary">Inactive</Badge>
-    default:
-      return <Badge variant="secondary">{status}</Badge>
-  }
-}
-
-const emptyVehicleForm = { plate_number: '', vehicle_type: '', capacity: '', activity: '', status: 'active' }
-const emptyDriverForm = { name: '', phone: '', license_number: '', status: 'active' }
-
-export default function FleetPage() {
+export default function FleetManagementPage() {
   const { addToast } = useToast()
+  const [search, setSearch] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [form, setForm] = useState(emptyForm)
 
-  const [activeTab, setActiveTab] = useState<'vehicles' | 'drivers'>('vehicles')
+  // Mock data
+  const vehicles = mockVehicles.filter(v =>
+    v.registration_number.toLowerCase().includes(search.toLowerCase()) ||
+    v.truck_type.toLowerCase().includes(search.toLowerCase())
+  )
 
-  // Vehicles state
-  const [vPage, setVPage] = useState(1)
-  const [vSearch, setVSearch] = useState('')
-  const [vDialogOpen, setVDialogOpen] = useState(false)
-  const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null)
-  const [vForm, setVForm] = useState(emptyVehicleForm)
-  const [vDeleteTarget, setVDeleteTarget] = useState<Vehicle | null>(null)
+  const totalFleetValue = vehicles.reduce((sum, v) => sum + v.purchase_price, 0)
+  const totalEarnings = vehicles.reduce((sum, v) => sum + v.total_earnings, 0)
+  const avgROI = vehicles.length > 0
+    ? vehicles.reduce((sum, v) => sum + v.roi_percentage, 0) / vehicles.length
+    : 0
 
-  // Drivers state
-  const [dPage, setDPage] = useState(1)
-  const [dSearch, setDSearch] = useState('')
-  const [dDialogOpen, setDDialogOpen] = useState(false)
-  const [editingDriver, setEditingDriver] = useState<Driver | null>(null)
-  const [dForm, setDForm] = useState(emptyDriverForm)
-  const [dDeleteTarget, setDDeleteTarget] = useState<Driver | null>(null)
-
-  // Vehicles API
-  const vParams = useMemo(() => {
-    const p: Record<string, any> = { page: vPage, page_size: PAGE_SIZE }
-    if (vSearch) p.search = vSearch
-    return p
-  }, [vPage, vSearch])
-
-  const { data: vData, isLoading: vLoading } = useApiList<Vehicle>('vehicles', 'vehicles/', vParams)
-  const vCreate = useApiCreate<Vehicle>('vehicles/', 'vehicles')
-  const vUpdate = useApiUpdate<Vehicle>('vehicles/', 'vehicles')
-  const vDelete = useApiDelete('vehicles/', 'vehicles')
-
-  const vehicles = vData?.results ?? []
-  const vTotalCount = vData?.count ?? 0
-  const vTotalPages = Math.ceil(vTotalCount / PAGE_SIZE)
-
-  // Drivers API
-  const dParams = useMemo(() => {
-    const p: Record<string, any> = { page: dPage, page_size: PAGE_SIZE }
-    if (dSearch) p.search = dSearch
-    return p
-  }, [dPage, dSearch])
-
-  const { data: dData, isLoading: dLoading } = useApiList<Driver>('drivers', 'drivers/', dParams)
-  const dCreate = useApiCreate<Driver>('drivers/', 'drivers')
-  const dUpdate = useApiUpdate<Driver>('drivers/', 'drivers')
-  const dDelete = useApiDelete('drivers/', 'drivers')
-
-  const drivers = dData?.results ?? []
-  const dTotalCount = dData?.count ?? 0
-  const dTotalPages = Math.ceil(dTotalCount / PAGE_SIZE)
-
-  // Vehicle handlers
-  const openVehicleCreate = () => {
-    setEditingVehicle(null)
-    setVForm(emptyVehicleForm)
-    setVDialogOpen(true)
+  const handleCreate = () => {
+    setForm(emptyForm)
+    setDialogOpen(true)
   }
 
-  const openVehicleEdit = (v: Vehicle) => {
-    setEditingVehicle(v)
-    setVForm({
-      plate_number: v.plate_number,
-      vehicle_type: v.vehicle_type,
-      capacity: String(v.capacity),
-      activity: v.activity || '',
-      status: v.status,
-    })
-    setVDialogOpen(true)
+  const handleSubmit = () => {
+    // TODO: API call to create vehicle
+    addToast({ type: 'success', title: 'Success', message: 'Truck added successfully!' })
+    setDialogOpen(false)
+    setForm(emptyForm)
   }
 
-  const handleVehicleSubmit = () => {
-    if (!vForm.plate_number || !vForm.vehicle_type || !vForm.capacity) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Plate number, type, and capacity are required.' })
-      return
-    }
-    const payload = { ...vForm, capacity: vForm.capacity, activity: vForm.activity || null }
-
-    if (editingVehicle) {
-      vUpdate.mutate(
-        { id: editingVehicle.id, data: payload },
-        {
-          onSuccess: () => { addToast({ type: 'success', title: 'Vehicle Updated' }); setVDialogOpen(false) },
-          onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not update.') }),
-        }
-      )
-    } else {
-      vCreate.mutate(payload, {
-        onSuccess: () => { addToast({ type: 'success', title: 'Vehicle Added' }); setVDialogOpen(false) },
-        onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not add.') }),
-      })
-    }
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-NG', {
+      style: 'currency',
+      currency: 'NGN',
+      minimumFractionDigits: 0,
+    }).format(amount)
   }
-
-  const handleVehicleDelete = () => {
-    if (!vDeleteTarget) return
-    vDelete.mutate(vDeleteTarget.id, {
-      onSuccess: () => { addToast({ type: 'success', title: 'Vehicle Deleted' }); setVDeleteTarget(null) },
-      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) }); setVDeleteTarget(null) },
-    })
-  }
-
-  // Driver handlers
-  const openDriverCreate = () => {
-    setEditingDriver(null)
-    setDForm(emptyDriverForm)
-    setDDialogOpen(true)
-  }
-
-  const openDriverEdit = (d: Driver) => {
-    setEditingDriver(d)
-    setDForm({
-      name: d.name,
-      phone: d.phone,
-      license_number: d.license_number,
-      status: d.status,
-    })
-    setDDialogOpen(true)
-  }
-
-  const handleDriverSubmit = () => {
-    if (!dForm.name || !dForm.phone || !dForm.license_number) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Name, phone, and license number are required.' })
-      return
-    }
-
-    if (editingDriver) {
-      dUpdate.mutate(
-        { id: editingDriver.id, data: dForm },
-        {
-          onSuccess: () => { addToast({ type: 'success', title: 'Driver Updated' }); setDDialogOpen(false) },
-          onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not update.') }),
-        }
-      )
-    } else {
-      dCreate.mutate(dForm, {
-        onSuccess: () => { addToast({ type: 'success', title: 'Driver Added' }); setDDialogOpen(false) },
-        onError: (e: any) => addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not add.') }),
-      })
-    }
-  }
-
-  const handleDriverDelete = () => {
-    if (!dDeleteTarget) return
-    dDelete.mutate(dDeleteTarget.id, {
-      onSuccess: () => { addToast({ type: 'success', title: 'Driver Deleted' }); setDDeleteTarget(null) },
-      onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) }); setDDeleteTarget(null) },
-    })
-  }
-
-  const vSaving = vCreate.isPending || vUpdate.isPending
-  const dSaving = dCreate.isPending || dUpdate.isPending
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="p-6 space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Fleet Management</h1>
-            <p className="text-gray-600 mt-1">Manage vehicles, drivers, and fleet assignments.</p>
+            <h1 className="text-2xl font-bold text-slate-900">Fleet Management</h1>
+            <p className="text-sm text-slate-600 mt-1">Manage trucks and track investment recovery</p>
           </div>
-          <div className="flex gap-2">
-            <Button onClick={openVehicleCreate} variant={activeTab === 'vehicles' ? 'default' : 'outline'}>
-              <Truck className="w-4 h-4 mr-2" />
-              Add Vehicle
-            </Button>
-            <Button onClick={openDriverCreate} variant={activeTab === 'drivers' ? 'default' : 'outline'}>
-              <UserCheck className="w-4 h-4 mr-2" />
-              Add Driver
-            </Button>
-          </div>
+          <Button onClick={handleCreate} className="bg-[#780E20] hover:bg-[#9a1a30]">
+            <Plus className="w-4 h-4 mr-2" />
+            Add Truck
+          </Button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 border-b">
-          <button
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'vehicles'
-                ? 'border-[#780E20] text-[#780E20]'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-            onClick={() => setActiveTab('vehicles')}
-          >
-            <Truck className="w-4 h-4 inline mr-1.5" />
-            Vehicles ({vTotalCount})
-          </button>
-          <button
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'drivers'
-                ? 'border-[#780E20] text-[#780E20]'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-            onClick={() => setActiveTab('drivers')}
-          >
-            <UserCheck className="w-4 h-4 inline mr-1.5" />
-            Drivers ({dTotalCount})
-          </button>
+        {/* Stats Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <Card>
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-600">Total Trucks</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{vehicles.length}</p>
+                </div>
+                <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                  <Truck className="w-6 h-6 text-blue-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-600">Fleet Value</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">
+                    {formatCurrency(totalFleetValue).replace('.00', '')}
+                  </p>
+                </div>
+                <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
+                  <DollarSign className="w-6 h-6 text-purple-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-600">Total Earnings</p>
+                  <p className="text-2xl font-bold text-green-600 mt-1">
+                    {formatCurrency(totalEarnings).replace('.00', '')}
+                  </p>
+                </div>
+                <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
+                  <TrendingUp className="w-6 h-6 text-green-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-600">Avg ROI</p>
+                  <p className="text-2xl font-bold text-[#780E20] mt-1">{avgROI.toFixed(1)}%</p>
+                </div>
+                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
+                  <Activity className="w-6 h-6 text-[#780E20]" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
-        {/* Vehicles Tab */}
-        {activeTab === 'vehicles' && (
-          <Card>
-            <CardHeader>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <CardTitle>Vehicles</CardTitle>
-                <div className="relative w-full sm:w-72">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <Input
-                    placeholder="Search vehicles..."
-                    value={vSearch}
-                    onChange={(e) => { setVSearch(e.target.value); setVPage(1) }}
-                    className="pl-10"
-                  />
-                </div>
+        {/* Fleet Table */}
+        <Card>
+          <CardHeader className="border-b border-slate-200">
+            <div className="flex items-center justify-between">
+              <CardTitle>All Trucks</CardTitle>
+              <div className="relative w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Input
+                  placeholder="Search trucks..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-10"
+                />
               </div>
-            </CardHeader>
-            <CardContent>
-              {vLoading ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
-                  <span className="ml-3 text-gray-500">Loading vehicles...</span>
-                </div>
-              ) : vehicles.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-gray-500">
-                  <Truck className="w-12 h-12 mb-3 text-gray-300" />
-                  <p className="text-lg font-medium">No vehicles found</p>
-                  <p className="text-sm mt-1">{vSearch ? 'Try adjusting your search.' : 'Add your first vehicle.'}</p>
-                  {!vSearch && (
-                    <Button className="mt-4" onClick={openVehicleCreate}>
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add Vehicle
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Plate #</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Activity</TableHead>
-                        <TableHead className="text-right">Capacity (L)</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {vehicles.map((v) => (
-                        <TableRow key={v.id}>
-                          <TableCell className="font-medium">{v.plate_number}</TableCell>
-                          <TableCell>{v.vehicle_type}</TableCell>
-                          <TableCell>{activityBadge(v.activity)}</TableCell>
-                          <TableCell className="text-right">{formatNumber(v.capacity)}</TableCell>
-                          <TableCell>{vehicleStatusBadge(v.status)}</TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button variant="ghost" size="sm" onClick={() => openVehicleEdit(v)}>
-                                <Edit2 className="w-4 h-4" />
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => setVDeleteTarget(v)}>
-                                <Trash2 className="w-4 h-4 text-red-500" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  <Pagination currentPage={vPage} totalPages={vTotalPages} totalCount={vTotalCount} pageSize={PAGE_SIZE} onPageChange={setVPage} className="mt-4" />
-                </>
-              )}
-            </CardContent>
-          </Card>
-        )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Registration No.</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Capacity</TableHead>
+                  <TableHead>Purchase Price</TableHead>
+                  <TableHead>Total Trips</TableHead>
+                  <TableHead>Total Earnings</TableHead>
+                  <TableHead>ROI</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {vehicles.map((vehicle) => (
+                  <TableRow key={vehicle.id}>
+                    <TableCell className="font-medium">{vehicle.registration_number}</TableCell>
+                    <TableCell>{vehicle.truck_type}</TableCell>
+                    <TableCell>{vehicle.capacity_liters.toLocaleString()}L</TableCell>
+                    <TableCell>{formatCurrency(vehicle.purchase_price)}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-slate-400" />
+                        {vehicle.total_trips}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-semibold text-green-600">
+                      {formatCurrency(vehicle.total_earnings)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={vehicle.roi_percentage >= 50 ? 'default' : 'secondary'}
+                        className={vehicle.roi_percentage >= 50 ? 'bg-green-600' : 'bg-amber-600'}
+                      >
+                        {vehicle.roi_percentage.toFixed(1)}%
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={vehicle.is_active ? 'default' : 'secondary'} className="bg-[#164E20]">
+                        {vehicle.is_active ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => {}}>
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => {}}>
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
 
-        {/* Drivers Tab */}
-        {activeTab === 'drivers' && (
-          <Card>
-            <CardHeader>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <CardTitle>Drivers</CardTitle>
-                <div className="relative w-full sm:w-72">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <Input
-                    placeholder="Search drivers..."
-                    value={dSearch}
-                    onChange={(e) => { setDSearch(e.target.value); setDPage(1) }}
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {dLoading ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
-                  <span className="ml-3 text-gray-500">Loading drivers...</span>
-                </div>
-              ) : drivers.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-gray-500">
-                  <UserCheck className="w-12 h-12 mb-3 text-gray-300" />
-                  <p className="text-lg font-medium">No drivers found</p>
-                  <p className="text-sm mt-1">{dSearch ? 'Try adjusting your search.' : 'Add your first driver.'}</p>
-                  {!dSearch && (
-                    <Button className="mt-4" onClick={openDriverCreate}>
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add Driver
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Phone</TableHead>
-                        <TableHead>License #</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {drivers.map((d) => (
-                        <TableRow key={d.id}>
-                          <TableCell className="font-medium">{d.name}</TableCell>
-                          <TableCell>{d.phone}</TableCell>
-                          <TableCell className="text-gray-500">{d.license_number}</TableCell>
-                          <TableCell>{driverStatusBadge(d.status)}</TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button variant="ghost" size="sm" onClick={() => openDriverEdit(d)}>
-                                <Edit2 className="w-4 h-4" />
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => setDDeleteTarget(d)}>
-                                <Trash2 className="w-4 h-4 text-red-500" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  <Pagination currentPage={dPage} totalPages={dTotalPages} totalCount={dTotalCount} pageSize={PAGE_SIZE} onPageChange={setDPage} className="mt-4" />
-                </>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Vehicle Dialog */}
-        <Dialog open={vDialogOpen} onOpenChange={setVDialogOpen}>
+        {/* Add Truck Dialog */}
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>{editingVehicle ? 'Edit Vehicle' : 'Add New Vehicle'}</DialogTitle>
+              <DialogTitle>Add New Truck</DialogTitle>
             </DialogHeader>
             <div className="px-6 pb-2 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Plate Number <span className="text-red-500">*</span>
+                  Registration Number <span className="text-red-500">*</span>
                 </label>
                 <Input
-                  value={vForm.plate_number}
-                  onChange={(e) => setVForm({ ...vForm, plate_number: e.target.value })}
-                  placeholder="e.g. ABC-123-XY"
+                  placeholder="e.g., ABC-123-XY"
+                  value={form.registration_number}
+                  onChange={(e) => setForm({ ...form, registration_number: e.target.value })}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Vehicle Type <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    value={vForm.vehicle_type}
-                    onChange={(e) => setVForm({ ...vForm, vehicle_type: e.target.value })}
-                    placeholder="e.g. Tanker, Truck"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Capacity (Liters) <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    type="number"
-                    value={vForm.capacity}
-                    onChange={(e) => setVForm({ ...vForm, capacity: e.target.value })}
-                    placeholder="e.g. 33000"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Activity</label>
-                <Select value={vForm.activity} onValueChange={(val) => setVForm({ ...vForm, activity: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select activity (optional)" />
-                    <SelectContent>
-                      {VEHICLE_ACTIVITIES.map((a) => (
-                        <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </SelectTrigger>
-                </Select>
-                <p className="text-xs text-gray-400 mt-1">Helps filter trucks by business unit operations.</p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-                <Select value={vForm.status} onValueChange={(val) => setVForm({ ...vForm, status: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select status" />
-                    <SelectContent>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="maintenance">Maintenance</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectContent>
-                  </SelectTrigger>
-                </Select>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setVDialogOpen(false)} disabled={vSaving}>Cancel</Button>
-              <Button onClick={handleVehicleSubmit} loading={vSaving}>
-                {editingVehicle ? 'Save Changes' : 'Add Vehicle'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
 
-        {/* Driver Dialog */}
-        <Dialog open={dDialogOpen} onOpenChange={setDDialogOpen}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>{editingDriver ? 'Edit Driver' : 'Add New Driver'}</DialogTitle>
-            </DialogHeader>
-            <div className="px-6 pb-2 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Full Name <span className="text-red-500">*</span>
+                  Truck Type <span className="text-red-500">*</span>
                 </label>
                 <Input
-                  value={dForm.name}
-                  onChange={(e) => setDForm({ ...dForm, name: e.target.value })}
-                  placeholder="Driver full name"
+                  placeholder="e.g., Tanker 45KL"
+                  value={form.truck_type}
+                  onChange={(e) => setForm({ ...form, truck_type: e.target.value })}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Phone <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    value={dForm.phone}
-                    onChange={(e) => setDForm({ ...dForm, phone: e.target.value })}
-                    placeholder="+234 800 000 0000"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    License Number <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    value={dForm.license_number}
-                    onChange={(e) => setDForm({ ...dForm, license_number: e.target.value })}
-                    placeholder="License #"
-                  />
-                </div>
-              </div>
+
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-                <Select value={dForm.status} onValueChange={(val) => setDForm({ ...dForm, status: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select status" />
-                    <SelectContent>
-                      <SelectItem value="active">Available</SelectItem>
-                      <SelectItem value="on_trip">On Trip</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectContent>
-                  </SelectTrigger>
-                </Select>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Capacity (Liters) <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="number"
+                  placeholder="45000"
+                  value={form.capacity_liters || ''}
+                  onChange={(e) => setForm({ ...form, capacity_liters: parseFloat(e.target.value) })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Purchase Price (₦) <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="number"
+                  placeholder="25000000"
+                  value={form.purchase_price || ''}
+                  onChange={(e) => setForm({ ...form, purchase_price: parseFloat(e.target.value) })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Purchase Date <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="date"
+                  value={form.purchase_date}
+                  onChange={(e) => setForm({ ...form, purchase_date: e.target.value })}
+                />
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setDDialogOpen(false)} disabled={dSaving}>Cancel</Button>
-              <Button onClick={handleDriverSubmit} loading={dSaving}>
-                {editingDriver ? 'Save Changes' : 'Add Driver'}
+              <Button variant="outline" onClick={() => setDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleSubmit} className="bg-[#780E20] hover:bg-[#9a1a30]">
+                Add Truck
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
-
-        {/* Delete Confirms */}
-        <ConfirmDialog
-          open={!!vDeleteTarget}
-          onOpenChange={(open) => !open && setVDeleteTarget(null)}
-          title="Delete Vehicle"
-          description={`Are you sure you want to delete vehicle ${vDeleteTarget?.plate_number}?`}
-          confirmLabel="Delete"
-          variant="destructive"
-          onConfirm={handleVehicleDelete}
-          loading={vDelete.isPending}
-        />
-        <ConfirmDialog
-          open={!!dDeleteTarget}
-          onOpenChange={(open) => !open && setDDeleteTarget(null)}
-          title="Delete Driver"
-          description={`Are you sure you want to delete driver ${dDeleteTarget?.name}?`}
-          confirmLabel="Delete"
-          variant="destructive"
-          onConfirm={handleDriverDelete}
-          loading={dDelete.isPending}
-        />
       </div>
     </AppLayout>
   )

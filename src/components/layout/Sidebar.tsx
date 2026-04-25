@@ -241,6 +241,12 @@ const navigationSections = [
         icon: Route,
         color: 'from-[#164E20] to-[#1d6629]',
       },
+      {
+        label: 'Trip Rates',
+        href: '/logistics/trip-rates',
+        icon: Settings,
+        color: 'from-[#780E20] to-[#9a1a30]',
+      },
     ] as NavItem[],
   },
   {
