@@ -371,103 +371,165 @@ export default function RolesPage() {
 
         {/* ========== PERMISSIONS DIALOG ========== */}
         <Dialog open={showPermissionsDialog} onOpenChange={setShowPermissionsDialog}>
-          <DialogContent className="max-w-3xl">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Shield className="w-5 h-5 text-[#780E20]" />
-                Manage Permissions — {selectedRole?.name}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="px-6 pb-2">
-              <div className="flex items-center justify-between mb-4">
+          <DialogContent className="max-w-5xl max-h-[90vh]">
+            <DialogHeader className="border-b pb-4">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <p className="text-sm text-gray-500">
-                    {selectedPermissions.length} of {allPermissions.length} permissions selected
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelectedPermissions(allPermissions.map(p => p.id))}
-                      className="h-8 text-xs"
-                    >
-                      Select All
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelectedPermissions([])}
-                      className="h-8 text-xs"
-                    >
-                      Deselect All
-                    </Button>
+                  <div className="p-2 bg-[#780E20]/10 rounded-lg">
+                    <Shield className="w-5 h-5 text-[#780E20]" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-xl">Manage Permissions</DialogTitle>
+                    <p className="text-sm text-gray-500 font-normal mt-0.5">{selectedRole?.name}</p>
                   </div>
                 </div>
-                <div className="relative w-64">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <Input placeholder="Filter permissions..." value={permSearch} onChange={e => setPermSearch(e.target.value)} className="pl-10 h-9 text-sm" />
+                <div className="flex items-center gap-2 bg-gray-50 px-4 py-2 rounded-lg border">
+                  <div className="text-right">
+                    <p className="text-xs text-gray-500">Selected</p>
+                    <p className="text-lg font-bold text-[#780E20]">{selectedPermissions.length}</p>
+                  </div>
+                  <div className="text-gray-300">/</div>
+                  <div>
+                    <p className="text-xs text-gray-500">Total</p>
+                    <p className="text-lg font-bold text-gray-700">{allPermissions.length}</p>
+                  </div>
                 </div>
               </div>
+            </DialogHeader>
 
-              <div className="max-h-[60vh] overflow-y-auto space-y-4 pr-2">
-                {filteredModules.map(([module, perms]) => {
-                  const modulePermIds = perms.map(p => p.id)
-                  const selectedInModule = modulePermIds.filter(id => selectedPermissions.includes(id)).length
-                  const allSelected = selectedInModule === perms.length
-                  const colorClass = MODULE_COLORS[module] || 'bg-gray-100 text-gray-700 border-gray-200'
+            <div className="px-6 py-4">
+              {/* Search and Actions Bar */}
+              <div className="flex items-center gap-3 mb-4">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <Input
+                    placeholder="Search permissions by name, codename, or description..."
+                    value={permSearch}
+                    onChange={e => setPermSearch(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedPermissions(allPermissions.map(p => p.id))}
+                  className="whitespace-nowrap"
+                >
+                  <Check className="w-4 h-4 mr-2" />
+                  Select All
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedPermissions([])}
+                  className="whitespace-nowrap"
+                >
+                  Deselect All
+                </Button>
+              </div>
 
-                  return (
-                    <div key={module} className="border rounded-xl overflow-hidden">
-                      <button onClick={() => toggleModule(module)} className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition-colors cursor-pointer">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${allSelected ? 'bg-[#780E20] border-[#780E20]' : 'border-gray-300'}`}>
-                            {allSelected && <Check className="w-3 h-3 text-white" />}
+              {/* Permissions Grid */}
+              <div className="max-h-[calc(90vh-280px)] overflow-y-auto pr-2">
+                <div className="space-y-3">
+                  {filteredModules.map(([module, perms]) => {
+                    const modulePermIds = perms.map(p => p.id)
+                    const selectedInModule = modulePermIds.filter(id => selectedPermissions.includes(id)).length
+                    const allSelected = selectedInModule === perms.length
+                    const someSelected = selectedInModule > 0 && !allSelected
+                    const colorClass = MODULE_COLORS[module] || 'bg-gray-100 text-gray-700 border-gray-200'
+
+                    return (
+                      <div key={module} className="border rounded-lg overflow-hidden bg-white shadow-sm">
+                        {/* Module Header */}
+                        <div
+                          onClick={() => toggleModule(module)}
+                          className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-gray-50 to-white hover:from-gray-100 hover:to-gray-50 cursor-pointer transition-colors border-b"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className={`w-5 h-5 rounded flex items-center justify-center transition-all border-2 ${
+                              allSelected
+                                ? 'bg-[#780E20] border-[#780E20]'
+                                : someSelected
+                                ? 'bg-[#780E20]/20 border-[#780E20]'
+                                : 'border-gray-300 hover:border-[#780E20]/30'
+                            }`}>
+                              {allSelected && <Check className="w-3 h-3 text-white" />}
+                              {someSelected && <div className="w-2 h-0.5 bg-[#780E20]" />}
+                            </div>
+                            <Badge className={`${colorClass} border font-semibold px-3 py-1`}>
+                              {module.replace(/_/g, ' ').toUpperCase()}
+                            </Badge>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-semibold text-[#780E20]">{selectedInModule}</span>
+                              <span className="text-xs text-gray-400">/</span>
+                              <span className="text-sm text-gray-600">{perms.length}</span>
+                            </div>
                           </div>
-                          <Badge className={`${colorClass} border`}>
-                            {module.replace(/_/g, ' ').toUpperCase()}
-                          </Badge>
-                          <span className="text-sm text-gray-500">{selectedInModule}/{perms.length}</span>
+                          <ChevronRight className="w-4 h-4 text-gray-400" />
                         </div>
-                      </button>
 
-                      <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-2">
-                        {perms.map(perm => {
-                          const isSelected = selectedPermissions.includes(perm.id)
-                          return (
-                            <button
-                              key={perm.id}
-                              onClick={() => togglePermission(perm.id)}
-                              title={perm.description || perm.name}
-                              className={`flex items-start gap-3 p-3 rounded-lg border text-left transition-all cursor-pointer ${
-                                isSelected ? 'border-[#780E20]/30 bg-[#780E20]/5' : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                              }`}
-                            >
-                              <div className={`w-4 h-4 mt-0.5 rounded border-2 flex-shrink-0 flex items-center justify-center transition-colors ${
-                                isSelected ? 'bg-[#780E20] border-[#780E20]' : 'border-gray-300'
-                              }`}>
-                                {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
+                        {/* Permissions List */}
+                        <div className="p-3 grid grid-cols-1 lg:grid-cols-3 gap-2 bg-gray-50/50">
+                          {perms.map(perm => {
+                            const isSelected = selectedPermissions.includes(perm.id)
+                            return (
+                              <div
+                                key={perm.id}
+                                onClick={() => togglePermission(perm.id)}
+                                className={`group relative flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
+                                  isSelected
+                                    ? 'border-[#780E20] bg-[#780E20]/5 shadow-sm'
+                                    : 'border-gray-200 bg-white hover:border-[#780E20]/30 hover:shadow-sm'
+                                }`}
+                              >
+                                <div className={`w-4 h-4 mt-0.5 rounded flex-shrink-0 flex items-center justify-center transition-all border-2 ${
+                                  isSelected
+                                    ? 'bg-[#780E20] border-[#780E20]'
+                                    : 'border-gray-300 group-hover:border-[#780E20]/50'
+                                }`}>
+                                  {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-semibold text-gray-900 leading-tight">{perm.name}</p>
+                                  <p className="text-xs text-gray-500 font-mono mt-0.5">{perm.codename}</p>
+                                  {perm.description && (
+                                    <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">{perm.description}</p>
+                                  )}
+                                </div>
                               </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium text-gray-900">{perm.name}</p>
-                                <p className="text-xs text-gray-400 font-mono truncate">{perm.codename}</p>
-                                {perm.description && (
-                                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">{perm.description}</p>
-                                )}
-                              </div>
-                            </button>
-                          )
-                        })}
+                            )
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowPermissionsDialog(false)}>Cancel</Button>
-              <Button onClick={handleSavePermissions} loading={setPermissionsMutation.isPending} className="bg-[#780E20] hover:bg-[#5a0a18]">
-                Save Permissions ({selectedPermissions.length})
-              </Button>
+
+            <DialogFooter className="border-t pt-4">
+              <div className="flex items-center justify-between w-full">
+                <p className="text-sm text-gray-600">
+                  {selectedPermissions.length === 0 && "No permissions selected"}
+                  {selectedPermissions.length === 1 && "1 permission selected"}
+                  {selectedPermissions.length > 1 && selectedPermissions.length < allPermissions.length && `${selectedPermissions.length} permissions selected`}
+                  {selectedPermissions.length === allPermissions.length && "All permissions selected"}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setShowPermissionsDialog(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleSavePermissions}
+                    loading={setPermissionsMutation.isPending}
+                    className="bg-[#780E20] hover:bg-[#5a0a18] min-w-[180px]"
+                    disabled={selectedPermissions.length === 0}
+                  >
+                    <Check className="w-4 h-4 mr-2" />
+                    Save {selectedPermissions.length} Permission{selectedPermissions.length !== 1 ? 's' : ''}
+                  </Button>
+                </div>
+              </div>
             </DialogFooter>
           </DialogContent>
         </Dialog>
