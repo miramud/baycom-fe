@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -15,6 +16,10 @@ import {
   Plus,
   Search,
   Eye,
+  Edit2,
+  Trash2,
+  Upload,
+  Download,
   MapPin,
   ArrowRight,
   DollarSign,
@@ -113,19 +118,30 @@ const emptyForm = {
 }
 
 export default function TripManagementPage() {
+  const router = useRouter()
   const { addToast } = useToast()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
+  const [importExpensesDialogOpen, setImportExpensesDialogOpen] = useState(false)
+  const [editingTrip, setEditingTrip] = useState<Trip | null>(null)
+  const [deletingTrip, setDeletingTrip] = useState<Trip | null>(null)
   const [form, setForm] = useState(emptyForm)
+  const [tripsList, setTripsList] = useState<Trip[]>(mockTrips)
+  const [importPreview, setImportPreview] = useState<any[]>([])
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [expensesPreview, setExpensesPreview] = useState<any[]>([])
+  const [expensesFile, setExpensesFile] = useState<File | null>(null)
 
-  // Mock data with filtering
-  const trips = mockTrips.filter(t => {
+  // Filtered data
+  const trips = tripsList.filter(t => {
     const matchesSearch = t.trip_number.toLowerCase().includes(search.toLowerCase()) ||
       t.truck_registration.toLowerCase().includes(search.toLowerCase()) ||
       t.origin_state.toLowerCase().includes(search.toLowerCase()) ||
       t.destination_state.toLowerCase().includes(search.toLowerCase())
-    
+
     const matchesStatus = statusFilter === 'all' || t.status === statusFilter
 
     return matchesSearch && matchesStatus
@@ -137,15 +153,283 @@ export default function TripManagementPage() {
   const completedTrips = trips.filter(t => t.status === 'completed').length
 
   const handleCreate = () => {
+    setEditingTrip(null)
     setForm(emptyForm)
     setDialogOpen(true)
   }
 
+  const handleEdit = (trip: Trip) => {
+    setEditingTrip(trip)
+    setForm({
+      truck_registration: trip.truck_registration,
+      product_type: trip.product_type,
+      origin_state: trip.origin_state,
+      destination_state: trip.destination_state,
+      volume_liters: trip.volume_liters,
+      driver_name: trip.driver_name,
+      trip_date: trip.trip_date,
+    })
+    setDialogOpen(true)
+  }
+
   const handleSubmit = () => {
-    // TODO: API call to create trip
-    addToast({ type: 'success', title: 'Success', message: 'Trip created successfully!' })
+    const rate = 19 // Mock rate
+    const revenue = form.volume_liters * rate
+
+    if (editingTrip) {
+      // Update existing trip
+      setTripsList(prev => prev.map(t =>
+        t.id === editingTrip.id
+          ? {
+              ...t,
+              truck_registration: form.truck_registration,
+              product_type: form.product_type,
+              origin_state: form.origin_state,
+              destination_state: form.destination_state,
+              volume_liters: form.volume_liters,
+              driver_name: form.driver_name,
+              trip_date: form.trip_date,
+              rate_per_liter: rate,
+              total_revenue: revenue,
+            }
+          : t
+      ))
+      addToast({ type: 'success', title: 'Success', message: 'Trip updated successfully!' })
+    } else {
+      // Create new trip
+      const newTrip: Trip = {
+        id: Math.max(...tripsList.map(t => t.id)) + 1,
+        trip_number: `TRP-2024-${String(tripsList.length + 1).padStart(3, '0')}`,
+        truck_registration: form.truck_registration,
+        product_type: form.product_type,
+        origin_state: form.origin_state,
+        destination_state: form.destination_state,
+        volume_liters: form.volume_liters,
+        driver_name: form.driver_name,
+        trip_date: form.trip_date,
+        rate_per_liter: rate,
+        total_revenue: revenue,
+        total_expenses: 0,
+        net_profit: revenue,
+        status: 'draft',
+      }
+      setTripsList(prev => [...prev, newTrip])
+      addToast({ type: 'success', title: 'Success', message: 'Trip created successfully!' })
+    }
     setDialogOpen(false)
     setForm(emptyForm)
+    setEditingTrip(null)
+  }
+
+  const handleDeleteClick = (trip: Trip) => {
+    setDeletingTrip(trip)
+    setDeleteDialogOpen(true)
+  }
+
+  const handleDeleteConfirm = () => {
+    if (deletingTrip) {
+      setTripsList(prev => prev.filter(t => t.id !== deletingTrip.id))
+      addToast({ type: 'success', title: 'Success', message: 'Trip deleted successfully!' })
+      setDeleteDialogOpen(false)
+      setDeletingTrip(null)
+    }
+  }
+
+  const handleImport = () => {
+    setImportPreview([])
+    setImportFile(null)
+    setImportDialogOpen(true)
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    setImportFile(file)
+
+    const reader = new FileReader()
+    reader.onload = (event) => {
+      const text = event.target?.result as string
+      const lines = text.split('\n').filter(line => line.trim())
+
+      if (lines.length < 2) {
+        addToast({ type: 'error', title: 'Error', message: 'File is empty or invalid' })
+        return
+      }
+
+      // Parse CSV
+      const data = lines.slice(1).map((line, index) => {
+        const values = line.split(',').map(v => v.trim())
+        const volume = parseFloat(values[6]) || 0
+        const rate = parseFloat(values[7]) || 19
+        const revenue = volume * rate
+        const expenses = parseFloat(values[8]) || 0
+
+        return {
+          row: index + 2,
+          trip_number: values[0] || `TRP-${new Date().getFullYear()}-${String(index + 1).padStart(3, '0')}`,
+          truck_registration: values[1] || '',
+          product_type: values[2] || '',
+          origin_state: values[3] || '',
+          destination_state: values[4] || '',
+          driver_name: values[5] || '',
+          volume_liters: volume,
+          rate_per_liter: rate,
+          total_revenue: revenue,
+          total_expenses: expenses,
+          net_profit: revenue - expenses,
+          trip_date: values[9] || new Date().toISOString().split('T')[0],
+          status: (values[10] || 'completed') as 'draft' | 'in-transit' | 'completed',
+        }
+      })
+
+      setImportPreview(data)
+    }
+
+    reader.readAsText(file)
+  }
+
+  const handleConfirmImport = () => {
+    const maxId = tripsList.length > 0 ? Math.max(...tripsList.map(t => t.id)) : 0
+
+    const newTrips: Trip[] = importPreview.map((row, index) => ({
+      id: maxId + index + 1,
+      trip_number: row.trip_number,
+      truck_registration: row.truck_registration,
+      product_type: row.product_type,
+      origin_state: row.origin_state,
+      destination_state: row.destination_state,
+      driver_name: row.driver_name,
+      volume_liters: row.volume_liters,
+      rate_per_liter: row.rate_per_liter,
+      total_revenue: row.total_revenue,
+      total_expenses: row.total_expenses,
+      net_profit: row.net_profit,
+      trip_date: row.trip_date,
+      status: row.status,
+    }))
+
+    setTripsList(prev => [...prev, ...newTrips])
+    addToast({
+      type: 'success',
+      title: 'Success',
+      message: `Successfully imported ${newTrips.length} trip(s)!`
+    })
+    setImportDialogOpen(false)
+    setImportPreview([])
+    setImportFile(null)
+  }
+
+  const handleDownloadTemplate = () => {
+    const csvContent = `Trip Number,Truck Registration,Product Type,Origin State,Destination State,Driver Name,Volume (Liters),Rate per Liter,Total Expenses,Trip Date,Status
+TRP-2024-001,ABC-123-XY,AGO,Lagos,Taraba,John Doe,45000,19,320000,2024-04-15,completed
+TRP-2024-002,DEF-456-ZA,PMS,Warri,Niger,Jane Smith,33000,21,280000,2024-04-10,completed
+TRP-2024-003,GHI-789-BC,LPG,Port Harcourt,Kano,Mike Johnson,45000,18,350000,2024-04-05,completed`
+
+    const blob = new Blob([csvContent], { type: 'text/csv' })
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'trips_import_template.csv'
+    a.click()
+    window.URL.revokeObjectURL(url)
+  }
+
+  const handleImportExpenses = () => {
+    setExpensesPreview([])
+    setExpensesFile(null)
+    setImportExpensesDialogOpen(true)
+  }
+
+  const handleExpensesFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    setExpensesFile(file)
+
+    const reader = new FileReader()
+    reader.onload = (event) => {
+      const text = event.target?.result as string
+      const lines = text.split('\n').filter(line => line.trim())
+
+      if (lines.length < 2) {
+        addToast({ type: 'error', title: 'Error', message: 'File is empty or invalid' })
+        return
+      }
+
+      // Parse CSV
+      const data = lines.slice(1).map((line, index) => {
+        const values = line.split(',').map(v => v.trim())
+        return {
+          row: index + 2,
+          trip_number: values[0] || '',
+          expense_type: values[1] || '',
+          amount: parseFloat(values[2]) || 0,
+          description: values[3] || '',
+          receipt_number: values[4] || '',
+          expense_date: values[5] || new Date().toISOString().split('T')[0],
+        }
+      })
+
+      setExpensesPreview(data)
+    }
+
+    reader.readAsText(file)
+  }
+
+  const handleConfirmExpensesImport = () => {
+    // Group expenses by trip number
+    const expensesByTrip = expensesPreview.reduce((acc, expense) => {
+      if (!acc[expense.trip_number]) {
+        acc[expense.trip_number] = []
+      }
+      acc[expense.trip_number].push(expense)
+      return acc
+    }, {} as Record<string, any[]>)
+
+    // Update trips with new expense totals
+    setTripsList(prev => prev.map(trip => {
+      const tripExpenses = expensesByTrip[trip.trip_number]
+      if (tripExpenses) {
+        const additionalExpenses = tripExpenses.reduce((sum, e) => sum + e.amount, 0)
+        const newTotalExpenses = trip.total_expenses + additionalExpenses
+        const newNetProfit = trip.total_revenue - newTotalExpenses
+
+        return {
+          ...trip,
+          total_expenses: newTotalExpenses,
+          net_profit: newNetProfit,
+        }
+      }
+      return trip
+    }))
+
+    addToast({
+      type: 'success',
+      title: 'Success',
+      message: `Successfully imported ${expensesPreview.length} expense(s) across ${Object.keys(expensesByTrip).length} trip(s)!`
+    })
+    setImportExpensesDialogOpen(false)
+    setExpensesPreview([])
+    setExpensesFile(null)
+  }
+
+  const handleDownloadExpensesTemplate = () => {
+    const csvContent = `Trip Number,Expense Type,Amount,Description,Receipt Number,Expense Date
+TRP-2024-001,Fuel,150000,Diesel for Lagos-Taraba route,RCT-001,2024-04-15
+TRP-2024-001,Driver Allowance,50000,Driver payment for trip,RCT-002,2024-04-15
+TRP-2024-001,Tolls & Levies,80000,Road tolls and state levies,RCT-003,2024-04-15
+TRP-2024-001,Maintenance,40000,Oil change and servicing,RCT-004,2024-04-15
+TRP-2024-002,Fuel,120000,Diesel for Warri-Niger route,RCT-005,2024-04-10
+TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
+
+    const blob = new Blob([csvContent], { type: 'text/csv' })
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'expenses_import_template.csv'
+    a.click()
+    window.URL.revokeObjectURL(url)
   }
 
   const formatCurrency = (amount: number) => {
@@ -178,10 +462,20 @@ export default function TripManagementPage() {
             <h1 className="text-2xl font-bold text-slate-900">Trip Management</h1>
             <p className="text-sm text-slate-600 mt-1">Manage haulage trips and track profitability</p>
           </div>
-          <Button onClick={handleCreate} className="bg-[#780E20] hover:bg-[#9a1a30]">
-            <Plus className="w-4 h-4 mr-2" />
-            Create Trip
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button onClick={handleImport} variant="outline">
+              <Upload className="w-4 h-4 mr-2" />
+              Import Trips
+            </Button>
+            <Button onClick={handleImportExpenses} variant="outline">
+              <Upload className="w-4 h-4 mr-2" />
+              Import Expenses
+            </Button>
+            <Button onClick={handleCreate} className="bg-[#780E20] hover:bg-[#9a1a30]">
+              <Plus className="w-4 h-4 mr-2" />
+              Create Trip
+            </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
@@ -298,7 +592,11 @@ export default function TripManagementPage() {
               </TableHeader>
               <TableBody>
                 {trips.map((trip) => (
-                  <TableRow key={trip.id}>
+                  <TableRow
+                    key={trip.id}
+                    className="cursor-pointer hover:bg-slate-50"
+                    onClick={() => router.push(`/logistics/trips/${trip.id}`)}
+                  >
                     <TableCell className="font-medium">{trip.trip_number}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
@@ -340,9 +638,38 @@ export default function TripManagementPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="sm" onClick={() => {}}>
-                        <Eye className="w-4 h-4" />
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            router.push(`/logistics/trips/${trip.id}`)
+                          }}
+                        >
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleEdit(trip)
+                          }}
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteClick(trip)
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4 text-red-500" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -351,11 +678,11 @@ export default function TripManagementPage() {
           </CardContent>
         </Card>
 
-        {/* Create Trip Dialog */}
+        {/* Create/Edit Trip Dialog */}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
-              <DialogTitle>Create New Trip</DialogTitle>
+              <DialogTitle>{editingTrip ? 'Edit Trip' : 'Create New Trip'}</DialogTitle>
             </DialogHeader>
             <div className="px-6 pb-2 space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -484,7 +811,308 @@ export default function TripManagementPage() {
                 Cancel
               </Button>
               <Button onClick={handleSubmit} className="bg-[#780E20] hover:bg-[#9a1a30]">
-                Create Trip
+                {editingTrip ? 'Update Trip' : 'Create Trip'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete Trip</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 py-4">
+              <p className="text-sm text-slate-600">
+                Are you sure you want to delete trip <span className="font-semibold">{deletingTrip?.trip_number}</span>?
+                This action cannot be undone.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
+                Delete
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Import Trips Dialog */}
+        <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+          <DialogContent className="max-w-6xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Import Trips</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <p className="text-sm text-blue-800 font-medium mb-2">How to import trips:</p>
+                <ol className="text-sm text-blue-700 space-y-1 list-decimal list-inside">
+                  <li>Download the CSV template below</li>
+                  <li>Fill in your historical trip data (one row per trip)</li>
+                  <li>Upload the completed CSV file</li>
+                  <li>Review the preview and click "Import" to add trips</li>
+                </ol>
+                <div className="flex gap-2 mt-3">
+                  <Button
+                    onClick={handleDownloadTemplate}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Download className="w-4 h-4 mr-2" />
+                    Download Trips Template
+                  </Button>
+                </div>
+                <div className="mt-3 p-3 bg-white rounded border border-blue-200">
+                  <p className="text-xs font-medium text-slate-700 mb-1">CSV Columns Required:</p>
+                  <p className="text-xs text-slate-600">
+                    Trip Number, Truck Registration, Product Type, Origin State, Destination State,
+                    Driver Name, Volume (Liters), Rate per Liter, Total Expenses, Trip Date (YYYY-MM-DD),
+                    Status (completed/in-transit/draft)
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Upload CSV File <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleFileChange}
+                  className="cursor-pointer"
+                />
+              </div>
+
+              {importPreview.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-medium text-gray-700 mb-2">
+                    Preview ({importPreview.length} trip{importPreview.length !== 1 ? 's' : ''})
+                  </h3>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <div className="overflow-x-auto max-h-96">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-50 sticky top-0">
+                          <tr>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Row</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Trip #</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Truck</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Route</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Product</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Volume</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Revenue</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Expenses</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Profit</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {importPreview.map((row, index) => (
+                            <tr key={index} className="hover:bg-slate-50">
+                              <td className="px-2 py-2 text-slate-500">{row.row}</td>
+                              <td className="px-2 py-2 font-medium">{row.trip_number}</td>
+                              <td className="px-2 py-2">{row.truck_registration}</td>
+                              <td className="px-2 py-2 text-xs">
+                                {row.origin_state} → {row.destination_state}
+                              </td>
+                              <td className="px-2 py-2">{row.product_type}</td>
+                              <td className="px-2 py-2">{row.volume_liters.toLocaleString()}L</td>
+                              <td className="px-2 py-2 text-green-600">{formatCurrency(row.total_revenue)}</td>
+                              <td className="px-2 py-2 text-red-600">{formatCurrency(row.total_expenses)}</td>
+                              <td className="px-2 py-2 font-semibold text-green-600">
+                                {formatCurrency(row.net_profit)}
+                              </td>
+                              <td className="px-2 py-2">{row.trip_date}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <div className="mt-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+                    <div className="grid grid-cols-4 gap-4">
+                      <div>
+                        <p className="text-xs text-slate-600">Total Trips</p>
+                        <p className="text-lg font-bold text-slate-900">{importPreview.length}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-600">Total Revenue</p>
+                        <p className="text-lg font-bold text-green-600">
+                          {formatCurrency(importPreview.reduce((sum, r) => sum + r.total_revenue, 0))}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-600">Total Expenses</p>
+                        <p className="text-lg font-bold text-red-600">
+                          {formatCurrency(importPreview.reduce((sum, r) => sum + r.total_expenses, 0))}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-600">Net Profit</p>
+                        <p className="text-lg font-bold text-green-600">
+                          {formatCurrency(importPreview.reduce((sum, r) => sum + r.net_profit, 0))}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleConfirmImport}
+                disabled={importPreview.length === 0}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Import {importPreview.length} Trip{importPreview.length !== 1 ? 's' : ''}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Import Expenses Dialog */}
+        <Dialog open={importExpensesDialogOpen} onOpenChange={setImportExpensesDialogOpen}>
+          <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Import Trip Expenses</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <p className="text-sm text-blue-800 font-medium mb-2">How to import expenses:</p>
+                <ol className="text-sm text-blue-700 space-y-1 list-decimal list-inside">
+                  <li>Make sure you've already imported your trips first</li>
+                  <li>Download the expenses CSV template below</li>
+                  <li>Fill in detailed expenses for each trip (one row per expense)</li>
+                  <li>Upload the completed CSV file</li>
+                  <li>Review the preview and click "Import" to update trip expenses</li>
+                </ol>
+                <Button
+                  onClick={handleDownloadExpensesTemplate}
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download Expenses Template
+                </Button>
+                <div className="mt-3 p-3 bg-white rounded border border-blue-200">
+                  <p className="text-xs font-medium text-slate-700 mb-1">CSV Columns Required:</p>
+                  <p className="text-xs text-slate-600">
+                    Trip Number, Expense Type, Amount, Description, Receipt Number, Expense Date (YYYY-MM-DD)
+                  </p>
+                  <p className="text-xs text-amber-700 mt-2">
+                    <strong>Note:</strong> Trip Number must match existing trips. Multiple expenses can be added per trip.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Upload Expenses CSV <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleExpensesFileChange}
+                  className="cursor-pointer"
+                />
+              </div>
+
+              {expensesPreview.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-medium text-gray-700 mb-2">
+                    Preview ({expensesPreview.length} expense{expensesPreview.length !== 1 ? 's' : ''})
+                  </h3>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <div className="overflow-x-auto max-h-96">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-50 sticky top-0">
+                          <tr>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Row</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Trip #</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Expense Type</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Amount</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Description</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Receipt #</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {expensesPreview.map((row, index) => (
+                            <tr key={index} className="hover:bg-slate-50">
+                              <td className="px-2 py-2 text-slate-500">{row.row}</td>
+                              <td className="px-2 py-2 font-medium">{row.trip_number}</td>
+                              <td className="px-2 py-2">
+                                <Badge variant="secondary" className="bg-blue-100 text-blue-700 text-xs">
+                                  {row.expense_type}
+                                </Badge>
+                              </td>
+                              <td className="px-2 py-2 font-semibold text-red-600">
+                                {formatCurrency(row.amount)}
+                              </td>
+                              <td className="px-2 py-2 text-slate-600">{row.description}</td>
+                              <td className="px-2 py-2 text-slate-500">{row.receipt_number}</td>
+                              <td className="px-2 py-2">{row.expense_date}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Summary by Trip */}
+                  <div className="mt-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+                    <p className="text-sm font-medium text-slate-700 mb-3">Summary by Trip</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {Object.entries(
+                        expensesPreview.reduce((acc, exp) => {
+                          if (!acc[exp.trip_number]) {
+                            acc[exp.trip_number] = { count: 0, total: 0 }
+                          }
+                          acc[exp.trip_number].count++
+                          acc[exp.trip_number].total += exp.amount
+                          return acc
+                        }, {} as Record<string, { count: number; total: number }>)
+                      ).map(([tripNum, data]) => (
+                        <div key={tripNum} className="p-3 bg-white rounded border border-slate-200">
+                          <p className="text-xs font-medium text-slate-600">{tripNum}</p>
+                          <p className="text-sm font-bold text-red-600 mt-1">
+                            {formatCurrency(data.total)}
+                          </p>
+                          <p className="text-xs text-slate-500">{data.count} expense(s)</p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-3 pt-3 border-t border-slate-300">
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-medium text-slate-700">Grand Total</p>
+                        <p className="text-xl font-bold text-red-600">
+                          {formatCurrency(expensesPreview.reduce((sum, e) => sum + e.amount, 0))}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setImportExpensesDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleConfirmExpensesImport}
+                disabled={expensesPreview.length === 0}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Import {expensesPreview.length} Expense{expensesPreview.length !== 1 ? 's' : ''}
               </Button>
             </DialogFooter>
           </DialogContent>

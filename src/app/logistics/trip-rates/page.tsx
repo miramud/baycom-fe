@@ -103,11 +103,14 @@ export default function TripRatesPage() {
   const { addToast } = useToast()
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [editingRate, setEditingRate] = useState<TripRate | null>(null)
+  const [deletingRate, setDeletingRate] = useState<TripRate | null>(null)
   const [form, setForm] = useState(emptyForm)
+  const [ratesList, setRatesList] = useState<TripRate[]>(mockRates)
 
-  // Mock data with filtering
-  const rates = mockRates.filter(r =>
+  // Filtered data
+  const rates = ratesList.filter(r =>
     r.origin_state.toLowerCase().includes(search.toLowerCase()) ||
     r.destination_state.toLowerCase().includes(search.toLowerCase()) ||
     r.product_type.toLowerCase().includes(search.toLowerCase())
@@ -137,15 +140,54 @@ export default function TripRatesPage() {
   }
 
   const handleSubmit = () => {
-    // TODO: API call to create/update rate
     if (editingRate) {
+      // Update existing rate
+      setRatesList(prev => prev.map(r =>
+        r.id === editingRate.id
+          ? {
+              ...r,
+              origin_state: form.origin_state,
+              destination_state: form.destination_state,
+              product_type: form.product_type,
+              rate_per_liter: form.rate_per_liter,
+              effective_from: form.effective_from,
+            }
+          : r
+      ))
       addToast({ type: 'success', title: 'Success', message: 'Rate updated successfully!' })
     } else {
+      // Create new rate
+      const newRate: TripRate = {
+        id: Math.max(...ratesList.map(r => r.id)) + 1,
+        origin_state: form.origin_state,
+        destination_state: form.destination_state,
+        product_type: form.product_type,
+        rate_per_liter: form.rate_per_liter,
+        effective_from: form.effective_from,
+        effective_to: null,
+        is_active: true,
+        created_at: new Date().toISOString(),
+      }
+      setRatesList(prev => [...prev, newRate])
       addToast({ type: 'success', title: 'Success', message: 'Rate created successfully!' })
     }
     setDialogOpen(false)
     setForm(emptyForm)
     setEditingRate(null)
+  }
+
+  const handleDeleteClick = (rate: TripRate) => {
+    setDeletingRate(rate)
+    setDeleteDialogOpen(true)
+  }
+
+  const handleDeleteConfirm = () => {
+    if (deletingRate) {
+      setRatesList(prev => prev.filter(r => r.id !== deletingRate.id))
+      addToast({ type: 'success', title: 'Success', message: 'Rate deleted successfully!' })
+      setDeleteDialogOpen(false)
+      setDeletingRate(null)
+    }
   }
 
   const formatCurrency = (amount: number) => {
@@ -289,7 +331,7 @@ export default function TripRatesPage() {
                         <Button variant="ghost" size="sm" onClick={() => handleEdit(rate)}>
                           <Edit2 className="w-4 h-4" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => {}}>
+                        <Button variant="ghost" size="sm" onClick={() => handleDeleteClick(rate)}>
                           <Trash2 className="w-4 h-4 text-red-500" />
                         </Button>
                       </div>
@@ -388,6 +430,33 @@ export default function TripRatesPage() {
               </Button>
               <Button onClick={handleSubmit} className="bg-[#780E20] hover:bg-[#9a1a30]">
                 {editingRate ? 'Update Rate' : 'Add Rate'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete Rate</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 py-4">
+              <p className="text-sm text-slate-600">
+                Are you sure you want to delete the rate for{' '}
+                <span className="font-semibold">
+                  {deletingRate?.origin_state} → {deletingRate?.destination_state}
+                </span>{' '}
+                ({deletingRate?.product_type})?
+                This action cannot be undone.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
+                Delete
               </Button>
             </DialogFooter>
           </DialogContent>

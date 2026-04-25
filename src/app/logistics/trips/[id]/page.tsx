@@ -134,6 +134,9 @@ export default function TripDetailPage() {
   const [trip] = useState(mockTrip)
   const [expenses, setExpenses] = useState(mockExpenses)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null)
+  const [deletingExpense, setDeletingExpense] = useState<TripExpense | null>(null)
   const [expenseForm, setExpenseForm] = useState(emptyExpenseForm)
 
   const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0)
@@ -141,21 +144,64 @@ export default function TripDetailPage() {
   const profitMargin = ((netProfit / trip.total_revenue) * 100).toFixed(1)
 
   const handleAddExpense = () => {
+    setEditingExpense(null)
     setExpenseForm(emptyExpenseForm)
     setDialogOpen(true)
   }
 
+  const handleEditExpense = (expense: TripExpense) => {
+    setEditingExpense(expense)
+    setExpenseForm({
+      expense_type: expense.expense_type,
+      amount: expense.amount,
+      description: expense.description,
+      receipt_number: expense.receipt_number,
+    })
+    setDialogOpen(true)
+  }
+
   const handleSubmitExpense = () => {
-    // TODO: API call to add expense
-    const newExpense: TripExpense = {
-      id: expenses.length + 1,
-      ...expenseForm,
-      created_at: new Date().toISOString(),
+    if (editingExpense) {
+      // Update existing expense
+      setExpenses(prev => prev.map(e =>
+        e.id === editingExpense.id
+          ? {
+              ...e,
+              expense_type: expenseForm.expense_type,
+              amount: expenseForm.amount,
+              description: expenseForm.description,
+              receipt_number: expenseForm.receipt_number,
+            }
+          : e
+      ))
+      addToast({ type: 'success', title: 'Success', message: 'Expense updated successfully!' })
+    } else {
+      // Add new expense
+      const newExpense: TripExpense = {
+        id: Math.max(...expenses.map(e => e.id)) + 1,
+        ...expenseForm,
+        created_at: new Date().toISOString(),
+      }
+      setExpenses([...expenses, newExpense])
+      addToast({ type: 'success', title: 'Success', message: 'Expense added successfully!' })
     }
-    setExpenses([...expenses, newExpense])
-    addToast({ type: 'success', title: 'Success', message: 'Expense added successfully!' })
     setDialogOpen(false)
     setExpenseForm(emptyExpenseForm)
+    setEditingExpense(null)
+  }
+
+  const handleDeleteClick = (expense: TripExpense) => {
+    setDeletingExpense(expense)
+    setDeleteDialogOpen(true)
+  }
+
+  const handleDeleteConfirm = () => {
+    if (deletingExpense) {
+      setExpenses(prev => prev.filter(e => e.id !== deletingExpense.id))
+      addToast({ type: 'success', title: 'Success', message: 'Expense deleted successfully!' })
+      setDeleteDialogOpen(false)
+      setDeletingExpense(null)
+    }
   }
 
   const formatCurrency = (amount: number) => {
@@ -365,10 +411,10 @@ export default function TripDetailPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => {}}>
+                            <Button variant="ghost" size="sm" onClick={() => handleEditExpense(expense)}>
                               <Edit2 className="w-4 h-4" />
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => {}}>
+                            <Button variant="ghost" size="sm" onClick={() => handleDeleteClick(expense)}>
                               <Trash2 className="w-4 h-4 text-red-500" />
                             </Button>
                           </div>
@@ -393,11 +439,11 @@ export default function TripDetailPage() {
           </CardContent>
         </Card>
 
-        {/* Add Expense Dialog */}
+        {/* Add/Edit Expense Dialog */}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>Add Trip Expense</DialogTitle>
+              <DialogTitle>{editingExpense ? 'Edit Expense' : 'Add Trip Expense'}</DialogTitle>
             </DialogHeader>
             <div className="px-6 pb-2 space-y-4">
               <div>
@@ -460,7 +506,32 @@ export default function TripDetailPage() {
                 Cancel
               </Button>
               <Button onClick={handleSubmitExpense} className="bg-[#780E20] hover:bg-[#9a1a30]">
-                Add Expense
+                {editingExpense ? 'Update Expense' : 'Add Expense'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete Expense</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 py-4">
+              <p className="text-sm text-slate-600">
+                Are you sure you want to delete the expense{' '}
+                <span className="font-semibold">{deletingExpense?.expense_type}</span> for{' '}
+                <span className="font-semibold">{deletingExpense && formatCurrency(deletingExpense.amount)}</span>?
+                This action cannot be undone.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
+                Delete
               </Button>
             </DialogFooter>
           </DialogContent>

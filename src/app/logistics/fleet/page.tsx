@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -15,6 +16,9 @@ import {
   Search,
   Edit2,
   Eye,
+  Trash2,
+  Upload,
+  Download,
   TrendingUp,
   Calendar,
   DollarSign,
@@ -93,13 +97,21 @@ const emptyForm = {
 }
 
 export default function FleetManagementPage() {
+  const router = useRouter()
   const { addToast } = useToast()
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
+  const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null)
+  const [deletingVehicle, setDeletingVehicle] = useState<Vehicle | null>(null)
   const [form, setForm] = useState(emptyForm)
+  const [vehiclesList, setVehiclesList] = useState<Vehicle[]>(mockVehicles)
+  const [importPreview, setImportPreview] = useState<any[]>([])
+  const [importFile, setImportFile] = useState<File | null>(null)
 
-  // Mock data
-  const vehicles = mockVehicles.filter(v =>
+  // Filtered data
+  const vehicles = vehiclesList.filter(v =>
     v.registration_number.toLowerCase().includes(search.toLowerCase()) ||
     v.truck_type.toLowerCase().includes(search.toLowerCase())
   )
@@ -111,15 +123,161 @@ export default function FleetManagementPage() {
     : 0
 
   const handleCreate = () => {
+    setEditingVehicle(null)
     setForm(emptyForm)
     setDialogOpen(true)
   }
 
+  const handleEdit = (vehicle: Vehicle) => {
+    setEditingVehicle(vehicle)
+    setForm({
+      registration_number: vehicle.registration_number,
+      truck_type: vehicle.truck_type,
+      capacity_liters: vehicle.capacity_liters,
+      purchase_price: vehicle.purchase_price,
+      purchase_date: vehicle.purchase_date,
+    })
+    setDialogOpen(true)
+  }
+
   const handleSubmit = () => {
-    // TODO: API call to create vehicle
-    addToast({ type: 'success', title: 'Success', message: 'Truck added successfully!' })
+    if (editingVehicle) {
+      // Update existing vehicle
+      setVehiclesList(prev => prev.map(v =>
+        v.id === editingVehicle.id
+          ? {
+              ...v,
+              registration_number: form.registration_number,
+              truck_type: form.truck_type,
+              capacity_liters: form.capacity_liters,
+              purchase_price: form.purchase_price,
+              purchase_date: form.purchase_date,
+            }
+          : v
+      ))
+      addToast({ type: 'success', title: 'Success', message: 'Truck updated successfully!' })
+    } else {
+      // Create new vehicle
+      const newVehicle: Vehicle = {
+        id: Math.max(...vehiclesList.map(v => v.id)) + 1,
+        registration_number: form.registration_number,
+        truck_type: form.truck_type,
+        capacity_liters: form.capacity_liters,
+        purchase_price: form.purchase_price,
+        purchase_date: form.purchase_date,
+        total_trips: 0,
+        total_earnings: 0,
+        total_revenue: 0,
+        total_expenses: 0,
+        roi_percentage: 0,
+        is_active: true,
+      }
+      setVehiclesList(prev => [...prev, newVehicle])
+      addToast({ type: 'success', title: 'Success', message: 'Truck added successfully!' })
+    }
     setDialogOpen(false)
     setForm(emptyForm)
+    setEditingVehicle(null)
+  }
+
+  const handleDeleteClick = (vehicle: Vehicle) => {
+    setDeletingVehicle(vehicle)
+    setDeleteDialogOpen(true)
+  }
+
+  const handleDeleteConfirm = () => {
+    if (deletingVehicle) {
+      setVehiclesList(prev => prev.filter(v => v.id !== deletingVehicle.id))
+      addToast({ type: 'success', title: 'Success', message: 'Truck deleted successfully!' })
+      setDeleteDialogOpen(false)
+      setDeletingVehicle(null)
+    }
+  }
+
+  const handleImport = () => {
+    setImportPreview([])
+    setImportFile(null)
+    setImportDialogOpen(true)
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    setImportFile(file)
+
+    const reader = new FileReader()
+    reader.onload = (event) => {
+      const text = event.target?.result as string
+      const lines = text.split('\n').filter(line => line.trim())
+
+      if (lines.length < 2) {
+        addToast({ type: 'error', title: 'Error', message: 'File is empty or invalid' })
+        return
+      }
+
+      // Parse CSV
+      const headers = lines[0].split(',').map(h => h.trim())
+      const data = lines.slice(1).map((line, index) => {
+        const values = line.split(',').map(v => v.trim())
+        return {
+          row: index + 2,
+          registration_number: values[0] || '',
+          truck_type: values[1] || '',
+          capacity_liters: parseFloat(values[2]) || 0,
+          purchase_price: parseFloat(values[3]) || 0,
+          purchase_date: values[4] || '',
+        }
+      })
+
+      setImportPreview(data)
+    }
+
+    reader.readAsText(file)
+  }
+
+  const handleConfirmImport = () => {
+    const maxId = vehiclesList.length > 0 ? Math.max(...vehiclesList.map(v => v.id)) : 0
+
+    const newVehicles: Vehicle[] = importPreview.map((row, index) => ({
+      id: maxId + index + 1,
+      registration_number: row.registration_number,
+      truck_type: row.truck_type,
+      capacity_liters: row.capacity_liters,
+      purchase_price: row.purchase_price,
+      purchase_date: row.purchase_date,
+      total_trips: 0,
+      total_earnings: 0,
+      total_revenue: 0,
+      total_expenses: 0,
+      roi_percentage: 0,
+      is_active: true,
+    }))
+
+    setVehiclesList(prev => [...prev, ...newVehicles])
+    addToast({
+      type: 'success',
+      title: 'Success',
+      message: `Successfully imported ${newVehicles.length} truck(s)!`
+    })
+    setImportDialogOpen(false)
+    setImportPreview([])
+    setImportFile(null)
+  }
+
+  const handleDownloadTemplate = () => {
+    const csvContent = `Registration Number,Truck Type,Capacity (Liters),Purchase Price,Purchase Date
+ABC-123-XY,Tanker 45KL,45000,25000000,2023-01-15
+DEF-456-ZA,Tanker 33KL,33000,20000000,2023-03-20
+GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
+
+    const blob = new Blob([csvContent], { type: 'text/csv' })
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'trucks_import_template.csv'
+    a.click()
+    window.URL.revokeObjectURL(url)
   }
 
   const formatCurrency = (amount: number) => {
@@ -139,10 +297,16 @@ export default function FleetManagementPage() {
             <h1 className="text-2xl font-bold text-slate-900">Fleet Management</h1>
             <p className="text-sm text-slate-600 mt-1">Manage trucks and track investment recovery</p>
           </div>
-          <Button onClick={handleCreate} className="bg-[#780E20] hover:bg-[#9a1a30]">
-            <Plus className="w-4 h-4 mr-2" />
-            Add Truck
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button onClick={handleImport} variant="outline">
+              <Upload className="w-4 h-4 mr-2" />
+              Import Trucks
+            </Button>
+            <Button onClick={handleCreate} className="bg-[#780E20] hover:bg-[#9a1a30]">
+              <Plus className="w-4 h-4 mr-2" />
+              Add Truck
+            </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
@@ -241,7 +405,11 @@ export default function FleetManagementPage() {
               </TableHeader>
               <TableBody>
                 {vehicles.map((vehicle) => (
-                  <TableRow key={vehicle.id}>
+                  <TableRow
+                    key={vehicle.id}
+                    className="cursor-pointer hover:bg-slate-50"
+                    onClick={() => router.push(`/logistics/fleet/${vehicle.id}`)}
+                  >
                     <TableCell className="font-medium">{vehicle.registration_number}</TableCell>
                     <TableCell>{vehicle.truck_type}</TableCell>
                     <TableCell>{vehicle.capacity_liters.toLocaleString()}L</TableCell>
@@ -270,11 +438,35 @@ export default function FleetManagementPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => {}}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            router.push(`/logistics/fleet/${vehicle.id}`)
+                          }}
+                        >
                           <Eye className="w-4 h-4" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => {}}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleEdit(vehicle)
+                          }}
+                        >
                           <Edit2 className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteClick(vehicle)
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4 text-red-500" />
                         </Button>
                       </div>
                     </TableCell>
@@ -285,11 +477,11 @@ export default function FleetManagementPage() {
           </CardContent>
         </Card>
 
-        {/* Add Truck Dialog */}
+        {/* Add/Edit Truck Dialog */}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>Add New Truck</DialogTitle>
+              <DialogTitle>{editingVehicle ? 'Edit Truck' : 'Add New Truck'}</DialogTitle>
             </DialogHeader>
             <div className="px-6 pb-2 space-y-4">
               <div>
@@ -354,7 +546,123 @@ export default function FleetManagementPage() {
                 Cancel
               </Button>
               <Button onClick={handleSubmit} className="bg-[#780E20] hover:bg-[#9a1a30]">
-                Add Truck
+                {editingVehicle ? 'Update Truck' : 'Add Truck'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete Truck</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 py-4">
+              <p className="text-sm text-slate-600">
+                Are you sure you want to delete truck <span className="font-semibold">{deletingVehicle?.registration_number}</span>?
+                This action cannot be undone.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
+                Delete
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Import Trucks Dialog */}
+        <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+          <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Import Trucks</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <p className="text-sm text-blue-800 font-medium mb-2">How to import trucks:</p>
+                <ol className="text-sm text-blue-700 space-y-1 list-decimal list-inside">
+                  <li>Download the CSV template using the button below</li>
+                  <li>Fill in your truck data (keep the same column order)</li>
+                  <li>Upload the completed CSV file</li>
+                  <li>Review the preview and click "Import" to add trucks</li>
+                </ol>
+                <Button
+                  onClick={handleDownloadTemplate}
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download CSV Template
+                </Button>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Upload CSV File <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleFileChange}
+                  className="cursor-pointer"
+                />
+                <p className="text-xs text-slate-500 mt-1">
+                  Accepted format: CSV (Comma-separated values)
+                </p>
+              </div>
+
+              {importPreview.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-medium text-gray-700 mb-2">
+                    Preview ({importPreview.length} truck{importPreview.length !== 1 ? 's' : ''})
+                  </h3>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <div className="overflow-x-auto max-h-96">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 sticky top-0">
+                          <tr>
+                            <th className="px-3 py-2 text-left font-medium text-slate-600">Row</th>
+                            <th className="px-3 py-2 text-left font-medium text-slate-600">Registration</th>
+                            <th className="px-3 py-2 text-left font-medium text-slate-600">Type</th>
+                            <th className="px-3 py-2 text-left font-medium text-slate-600">Capacity (L)</th>
+                            <th className="px-3 py-2 text-left font-medium text-slate-600">Purchase Price</th>
+                            <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {importPreview.map((row, index) => (
+                            <tr key={index} className="hover:bg-slate-50">
+                              <td className="px-3 py-2 text-slate-500">{row.row}</td>
+                              <td className="px-3 py-2 font-medium">{row.registration_number}</td>
+                              <td className="px-3 py-2">{row.truck_type}</td>
+                              <td className="px-3 py-2">{row.capacity_liters.toLocaleString()}</td>
+                              <td className="px-3 py-2">{formatCurrency(row.purchase_price)}</td>
+                              <td className="px-3 py-2">{row.purchase_date}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleConfirmImport}
+                disabled={importPreview.length === 0}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Import {importPreview.length} Truck{importPreview.length !== 1 ? 's' : ''}
               </Button>
             </DialogFooter>
           </DialogContent>

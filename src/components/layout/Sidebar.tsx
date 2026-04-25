@@ -247,6 +247,12 @@ const navigationSections = [
         icon: Settings,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
+      {
+        label: 'P&L Reports',
+        href: '/logistics/reports',
+        icon: BarChart3,
+        color: 'from-[#780E20] to-[#9a1a30]',
+      },
     ] as NavItem[],
   },
   {
