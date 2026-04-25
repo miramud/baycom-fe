@@ -25,9 +25,8 @@ import {
   TrendingUp,
   PieChart,
   Settings,
-  ChevronRight,
+  ChevronDown,
   Activity,
-  ArrowUpRight,
   Shield,
   ClipboardList,
   FileText,
@@ -446,7 +445,6 @@ export function Sidebar({ collapsed }: SidebarProps) {
   const pathname = usePathname()
   const { user } = useAuthStore()
   const [expandedItems, setExpandedItems] = useState<string[]>([])
-  const [hoveredItem, setHoveredItem] = useState<string | null>(null)
 
   const userRole = useMemo(() => {
     if (!user) return undefined
@@ -465,6 +463,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
     )
   }
 
+  // FIX: Only expand the menu that contains the current active page
   useEffect(() => {
     const toExpand: string[] = []
     filteredNavigationSections.forEach(section => {
@@ -479,91 +478,71 @@ export function Sidebar({ collapsed }: SidebarProps) {
         }
       })
     })
-    if (toExpand.length > 0) {
-      setExpandedItems(prev => {
-        const newItems = toExpand.filter(href => !prev.includes(href))
-        return newItems.length > 0 ? [...prev, ...newItems] : prev
-      })
-    }
-  }, [pathname, userRole])
+    // FIX: Replace the entire array instead of appending
+    setExpandedItems(toExpand)
+  }, [pathname, filteredNavigationSections])
 
   const renderNavItem = (item: NavItem, depth = 0) => {
     const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
     const hasChildren = item.children && item.children.length > 0
     const isExpanded = expandedItems.includes(item.href)
     const Icon = item.icon
-    const isHovered = hoveredItem === item.href
 
     return (
-      <div key={item.href} className="relative group">
+      <div key={item.href}>
         <div
           className={cn(
-            'relative flex items-center group cursor-pointer transition-all duration-300 ease-out',
-            depth === 0 ? 'mx-2 mb-1.5' : 'ml-8 mr-2 mb-1',
+            'relative flex items-center group cursor-pointer transition-all duration-200',
+            depth === 0 ? 'mx-2 mb-1' : 'ml-6 mr-2 mb-0.5',
             collapsed && depth === 0 ? 'justify-center' : 'justify-between'
           )}
-          onMouseEnter={() => setHoveredItem(item.href)}
-          onMouseLeave={() => setHoveredItem(null)}
           onClick={() => hasChildren ? toggleExpanded(item.href) : null}
         >
-          <div className={cn(
-            'absolute inset-0 rounded-2xl transition-all duration-500 ease-out',
-            isActive
-              ? `bg-gradient-to-r ${item.color || 'from-rose-800 to-rose-900'} shadow-lg shadow-rose-500/25 border border-rose-400/20`
-              : isHovered
-                ? 'bg-gradient-to-r from-white to-slate-50 shadow-md shadow-slate-200/50 border border-slate-200/40 backdrop-blur-sm'
-                : 'hover:bg-gradient-to-r hover:from-slate-50/70 hover:to-white hover:shadow-sm hover:border hover:border-slate-200/30'
-          )} />
-
           <Link
             href={hasChildren ? '#' : item.href}
             className={cn(
-              'relative flex items-center w-full rounded-2xl transition-all duration-300',
-              isActive ? 'text-white' : 'text-slate-700 hover:text-slate-900',
-              depth === 0 ? 'px-4 py-3.5' : 'px-3 py-3',
-              depth > 0 && 'text-sm font-normal'
+              'relative flex items-center w-full rounded-lg transition-all duration-200',
+              isActive
+                ? `bg-gradient-to-r ${item.color || 'from-[#780E20] to-[#9a1a30]'} text-white shadow-md`
+                : 'text-slate-700 hover:bg-slate-100',
+              depth === 0 ? 'px-3 py-2.5' : 'px-3 py-2',
             )}
             onClick={(e) => hasChildren && e.preventDefault()}
           >
             <div className={cn(
-              'flex items-center justify-center rounded-xl transition-all duration-300 flex-shrink-0',
+              'flex items-center justify-center rounded-md transition-all flex-shrink-0',
               isActive
-                ? 'bg-white/25 text-white shadow-lg shadow-white/25 backdrop-blur-sm border border-white/20'
-                : isHovered
-                  ? 'bg-slate-100/80 text-slate-700 shadow-sm border border-slate-200/50'
-                  : 'bg-slate-100/40 text-slate-600 border border-transparent',
-              depth === 0 ? 'w-11 h-11' : 'w-8 h-8',
-              collapsed && depth === 0 ? 'mr-0' : depth > 0 ? 'mr-3' : 'mr-4'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-100 text-slate-600',
+              depth === 0 ? 'w-9 h-9' : 'w-7 h-7',
+              collapsed && depth === 0 ? 'mr-0' : depth > 0 ? 'mr-2.5' : 'mr-3'
             )}>
               <Icon className={cn(
-                'transition-all duration-300',
                 depth === 0 ? 'w-5 h-5' : 'w-4 h-4',
-                isActive && 'scale-110'
               )} />
             </div>
 
             {(!collapsed || depth > 0) && (
               <div className="flex items-center justify-between flex-1 min-w-0">
                 <span className={cn(
-                  'truncate font-medium tracking-wide',
+                  'truncate font-medium',
                   depth === 0 ? 'text-sm' : 'text-xs',
-                  isActive ? 'font-semibold' : 'font-medium'
                 )}>{item.label}</span>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {item.badge && (
                     <span className={cn(
-                      'bg-gradient-to-r from-red-500 to-red-600 text-white font-bold rounded-full min-w-[20px] text-center shadow-sm border border-red-400/20',
-                      depth > 0 ? 'text-[10px] px-1.5 py-0.5 min-w-[18px]' : 'text-xs px-2 py-1 animate-pulse'
+                      'bg-red-500 text-white font-bold rounded-full text-center',
+                      depth > 0 ? 'text-[10px] px-1.5 py-0.5 min-w-[18px]' : 'text-xs px-2 py-0.5'
                     )}>
                       {item.badge}
                     </span>
                   )}
                   {hasChildren && (
-                    <ChevronRight className={cn(
-                      'transition-all duration-300 flex-shrink-0',
+                    <ChevronDown className={cn(
+                      'transition-transform duration-200',
                       depth === 0 ? 'w-4 h-4' : 'w-3.5 h-3.5',
-                      isExpanded && 'rotate-90',
-                      isActive ? 'text-white/80' : 'text-slate-400 group-hover:text-slate-600'
+                      isExpanded && 'rotate-180',
+                      isActive ? 'text-white/80' : 'text-slate-400'
                     )} />
                   )}
                 </div>
@@ -572,29 +551,15 @@ export function Sidebar({ collapsed }: SidebarProps) {
           </Link>
 
           {collapsed && depth === 0 && (
-            <div className="absolute left-full ml-3 px-3 py-2 bg-slate-900 text-white text-sm rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 whitespace-nowrap shadow-xl">
+            <div className="absolute left-full ml-2 px-2 py-1.5 bg-slate-900 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 whitespace-nowrap shadow-lg">
               {item.label}
-              <div className="absolute left-0 top-1/2 transform -translate-y-1/2 -translate-x-1 w-2 h-2 bg-slate-900 rotate-45" />
             </div>
           )}
         </div>
 
         {hasChildren && isExpanded && !collapsed && (
-          <div className="overflow-hidden">
-            <div className="animate-in slide-in-from-top-2 duration-500 ease-out">
-              <div className="relative ml-8 mt-2 mb-3">
-                <div className="absolute left-3 top-0 bottom-0 w-px bg-gradient-to-b from-slate-300 via-slate-200 to-transparent" />
-                <div className="space-y-0.5 pl-6">
-                  {item.children?.map((child) => (
-                    <div key={child.href} className="relative">
-                      <div className="absolute -left-6 top-1/2 w-6 h-px bg-gradient-to-r from-slate-300 to-transparent" />
-                      <div className="absolute -left-7 top-1/2 transform -translate-y-1/2 w-2 h-2 bg-slate-300 rounded-full border-2 border-white shadow-sm" />
-                      {renderNavItem(child, depth + 1)}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+          <div className="pl-4 mt-1 mb-2 space-y-0.5">
+            {item.children?.map((child) => renderNavItem(child, depth + 1))}
           </div>
         )}
       </div>
@@ -603,59 +568,47 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
   return (
     <div className={cn(
-      'relative h-full flex flex-col transition-all duration-300 ease-out',
-      'bg-gradient-to-b from-slate-50 to-white border-r border-slate-200/60 shadow-sm',
-      collapsed ? 'w-20' : 'w-80'
+      'relative h-full flex flex-col transition-all duration-300',
+      'bg-white border-r border-slate-200',
+      collapsed ? 'w-20' : 'w-72'
     )}>
-      <div className="absolute inset-0 bg-gradient-to-b from-slate-50 via-white to-slate-50/30" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.8),transparent_50%)]" />
-
       <div className="relative h-full flex flex-col">
-        {/* Logo Area */}
+        {/* Logo */}
         <div className={cn(
-          'flex items-center border-b border-slate-200/50 bg-gradient-to-r from-white to-slate-50/50',
-          collapsed ? 'px-4 py-6 justify-center' : 'px-6 py-6'
+          'flex items-center border-b border-slate-200',
+          collapsed ? 'px-3 py-5 justify-center' : 'px-5 py-5'
         )}>
-          <div className="flex items-center gap-3">
-            {!collapsed && (
-              <div className="flex items-center">
-                <div className="relative">
-                  <div className="w-20 h-20 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
-                    <Image
-                      src="/bayscom-logo.jpg"
-                      alt="Bayscom Energy"
-                      width={80}
-                      height={80}
-                      className="object-cover w-full h-full"
-                    />
-                  </div>
-                  <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow-sm animate-pulse" />
-                </div>
-                <div className="ml-4">
-                  <h1 className="text-xl font-bold text-slate-900 leading-tight">Bayscom</h1>
-                  <p className="text-sm text-slate-600 font-medium">Energy ERP</p>
-                </div>
+          {!collapsed ? (
+            <div className="flex items-center gap-3">
+              <div className="relative w-12 h-12 rounded-lg overflow-hidden shadow-sm">
+                <Image
+                  src="/bayscom-logo.jpg"
+                  alt="Bayscom Energy"
+                  width={48}
+                  height={48}
+                  className="object-cover"
+                />
               </div>
-            )}
-            {collapsed && (
-              <div className="relative">
-                <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden">
-                  <Image
-                    src="/bayscom-logo.jpg"
-                    alt="Bayscom Energy"
-                    width={56}
-                    height={56}
-                    className="object-cover w-full h-full"
-                  />
-                </div>
-                <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border border-white shadow-sm animate-pulse" />
+              <div>
+                <h1 className="text-lg font-bold text-slate-900">Bayscom</h1>
+                <p className="text-xs text-slate-500 font-medium">Energy ERP</p>
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="relative w-10 h-10 rounded-lg overflow-hidden shadow-sm">
+              <Image
+                src="/bayscom-logo.jpg"
+                alt="Bayscom"
+                width={40}
+                height={40}
+                className="object-cover"
+              />
+            </div>
+          )}
         </div>
 
-        {/* Dashboard Link */}
-        <div className={cn('pt-4', collapsed ? 'px-3' : 'px-5')}>
+        {/* Dashboard */}
+        <div className={cn('pt-3', collapsed ? 'px-2' : 'px-3')}>
           {renderNavItem({
             label: 'Dashboard',
             href: '/dashboard',
@@ -666,15 +619,15 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
         {/* Navigation */}
         <nav className="flex-1 py-2 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent">
-          <div className={cn('space-y-1', collapsed ? 'px-3' : 'px-5')}>
-            {!collapsed && filteredNavigationSections.map((section, sectionIndex) => (
-              <div key={section.title} className={cn('mt-6', sectionIndex === 0 && 'mt-4')}>
-                <div className="px-3 mb-4">
-                  <h3 className="text-xs font-bold text-[#780E20] uppercase tracking-wider">
+          <div className={cn('space-y-1', collapsed ? 'px-2' : 'px-3')}>
+            {!collapsed && filteredNavigationSections.map((section, idx) => (
+              <div key={section.title} className={cn('mt-5', idx === 0 && 'mt-3')}>
+                <div className="px-2 mb-2">
+                  <h3 className="text-[10px] font-bold text-[#780E20] uppercase tracking-wider">
                     {section.title}
                   </h3>
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {section.items.map((item) => renderNavItem(item as NavItem))}
                 </div>
               </div>
@@ -686,25 +639,14 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
         {/* Footer */}
         {!collapsed && (
-          <div className="p-5 border-t border-slate-200/50">
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#780E20]/10 via-[#D6892E]/10 to-[#164E20]/10 border border-[#780E20]/20 backdrop-blur-sm">
-              <div className="relative flex items-center gap-4 p-4">
-                <div className="flex-shrink-0">
-                  <div className="relative">
-                    <div className="w-10 h-10 bg-gradient-to-r from-[#780E20] to-[#D6892E] rounded-xl flex items-center justify-center shadow-lg">
-                      <Activity className="w-5 h-5 text-white" />
-                    </div>
-                    <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-400 rounded-full border-2 border-white shadow-sm animate-ping" />
-                  </div>
+          <div className="p-4 border-t border-slate-200">
+            <div className="rounded-lg bg-gradient-to-r from-emerald-50 to-green-50 border border-emerald-200 p-3">
+              <div className="flex items-center gap-3">
+                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                <div className="flex-1">
+                  <p className="text-xs font-semibold text-slate-800">System Online</p>
+                  <p className="text-[10px] text-slate-600">All services running</p>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-slate-800">System Status</p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                    <p className="text-sm text-green-700 font-medium">All Systems Online</p>
-                  </div>
-                </div>
-                <ArrowUpRight className="w-5 h-5 text-[#780E20]" />
               </div>
             </div>
           </div>
