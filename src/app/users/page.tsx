@@ -14,6 +14,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { useQuery } from '@tanstack/react-query'
+import api from '@/lib/api-client'
 import {
   Users,
   UserPlus,
@@ -34,21 +36,29 @@ interface User {
   email: string
   phone: string
   role: string
+  assigned_role_id?: number | null
+  assigned_role_name?: string | null
   department: string
   is_active: boolean
   is_mfa_enabled: boolean
   date_joined: string
+  accessible_business_units_details?: { id: number; name: string; code: string }[]
+  has_all_unit_access?: boolean
 }
 
-const ROLES = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'coo', label: 'COO' },
-  { value: 'warehouse_officer', label: 'Warehouse Officer' },
-  { value: 'sales_officer', label: 'Sales Officer' },
-  { value: 'fleet_manager', label: 'Fleet Manager' },
-  { value: 'accountant', label: 'Accountant' },
-  { value: 'managing_director', label: 'Managing Director' },
-]
+interface Role {
+  id: number
+  name: string
+  slug: string
+  is_active: boolean
+}
+
+interface BusinessUnit {
+  id: number
+  name: string
+  code: string
+  is_active: boolean
+}
 
 const PAGE_SIZE = 10
 
@@ -68,9 +78,12 @@ const emptyForm = {
   email: '',
   phone: '',
   role: '',
+  assigned_role: null as number | null,
   department: '',
   password: '',
   is_mfa_enabled: false,
+  accessible_business_units: [] as number[],
+  has_all_unit_access: false,
 }
 
 export default function UsersPage() {
@@ -96,9 +109,22 @@ export default function UsersPage() {
   const updateMutation = useApiUpdate<User>('users/', 'users')
   const deleteMutation = useApiDelete('users/', 'users')
 
+  // Fetch roles and business units for dropdowns
+  const { data: rolesData } = useQuery({
+    queryKey: ['roles'],
+    queryFn: () => api.get<{ results: Role[] }>('/roles/', { page_size: 100 }),
+  })
+
+  const { data: businessUnitsData } = useQuery({
+    queryKey: ['business-units'],
+    queryFn: () => api.get<{ results: BusinessUnit[] }>('/business-units/', { page_size: 100 }),
+  })
+
   const users = data?.results ?? []
   const totalCount = data?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
+  const allRoles: Role[] = (rolesData as any)?.results || []
+  const allBusinessUnits: BusinessUnit[] = (businessUnitsData as any)?.results || []
 
   // Stats
   const activeCount = users.filter((u) => u.is_active).length
@@ -125,21 +151,31 @@ export default function UsersPage() {
       email: user.email,
       phone: user.phone || '',
       role: user.role,
+      assigned_role: user.assigned_role_id || null,
       department: user.department || '',
       password: '',
       is_mfa_enabled: !!user.is_mfa_enabled,
+      accessible_business_units: user.accessible_business_units_details?.map(bu => bu.id) || [],
+      has_all_unit_access: !!user.has_all_unit_access,
     })
     setDialogOpen(true)
   }
 
   const handleSubmit = () => {
-    if (!form.first_name || !form.last_name || !form.email || !form.role) {
+    if (!form.first_name || !form.last_name || !form.email) {
       addToast({ type: 'error', title: 'Validation Error', message: 'Please fill in all required fields.' })
       return
     }
 
+    // Prepare the payload
+    const payload = {
+      ...form,
+      assigned_role: form.assigned_role || null,
+      accessible_business_units: form.accessible_business_units || [],
+    }
+
     if (editingUser) {
-      const { password, ...updateData } = form
+      const { password, ...updateData } = payload
       updateMutation.mutate(
         { id: editingUser.id, data: updateData },
         {
@@ -157,7 +193,7 @@ export default function UsersPage() {
         addToast({ type: 'error', title: 'Validation Error', message: 'Password is required for new users.' })
         return
       }
-      createMutation.mutate(form, {
+      createMutation.mutate(payload, {
         onSuccess: () => {
           addToast({ type: 'success', title: 'User Created', message: `${form.first_name} ${form.last_name} has been created.` })
           setDialogOpen(false)
@@ -311,7 +347,7 @@ export default function UsersPage() {
                         <TableCell>{user.email}</TableCell>
                         <TableCell>
                           <Badge variant="secondary">
-                            {roleLabelMap[user.role] || user.role}
+                            {user.assigned_role_name || roleLabelMap[user.role] || user.role}
                           </Badge>
                         </TableCell>
                         <TableCell>{user.department || '-'}</TableCell>
@@ -399,32 +435,36 @@ export default function UsersPage() {
                   placeholder="+234 800 000 0000"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Role <span className="text-red-500">*</span>
-                  </label>
-                  <Select value={form.role} onValueChange={(val) => setForm({ ...form, role: val })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select role" />
-                      <SelectContent>
-                        {ROLES.map((r) => (
-                          <SelectItem key={r.value} value={r.value}>
-                            {r.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </SelectTrigger>
-                  </Select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
-                  <Input
-                    value={form.department}
-                    onChange={(e) => setForm({ ...form, department: e.target.value })}
-                    placeholder="Operations"
-                  />
-                </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Role <span className="text-red-500">*</span>
+                </label>
+                <Select
+                  value={form.assigned_role?.toString() || ''}
+                  onValueChange={(val) => setForm({ ...form, assigned_role: val ? parseInt(val) : null })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select role" />
+                    <SelectContent>
+                      {allRoles.filter(r => r.is_active).map((r) => (
+                        <SelectItem key={r.id} value={r.id.toString()}>
+                          {r.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </SelectTrigger>
+                </Select>
+                <p className="text-xs text-gray-400 mt-1">
+                  {allRoles.length === 0 ? 'No roles available. Create roles first.' : 'Select from custom roles created in Roles & Permissions.'}
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
+                <Input
+                  value={form.department}
+                  onChange={(e) => setForm({ ...form, department: e.target.value })}
+                  placeholder="Operations"
+                />
               </div>
               {!editingUser && (
                 <div>
@@ -439,6 +479,66 @@ export default function UsersPage() {
                   />
                 </div>
               )}
+
+              {/* Business Unit Access */}
+              <div className="space-y-3 rounded-lg border border-gray-200 p-4 bg-gray-50">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-medium text-gray-900">Business Unit Access</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="has_all_unit_access"
+                      type="checkbox"
+                      checked={form.has_all_unit_access}
+                      onChange={(e) => setForm({ ...form, has_all_unit_access: e.target.checked })}
+                      className="h-4 w-4 rounded border-gray-300 text-[#780E20] focus:ring-[#780E20]"
+                    />
+                    <label htmlFor="has_all_unit_access" className="text-sm text-gray-700 cursor-pointer">
+                      Grant access to all business units
+                    </label>
+                  </div>
+                </div>
+
+                {!form.has_all_unit_access && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Select Business Units
+                    </label>
+                    <div className="max-h-40 overflow-y-auto border border-gray-200 rounded-lg bg-white">
+                      {allBusinessUnits.filter(bu => bu.is_active).length === 0 ? (
+                        <p className="text-sm text-gray-500 p-3">No business units available. Create business units first.</p>
+                      ) : (
+                        allBusinessUnits.filter(bu => bu.is_active).map((bu) => (
+                          <label
+                            key={bu.id}
+                            className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 cursor-pointer border-b last:border-b-0"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={form.accessible_business_units.includes(bu.id)}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setForm({ ...form, accessible_business_units: [...form.accessible_business_units, bu.id] })
+                                } else {
+                                  setForm({ ...form, accessible_business_units: form.accessible_business_units.filter(id => id !== bu.id) })
+                                }
+                              }}
+                              className="h-4 w-4 rounded border-gray-300 text-[#780E20] focus:ring-[#780E20]"
+                            />
+                            <div className="flex-1">
+                              <p className="text-sm font-medium text-gray-900">{bu.name}</p>
+                              <p className="text-xs text-gray-500">{bu.code}</p>
+                            </div>
+                          </label>
+                        ))
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {form.accessible_business_units.length} business unit(s) selected
+                    </p>
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-start gap-3 rounded-lg border border-gray-200 p-3">
                 <input
                   id="is_mfa_enabled"
