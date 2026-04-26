@@ -452,8 +452,8 @@ function CreateMemoForm() {
         setExpenseTypeForm(emptyExpenseTypeForm)
         // Refresh expense types list and auto-select the new one
         queryClient.invalidateQueries({ queryKey: ['expense-types-select'] })
-        if (data?.name && currentExpenseLineIndex !== null) {
-          updateExpenseLine(currentExpenseLineIndex, 'expense_type', data.name)
+        if (data?.id && currentExpenseLineIndex !== null) {
+          updateExpenseLine(currentExpenseLineIndex, 'expense_type', String(data.id))
         }
         setCurrentExpenseLineIndex(null)
       },
@@ -1204,7 +1204,7 @@ function CreateMemoForm() {
                                   </SelectTrigger>
                                   <SelectContent>
                                     {expenseTypes.map((type) => (
-                                      <SelectItem key={type.id} value={type.name}>{type.name}</SelectItem>
+                                      <SelectItem key={type.id} value={String(type.id)}>{type.name}</SelectItem>
                                     ))}
                                   </SelectContent>
                                 </Select>
