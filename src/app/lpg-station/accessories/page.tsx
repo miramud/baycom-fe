@@ -156,7 +156,6 @@ export default function LPGAccessoriesPage() {
       qty_sold: 25000,
       sales_amount: 75000,
       margin: 54000,
-      margin: 21000,
     },
     {
       id: 6,
@@ -172,7 +171,6 @@ export default function LPGAccessoriesPage() {
       qty_sold: 24000,
       sales_amount: 48000,
       margin: 32000,
-      margin: 16000,
     },
     {
       id: 7,
@@ -186,7 +184,6 @@ export default function LPGAccessoriesPage() {
       cost_price: 889000,
       qty_sold: 5000,
       sales_amount: 0,
-      margin: 0,
       margin: 0,
     },
     {
@@ -202,7 +199,6 @@ export default function LPGAccessoriesPage() {
       qty_sold: 12000,
       sales_amount: 0,
       margin: 0,
-      margin: 0,
     },
     {
       id: 9,
@@ -216,7 +212,6 @@ export default function LPGAccessoriesPage() {
       cost_price: 1028500,
       qty_sold: 8000,
       sales_amount: 0,
-      margin: 0,
       margin: 0,
     },
     {
@@ -232,7 +227,6 @@ export default function LPGAccessoriesPage() {
       qty_sold: 7000,
       sales_amount: 0,
       margin: 0,
-      margin: 0,
     },
     {
       id: 11,
@@ -247,7 +241,6 @@ export default function LPGAccessoriesPage() {
       qty_sold: 5500,
       sales_amount: 16500,
       margin: 10500,
-      margin: 6000,
     },
     {
       id: 12,
@@ -262,7 +255,6 @@ export default function LPGAccessoriesPage() {
       qty_sold: 300,
       sales_amount: 0,
       margin: 0,
-      margin: 0,
     },
     {
       id: 13,
@@ -276,7 +268,6 @@ export default function LPGAccessoriesPage() {
       cost_price: 171585,
       qty_sold: 700,
       sales_amount: 0,
-      margin: 0,
       margin: 0,
     },
   ]
@@ -578,7 +569,7 @@ export default function LPGAccessoriesPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Category *</label>
-                <Select value={form.category} onValueChange={(val) => setForm({ ...form, category: val })} required>
+                <Select value={form.category} onValueChange={(val) => setForm({ ...form, category: val })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>

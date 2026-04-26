@@ -339,7 +339,7 @@ export default function AGOStationExpensesPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Category *</label>
-                <Select value={form.category} onValueChange={(val) => setForm({ ...form, category: val })} required>
+                <Select value={form.category} onValueChange={(val) => setForm({ ...form, category: val })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
@@ -377,7 +377,7 @@ export default function AGOStationExpensesPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Payment Method *</label>
-                <Select value={form.payment_method} onValueChange={(val) => setForm({ ...form, payment_method: val })} required>
+                <Select value={form.payment_method} onValueChange={(val) => setForm({ ...form, payment_method: val })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select payment method" />
                   </SelectTrigger>

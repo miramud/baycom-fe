@@ -309,7 +309,13 @@ export default function PMSStationLodgementsPage() {
                 </div>
                 {totalPages > 1 && (
                   <div className="mt-4">
-                    <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+                    <Pagination
+                      currentPage={page}
+                      totalPages={totalPages}
+                      totalCount={totalCount}
+                      pageSize={pageSize}
+                      onPageChange={setPage}
+                    />
                   </div>
                 )}
               </>

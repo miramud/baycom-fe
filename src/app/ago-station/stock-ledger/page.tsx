@@ -132,8 +132,8 @@ export default function AGOStationStockReceiptsPage() {
     }
   }
 
-  const getTransitLossPercentage = (ordered: number, received: number) => {
-    if (!ordered || ordered === 0) return 0
+  const getTransitLossPercentage = (ordered: number, received: number): string => {
+    if (!ordered || ordered === 0) return '0.00'
     const loss = ordered - received
     return ((loss / ordered) * 100).toFixed(2)
   }
@@ -299,7 +299,13 @@ export default function AGOStationStockReceiptsPage() {
                 </div>
                 {totalPages > 1 && (
                   <div className="mt-4">
-                    <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+                    <Pagination
+                      currentPage={page}
+                      totalPages={totalPages}
+                      totalCount={totalCount}
+                      pageSize={pageSize}
+                      onPageChange={setPage}
+                    />
                   </div>
                 )}
               </>
