@@ -3,6 +3,7 @@
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api-client'
 import { formatCurrency, formatNumber } from '@/lib/utils'
@@ -10,6 +11,7 @@ import {
   DollarSign,
   Package,
   TrendingUp,
+  TrendingDown,
   Truck,
   Users,
   Fuel,
@@ -18,14 +20,30 @@ import {
   Loader2,
   ArrowRight,
   Clock,
+  AlertTriangle,
+  CheckCircle,
+  XCircle,
+  BarChart3,
+  ShoppingCart,
+  AlertCircle,
+  Plus,
+  Eye,
+  Calendar,
+  Download,
+  Filter,
+  ArrowUpRight,
+  ArrowDownRight,
+  Activity,
 } from 'lucide-react'
 import Link from 'next/link'
+import { useMemo } from 'react'
 
 interface UnitPerformance {
   name: string
   code: string
   activity_type: string
   revenue: number
+  previous_revenue?: number
 }
 
 interface RecentActivity {
@@ -49,6 +67,10 @@ interface DashboardStats {
   active_pos: number
   unit_performance: UnitPerformance[]
   recent_activity: RecentActivity[]
+  previous_month_revenue?: number
+  previous_month_expenses?: number
+  low_stock_count?: number
+  pending_payments?: number
 }
 
 const activityColors: Record<string, string> = {
@@ -65,20 +87,26 @@ const statusBadge = (status: string) => {
     case 'delivered':
     case 'completed':
     case 'recorded':
-      return <Badge variant="outline" className="border-green-300 text-green-700 bg-green-50 text-[10px] px-1.5 py-0">
-        {status}
-      </Badge>
+      return (
+        <Badge variant="outline" className="border-green-300 text-green-700 bg-green-50 text-[10px] px-1.5 py-0">
+          {status}
+        </Badge>
+      )
     case 'pending':
     case 'draft':
     case 'planned':
-      return <Badge variant="outline" className="border-amber-300 text-amber-700 bg-amber-50 text-[10px] px-1.5 py-0">
-        {status}
-      </Badge>
+      return (
+        <Badge variant="outline" className="border-amber-300 text-amber-700 bg-amber-50 text-[10px] px-1.5 py-0">
+          {status}
+        </Badge>
+      )
     case 'rejected':
     case 'cancelled':
-      return <Badge variant="outline" className="border-red-300 text-red-700 bg-red-50 text-[10px] px-1.5 py-0">
-        {status}
-      </Badge>
+      return (
+        <Badge variant="outline" className="border-red-300 text-red-700 bg-red-50 text-[10px] px-1.5 py-0">
+          {status}
+        </Badge>
+      )
     default:
       return <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{status}</Badge>
   }
@@ -95,6 +123,12 @@ function timeAgo(isoString: string) {
   return `${days}d ago`
 }
 
+function calculateChange(current: number, previous: number | undefined): { percentage: number; isPositive: boolean } {
+  if (!previous || previous === 0) return { percentage: 0, isPositive: true }
+  const change = ((current - previous) / previous) * 100
+  return { percentage: Math.abs(change), isPositive: change >= 0 }
+}
+
 export default function DashboardPage() {
   const { data: stats, isLoading } = useQuery<DashboardStats>({
     queryKey: ['dashboard-stats'],
@@ -104,15 +138,49 @@ export default function DashboardPage() {
 
   const currentMonth = new Date().toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
 
+  const revenueChange = useMemo(() => {
+    if (!stats) return { percentage: 0, isPositive: true }
+    return calculateChange(stats.monthly_revenue, stats.previous_month_revenue)
+  }, [stats])
+
+  const expenseChange = useMemo(() => {
+    if (!stats) return { percentage: 0, isPositive: false }
+    return calculateChange(stats.monthly_expenses, stats.previous_month_expenses)
+  }, [stats])
+
+  const marginPercentage = useMemo(() => {
+    if (!stats || stats.monthly_revenue === 0) return 0
+    return (stats.gross_margin / stats.monthly_revenue) * 100
+  }, [stats])
+
   return (
     <AppLayout>
-      <div className="space-y-7">
-        {/* Page Header */}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-500 mt-1">
-            Overview for {currentMonth}
-          </p>
+      <div className="space-y-6">
+        {/* Page Header with Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
+            <p className="text-gray-500 mt-1 flex items-center gap-2">
+              <Calendar className="w-4 h-4" />
+              Overview for {currentMonth}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm">
+              <Filter className="w-4 h-4 mr-2" />
+              Filter
+            </Button>
+            <Button variant="outline" size="sm">
+              <Download className="w-4 h-4 mr-2" />
+              Export
+            </Button>
+            <Link href="/reports/executive-dashboard">
+              <Button size="sm">
+                <BarChart3 className="w-4 h-4 mr-2" />
+                Full Report
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {isLoading ? (
@@ -122,59 +190,88 @@ export default function DashboardPage() {
           </div>
         ) : stats ? (
           <>
-            {/* KPI Stats Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {/* Monthly Revenue */}
-              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium text-gray-500">Monthly Revenue</p>
-                      <p className="text-lg font-bold text-gray-900 tracking-tight">
-                        {formatCurrency(stats.monthly_revenue)}
+            {/* Alerts Banner */}
+            {(stats.low_stock_count || stats.pending_memos || stats.pending_payments) && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {stats.low_stock_count ? (
+                  <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                    <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-amber-900">Low Stock Alert</p>
+                      <p className="text-xs text-amber-700 mt-0.5">
+                        {stats.low_stock_count} items are running low
                       </p>
-                      <p className="text-xs text-gray-400">
-                        Operations: {formatCurrency(stats.operations_revenue)}
-                      </p>
+                      <Link href="/inventory/batches" className="text-xs text-amber-600 hover:underline mt-1 inline-block">
+                        View Inventory →
+                      </Link>
                     </div>
+                  </div>
+                ) : null}
+
+                {stats.pending_memos ? (
+                  <div className="flex items-start gap-3 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <AlertCircle className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-blue-900">Pending Approvals</p>
+                      <p className="text-xs text-blue-700 mt-0.5">
+                        {stats.pending_memos} procurement memos awaiting approval
+                      </p>
+                      <Link href="/procurement/memos" className="text-xs text-blue-600 hover:underline mt-1 inline-block">
+                        Review Memos →
+                      </Link>
+                    </div>
+                  </div>
+                ) : null}
+
+                {stats.pending_payments ? (
+                  <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-lg">
+                    <XCircle className="w-5 h-5 text-red-600 mt-0.5 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-red-900">Outstanding Payments</p>
+                      <p className="text-xs text-red-700 mt-0.5">
+                        {formatCurrency(stats.pending_payments)} pending
+                      </p>
+                      <Link href="/finance/payments" className="text-xs text-red-600 hover:underline mt-1 inline-block">
+                        View Payments →
+                      </Link>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {/* Primary KPI Stats Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {/* Monthly Revenue */}
+              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100 relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-[#780E20]/5 to-transparent rounded-full -mr-16 -mt-16" />
+                <CardContent className="p-5 relative">
+                  <div className="flex items-start justify-between mb-3">
                     <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#780E20] to-[#9a1a30] flex items-center justify-center shadow-sm">
                       <DollarSign className="w-5 h-5 text-white" />
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Inventory Value */}
-              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium text-gray-500">Inventory Value</p>
-                      <p className="text-lg font-bold text-gray-900 tracking-tight">
-                        {formatCurrency(stats.inventory_value)}
-                      </p>
-                      <p className="text-xs text-gray-400">Active batches in stock</p>
-                    </div>
-                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#164E20] to-[#1d6b2b] flex items-center justify-center shadow-sm">
-                      <Package className="w-5 h-5 text-white" />
+                    <div className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
+                      revenueChange.isPositive ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
+                    }`}>
+                      {revenueChange.isPositive ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                      {revenueChange.percentage.toFixed(1)}%
                     </div>
                   </div>
+                  <p className="text-sm font-medium text-gray-500 mb-1">Monthly Revenue</p>
+                  <p className="text-2xl font-bold text-gray-900 tracking-tight mb-1">
+                    {formatCurrency(stats.monthly_revenue)}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    Operations: {formatCurrency(stats.operations_revenue)}
+                  </p>
                 </CardContent>
               </Card>
 
               {/* Gross Margin */}
-              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium text-gray-500">Gross Margin</p>
-                      <p className={`text-lg font-bold tracking-tight ${stats.gross_margin >= 0 ? 'text-[#164E20]' : 'text-red-600'}`}>
-                        {formatCurrency(stats.gross_margin)}
-                      </p>
-                      <p className="text-xs text-gray-400">
-                        Expenses: {formatCurrency(stats.monthly_expenses)}
-                      </p>
-                    </div>
+              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100 relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-[#164E20]/5 to-transparent rounded-full -mr-16 -mt-16" />
+                <CardContent className="p-5 relative">
+                  <div className="flex items-start justify-between mb-3">
                     <div className={`w-11 h-11 rounded-xl flex items-center justify-center shadow-sm ${
                       stats.gross_margin >= 0
                         ? 'bg-gradient-to-br from-[#164E20] to-[#1d6b2b]'
@@ -182,68 +279,175 @@ export default function DashboardPage() {
                     }`}>
                       <TrendingUp className="w-5 h-5 text-white" />
                     </div>
+                    <div className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      marginPercentage >= 20 ? 'bg-green-50 text-green-700' :
+                      marginPercentage >= 10 ? 'bg-amber-50 text-amber-700' :
+                      'bg-red-50 text-red-700'
+                    }`}>
+                      {marginPercentage.toFixed(1)}%
+                    </div>
                   </div>
+                  <p className="text-sm font-medium text-gray-500 mb-1">Gross Margin</p>
+                  <p className={`text-2xl font-bold tracking-tight mb-1 ${
+                    stats.gross_margin >= 0 ? 'text-[#164E20]' : 'text-red-600'
+                  }`}>
+                    {formatCurrency(stats.gross_margin)}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    Expenses: {formatCurrency(stats.monthly_expenses)}
+                  </p>
+                </CardContent>
+              </Card>
+
+              {/* Inventory Value */}
+              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100 relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-blue-500/5 to-transparent rounded-full -mr-16 -mt-16" />
+                <CardContent className="p-5 relative">
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center shadow-sm">
+                      <Package className="w-5 h-5 text-white" />
+                    </div>
+                    {stats.low_stock_count ? (
+                      <div className="px-2 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700">
+                        <AlertTriangle className="w-3 h-3 inline mr-0.5" />
+                        {stats.low_stock_count}
+                      </div>
+                    ) : (
+                      <div className="px-2 py-1 rounded-full text-xs font-medium bg-green-50 text-green-700">
+                        <CheckCircle className="w-3 h-3 inline mr-0.5" />
+                        OK
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-sm font-medium text-gray-500 mb-1">Inventory Value</p>
+                  <p className="text-2xl font-bold text-gray-900 tracking-tight mb-1">
+                    {formatCurrency(stats.inventory_value)}
+                  </p>
+                  <p className="text-xs text-gray-400">Active batches in stock</p>
                 </CardContent>
               </Card>
 
               {/* Pump Sales Today */}
-              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between">
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium text-gray-500">Pump Sales Today</p>
-                      <p className="text-lg font-bold text-gray-900 tracking-tight">
-                        {formatCurrency(stats.pump_sales_today)}
-                      </p>
-                      <p className="text-xs text-gray-400">Filling station revenue</p>
-                    </div>
+              <Card className="group hover:shadow-lg transition-all border-0 shadow-sm ring-1 ring-gray-100 relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-[#D6892E]/5 to-transparent rounded-full -mr-16 -mt-16" />
+                <CardContent className="p-5 relative">
+                  <div className="flex items-start justify-between mb-3">
                     <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#D6892E] to-[#c47a24] flex items-center justify-center shadow-sm">
                       <Fuel className="w-5 h-5 text-white" />
                     </div>
+                    <div className="px-2 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700">
+                      Today
+                    </div>
                   </div>
+                  <p className="text-sm font-medium text-gray-500 mb-1">Pump Sales</p>
+                  <p className="text-2xl font-bold text-gray-900 tracking-tight mb-1">
+                    {formatCurrency(stats.pump_sales_today)}
+                  </p>
+                  <p className="text-xs text-gray-400">Filling station revenue</p>
                 </CardContent>
               </Card>
             </div>
 
             {/* Secondary Stats Row */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
-                <div className="w-9 h-9 rounded-lg bg-[#780E20]/10 flex items-center justify-center">
-                  <Users className="w-4.5 h-4.5 text-[#780E20]" />
+              <Link href="/customers" className="block group">
+                <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm group-hover:shadow-md transition-all">
+                  <div className="w-10 h-10 rounded-lg bg-[#780E20]/10 flex items-center justify-center group-hover:bg-[#780E20]/20 transition-colors">
+                    <Users className="w-5 h-5 text-[#780E20]" />
+                  </div>
+                  <div>
+                    <p className="text-lg font-bold text-gray-900">{formatNumber(stats.active_customers)}</p>
+                    <p className="text-xs text-gray-500">Active Customers</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.active_customers)}</p>
-                  <p className="text-xs text-gray-500">Active Customers</p>
+              </Link>
+
+              <Link href="/logistics/trips" className="block group">
+                <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm group-hover:shadow-md transition-all">
+                  <div className="w-10 h-10 rounded-lg bg-[#D6892E]/10 flex items-center justify-center group-hover:bg-[#D6892E]/20 transition-colors">
+                    <Truck className="w-5 h-5 text-[#D6892E]" />
+                  </div>
+                  <div>
+                    <p className="text-lg font-bold text-gray-900">{formatNumber(stats.active_trips)}</p>
+                    <p className="text-xs text-gray-500">Active Trips</p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
-                <div className="w-9 h-9 rounded-lg bg-[#D6892E]/10 flex items-center justify-center">
-                  <Truck className="w-4.5 h-4.5 text-[#D6892E]" />
+              </Link>
+
+              <Link href="/procurement/memos" className="block group">
+                <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm group-hover:shadow-md transition-all">
+                  <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center group-hover:bg-amber-200 transition-colors">
+                    <FileText className="w-5 h-5 text-amber-600" />
+                  </div>
+                  <div>
+                    <p className="text-lg font-bold text-gray-900">{formatNumber(stats.pending_memos)}</p>
+                    <p className="text-xs text-gray-500">Pending Memos</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.active_trips)}</p>
-                  <p className="text-xs text-gray-500">Active Trips</p>
+              </Link>
+
+              <Link href="/procurement/purchase-orders" className="block group">
+                <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm group-hover:shadow-md transition-all">
+                  <div className="w-10 h-10 rounded-lg bg-[#164E20]/10 flex items-center justify-center group-hover:bg-[#164E20]/20 transition-colors">
+                    <ClipboardList className="w-5 h-5 text-[#164E20]" />
+                  </div>
+                  <div>
+                    <p className="text-lg font-bold text-gray-900">{formatNumber(stats.active_pos)}</p>
+                    <p className="text-xs text-gray-500">Active POs</p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
-                <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center">
-                  <FileText className="w-4.5 h-4.5 text-amber-600" />
-                </div>
-                <div>
-                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.pending_memos)}</p>
-                  <p className="text-xs text-gray-500">Pending Memos</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3.5 p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
-                <div className="w-9 h-9 rounded-lg bg-[#164E20]/10 flex items-center justify-center">
-                  <ClipboardList className="w-4.5 h-4.5 text-[#164E20]" />
-                </div>
-                <div>
-                  <p className="text-base font-bold text-gray-900">{formatNumber(stats.active_pos)}</p>
-                  <p className="text-xs text-gray-500">Active POs</p>
-                </div>
-              </div>
+              </Link>
             </div>
+
+            {/* Quick Actions */}
+            <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Activity className="w-4 h-4" />
+                  Quick Actions
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                  <Link href="/sales/customer-sales">
+                    <Button variant="outline" className="w-full justify-start" size="sm">
+                      <Plus className="w-4 h-4 mr-2" />
+                      New Sale
+                    </Button>
+                  </Link>
+                  <Link href="/procurement/memos/create">
+                    <Button variant="outline" className="w-full justify-start" size="sm">
+                      <Plus className="w-4 h-4 mr-2" />
+                      New Memo
+                    </Button>
+                  </Link>
+                  <Link href="/procurement/purchase-orders/create">
+                    <Button variant="outline" className="w-full justify-start" size="sm">
+                      <Plus className="w-4 h-4 mr-2" />
+                      New PO
+                    </Button>
+                  </Link>
+                  <Link href="/logistics/trips">
+                    <Button variant="outline" className="w-full justify-start" size="sm">
+                      <Eye className="w-4 h-4 mr-2" />
+                      View Trips
+                    </Button>
+                  </Link>
+                  <Link href="/inventory/batches">
+                    <Button variant="outline" className="w-full justify-start" size="sm">
+                      <Eye className="w-4 h-4 mr-2" />
+                      Inventory
+                    </Button>
+                  </Link>
+                  <Link href="/reports/pnl">
+                    <Button variant="outline" className="w-full justify-start" size="sm">
+                      <BarChart3 className="w-4 h-4 mr-2" />
+                      P&L Report
+                    </Button>
+                  </Link>
+                </div>
+              </CardContent>
+            </Card>
 
             {/* Bottom Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -251,16 +455,18 @@ export default function DashboardPage() {
               <Card className="lg:col-span-3 border-0 shadow-sm ring-1 ring-gray-100">
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between">
-                    <CardTitle className="text-base">Operations Performance</CardTitle>
+                    <div>
+                      <CardTitle className="text-base">Operations Performance</CardTitle>
+                      <p className="text-xs text-gray-400 mt-0.5">{currentMonth} revenue by business unit</p>
+                    </div>
                     <Link href="/reports/pnl" className="text-xs text-[#780E20] hover:underline flex items-center gap-1">
                       View P&L <ArrowRight className="w-3 h-3" />
                     </Link>
                   </div>
-                  <p className="text-xs text-gray-400 mt-0.5">{currentMonth} revenue by business unit</p>
                 </CardHeader>
                 <CardContent>
                   {stats.unit_performance.length > 0 ? (
-                    <div className="space-y-3.5">
+                    <div className="space-y-4">
                       {stats.unit_performance.map((unit) => {
                         const maxRev = stats.unit_performance[0]?.revenue || 1
                         const pct = maxRev > 0 ? (unit.revenue / maxRev) * 100 : 0
@@ -269,7 +475,7 @@ export default function DashboardPage() {
 
                         return (
                           <div key={unit.code} className="group">
-                            <div className="flex items-center justify-between mb-1.5">
+                            <div className="flex items-center justify-between mb-2">
                               <div className="flex items-center gap-2.5">
                                 <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
                                 <span className="text-sm font-medium text-gray-700">{unit.name}</span>
@@ -277,13 +483,23 @@ export default function DashboardPage() {
                                   {unit.code}
                                 </Badge>
                               </div>
-                              <span className="text-sm font-semibold text-gray-900 tabular-nums">
-                                {formatCurrency(unit.revenue)}
-                              </span>
+                              <div className="flex items-center gap-3">
+                                {unit.previous_revenue && (
+                                  <span className={`text-xs ${
+                                    unit.revenue >= unit.previous_revenue ? 'text-green-600' : 'text-red-600'
+                                  }`}>
+                                    {unit.revenue >= unit.previous_revenue ? '+' : ''}
+                                    {(((unit.revenue - unit.previous_revenue) / unit.previous_revenue) * 100).toFixed(1)}%
+                                  </span>
+                                )}
+                                <span className="text-sm font-semibold text-gray-900 tabular-nums">
+                                  {formatCurrency(unit.revenue)}
+                                </span>
+                              </div>
                             </div>
-                            <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                            <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
                               <div
-                                className="h-2 rounded-full transition-all duration-500"
+                                className="h-2.5 rounded-full transition-all duration-500"
                                 style={{ width: `${Math.max(pct, 2)}%`, backgroundColor: color }}
                               />
                             </div>
@@ -304,22 +520,25 @@ export default function DashboardPage() {
               <Card className="lg:col-span-2 border-0 shadow-sm ring-1 ring-gray-100">
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between">
-                    <CardTitle className="text-base">Recent Activity</CardTitle>
+                    <div>
+                      <CardTitle className="text-base">Recent Activity</CardTitle>
+                      <p className="text-xs text-gray-400 mt-0.5">Last 10 actions</p>
+                    </div>
                     <Clock className="w-4 h-4 text-gray-300" />
                   </div>
                 </CardHeader>
                 <CardContent>
                   {stats.recent_activity.length > 0 ? (
-                    <div className="space-y-1">
-                      {stats.recent_activity.map((activity, i) => (
+                    <div className="space-y-1 max-h-[400px] overflow-y-auto">
+                      {stats.recent_activity.slice(0, 10).map((activity, i) => (
                         <div
                           key={i}
                           className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-gray-50/80 transition-colors"
                         >
                           <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${activityColors[activity.type] || 'bg-gray-400'}`} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm text-gray-700 leading-snug truncate">{activity.action}</p>
-                            <div className="flex items-center gap-2 mt-1">
+                            <p className="text-sm text-gray-700 leading-snug">{activity.action}</p>
+                            <div className="flex items-center gap-2 mt-1 flex-wrap">
                               <span className="text-[11px] text-gray-400">{timeAgo(activity.time)}</span>
                               {statusBadge(activity.status)}
                               {activity.user && (
