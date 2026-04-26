@@ -24,6 +24,9 @@ import {
   UserPlus,
   Building2,
   TrendingUp,
+  ShoppingCart,
+  Receipt,
+  ClipboardCheck,
 } from 'lucide-react'
 
 interface Supplier {
@@ -38,6 +41,12 @@ interface ItemOrProduct {
   code: string
 }
 
+interface ExpenseType {
+  id: number
+  name: string
+  description: string
+}
+
 type LineRefType = 'item' | 'product'
 
 interface MemoItemForm {
@@ -48,7 +57,17 @@ interface MemoItemForm {
   unit_price: string
 }
 
+interface ExpenseLineForm {
+  expense_type: string
+  amount: string
+  description: string
+  receipt_number: string
+}
+
+type MemoType = 'procurement' | 'expense' | 'activity'
+
 const emptyItem = (): MemoItemForm => ({ ref_type: 'item', item: 0, product: 0, quantity: '', unit_price: '' })
+const emptyExpenseLine = (): ExpenseLineForm => ({ expense_type: '', amount: '', description: '', receipt_number: '' })
 
 const emptySupplierForm = {
   name: '',
@@ -60,6 +79,49 @@ const emptySupplierForm = {
   bank_account_number: '',
   bank_account_name: '',
 }
+
+const emptyItemForm = {
+  name: '',
+  description: '',
+  category: '',
+  unit_of_measure: '',
+  cost_price: '',
+  selling_price: '',
+  minimum_stock_level: '0',
+  reorder_point: '0',
+}
+
+const emptyProductForm = {
+  name: '',
+  description: '',
+  unit_of_measure: '',
+  cost_price: '',
+  selling_price: '',
+}
+
+const emptyExpenseTypeForm = {
+  name: '',
+  description: '',
+}
+
+const emptyCategoryForm = {
+  name: '',
+  category_type: '',
+  description: '',
+}
+
+const UNIT_OF_MEASURE_OPTIONS = [
+  { value: 'liters', label: 'Liters' },
+  { value: 'gallons', label: 'Gallons' },
+  { value: 'kilograms', label: 'Kilograms' },
+  { value: 'pieces', label: 'Pieces' },
+]
+
+const CATEGORY_TYPE_OPTIONS = [
+  { value: 'fuel', label: 'Fuel' },
+  { value: 'accessories', label: 'Accessories' },
+  { value: 'consumables', label: 'Consumables' },
+]
 
 const TRADING_ACTIVITIES = [
   { value: 'ago_trading', label: 'AGO Trading' },
@@ -79,6 +141,48 @@ const TARGET_OPERATIONS = [
   { value: 'lpg_trading', label: 'LPG Trading' },
   { value: 'lubricant_peddling', label: 'Lubricant Peddling' },
   { value: 'lubricant_trading', label: 'Lubricant Trading' },
+]
+
+const BUSINESS_UNITS = [
+  { value: 'logistics', label: 'Logistics' },
+  { value: 'ago_peddling', label: 'AGO Peddling' },
+  { value: 'pms_peddling', label: 'PMS Peddling' },
+  { value: 'dpk_peddling', label: 'DPK Peddling' },
+  { value: 'lpg_peddling', label: 'LPG Peddling' },
+  { value: 'ago_trading', label: 'AGO Trading' },
+  { value: 'pms_trading', label: 'PMS Trading' },
+  { value: 'dpk_trading', label: 'DPK Trading' },
+  { value: 'lpg_trading', label: 'LPG Trading' },
+  { value: 'lubricant_trading', label: 'Lubricant Trading' },
+  { value: 'administration', label: 'Administration' },
+]
+
+const PRODUCT_TYPES = [
+  { value: 'ago', label: 'AGO (Diesel)' },
+  { value: 'pms', label: 'PMS (Petrol)' },
+  { value: 'dpk', label: 'DPK (Kerosene)' },
+  { value: 'lpg', label: 'LPG (Cooking Gas)' },
+]
+
+const MEMO_TYPES = [
+  {
+    value: 'procurement',
+    label: 'Procurement',
+    description: 'Purchase items or products from suppliers',
+    icon: 'ShoppingCart',
+  },
+  {
+    value: 'expense',
+    label: 'Expense Approval',
+    description: 'Approve business expenses and costs',
+    icon: 'Receipt',
+  },
+  {
+    value: 'activity',
+    label: 'Activity Approval',
+    description: 'Seek approval for business activities',
+    icon: 'ClipboardCheck',
+  },
 ]
 
 export default function CreateMemoPage() {
@@ -106,6 +210,7 @@ function CreateMemoForm() {
   const { addToast } = useToast()
   const queryClient = useQueryClient()
 
+  const [memoType, setMemoType] = useState<MemoType>('procurement')
   const [supplierType, setSupplierType] = useState<'external' | 'trading_unit'>('external')
   const [tradingActivity, setTradingActivity] = useState('')
   const [targetActivity, setTargetActivity] = useState('')
@@ -118,15 +223,57 @@ function CreateMemoForm() {
   const [loadingExisting, setLoadingExisting] = useState(isEditing)
   const [saving, setSaving] = useState(false)
 
+  // Expense Approval fields
+  const [businessUnit, setBusinessUnit] = useState('')
+  const [relatedTrip, setRelatedTrip] = useState('')
+  const [expenseLines, setExpenseLines] = useState<ExpenseLineForm[]>([emptyExpenseLine()])
+  const [expenseJustification, setExpenseJustification] = useState('')
+
+  // Activity Approval fields
+  const [activityTitle, setActivityTitle] = useState('')
+  const [activityDescription, setActivityDescription] = useState('')
+  const [estimatedCost, setEstimatedCost] = useState('')
+  const [activityJustification, setActivityJustification] = useState('')
+  const [activityBusinessUnit, setActivityBusinessUnit] = useState('')
+  const [expectedStartDate, setExpectedStartDate] = useState('')
+
+  // Procurement delivery fields (optional)
+  const [deliveryLocation, setDeliveryLocation] = useState('')
+  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState('')
+
   // Add new supplier dialog
   const [newSupplierOpen, setNewSupplierOpen] = useState(false)
   const [supplierForm, setSupplierForm] = useState(emptySupplierForm)
 
+  // Add new item dialog
+  const [newItemOpen, setNewItemOpen] = useState(false)
+  const [itemForm, setItemForm] = useState(emptyItemForm)
+  const [currentLineIndex, setCurrentLineIndex] = useState<number | null>(null)
+
+  // Add new product dialog
+  const [newProductOpen, setNewProductOpen] = useState(false)
+  const [productForm, setProductForm] = useState(emptyProductForm)
+
+  // Add new expense type dialog
+  const [newExpenseTypeOpen, setNewExpenseTypeOpen] = useState(false)
+  const [expenseTypeForm, setExpenseTypeForm] = useState(emptyExpenseTypeForm)
+  const [currentExpenseLineIndex, setCurrentExpenseLineIndex] = useState<number | null>(null)
+
+  // Add new category dialog
+  const [newCategoryOpen, setNewCategoryOpen] = useState(false)
+  const [categoryForm, setCategoryForm] = useState(emptyCategoryForm)
+
   const { data: suppliersData } = useApiList<Supplier>('suppliers-select', 'suppliers/', { page_size: 200 })
   const { data: itemsData } = useApiList<ItemOrProduct>('items-select-memo', 'items/', { page_size: 200 })
   const { data: productsData } = useApiList<ItemOrProduct>('products-select-memo', 'products/', { page_size: 200 })
+  const { data: categoriesData } = useApiList<any>('item-categories-select', 'item-categories/', { page_size: 200 })
+  const { data: expenseTypesData } = useApiList<ExpenseType>('expense-types-select', 'expense-types/', { page_size: 200 })
   const createMutation = useApiCreate('memos/', 'memos')
   const createSupplierMutation = useApiCreate<any>('suppliers/', 'suppliers')
+  const createItemMutation = useApiCreate<any>('items/', 'items')
+  const createProductMutation = useApiCreate<any>('products/', 'products')
+  const createExpenseTypeMutation = useApiCreate<any>('expense-types/', 'expense-types')
+  const createCategoryMutation = useApiCreate<any>('item-categories/', 'item-categories')
 
   useEffect(() => {
     if (!editingId) return
@@ -140,12 +287,41 @@ function CreateMemoForm() {
           router.replace(`/procurement/memos/${editingId}`)
           return
         }
+        setMemoType(memo?.memo_type || 'procurement')
         setSupplierType(memo?.supplier_type === 'trading_unit' ? 'trading_unit' : 'external')
         setTradingActivity(memo?.trading_activity || '')
         setTargetActivity(memo?.target_activity || '')
         setSelectedSupplier(memo?.supplier ? String(memo.supplier) : '')
         setTitle(memo?.title || '')
         setDescription(memo?.description || '')
+
+        // Load type-specific fields
+        if (memo?.memo_type === 'expense') {
+          setBusinessUnit(memo?.business_unit || '')
+          setRelatedTrip(memo?.related_trip || '')
+          setExpenseJustification(memo?.justification || '')
+          if (Array.isArray(memo?.expense_lines) && memo.expense_lines.length > 0) {
+            setExpenseLines(memo.expense_lines.map((e: any) => ({
+              expense_type: e.expense_type || '',
+              amount: String(e.amount || ''),
+              description: e.description || '',
+              receipt_number: e.receipt_number || '',
+            })))
+          }
+        } else if (memo?.memo_type === 'activity') {
+          setActivityTitle(memo?.activity_title || '')
+          setActivityDescription(memo?.activity_description || '')
+          setEstimatedCost(String(memo?.estimated_cost || ''))
+          setActivityJustification(memo?.justification || '')
+          setActivityBusinessUnit(memo?.business_unit || '')
+          setExpectedStartDate(memo?.expected_start_date || '')
+        }
+
+        // Load delivery fields for procurement memos
+        if (memo?.memo_type === 'procurement') {
+          setDeliveryLocation(memo?.delivery_location || '')
+          setExpectedDeliveryDate(memo?.expected_delivery_date || '')
+        }
         if (Array.isArray(memo?.items) && memo.items.length > 0) {
           setItems(
             memo.items.map((i: any) => ({
@@ -171,6 +347,8 @@ function CreateMemoForm() {
   const suppliers = suppliersData?.results ?? []
   const itemsList = itemsData?.results ?? []
   const productsList = productsData?.results ?? []
+  const categories = categoriesData?.results ?? []
+  const expenseTypes = expenseTypesData?.results ?? []
 
   // Filtered suppliers for search
   const filteredSuppliers = useMemo(() => {
@@ -216,6 +394,97 @@ function CreateMemoForm() {
     })
   }
 
+  const handleCreateItem = () => {
+    if (!itemForm.name || !itemForm.category || !itemForm.unit_of_measure) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Item name, category, and unit of measure are required.' })
+      return
+    }
+    createItemMutation.mutate(itemForm, {
+      onSuccess: (data: any) => {
+        addToast({ type: 'success', title: 'Item Created', message: `${itemForm.name} has been added.` })
+        setNewItemOpen(false)
+        setItemForm(emptyItemForm)
+        // Refresh items list and auto-select the new one
+        queryClient.invalidateQueries({ queryKey: ['items-select-memo'] })
+        if (data?.id && currentLineIndex !== null) {
+          updateItem(currentLineIndex, 'item', Number(data.id))
+        }
+        setCurrentLineIndex(null)
+      },
+      onError: (error: any) => {
+        addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create item.') })
+      },
+    })
+  }
+
+  const handleCreateProduct = () => {
+    if (!productForm.name || !productForm.unit_of_measure) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Product name and unit of measure are required.' })
+      return
+    }
+    createProductMutation.mutate(productForm, {
+      onSuccess: (data: any) => {
+        addToast({ type: 'success', title: 'Product Created', message: `${productForm.name} has been added.` })
+        setNewProductOpen(false)
+        setProductForm(emptyProductForm)
+        // Refresh products list and auto-select the new one
+        queryClient.invalidateQueries({ queryKey: ['products-select-memo'] })
+        if (data?.id && currentLineIndex !== null) {
+          updateItem(currentLineIndex, 'product', Number(data.id))
+        }
+        setCurrentLineIndex(null)
+      },
+      onError: (error: any) => {
+        addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create product.') })
+      },
+    })
+  }
+
+  const handleCreateExpenseType = () => {
+    if (!expenseTypeForm.name) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Expense type name is required.' })
+      return
+    }
+    createExpenseTypeMutation.mutate(expenseTypeForm, {
+      onSuccess: (data: any) => {
+        addToast({ type: 'success', title: 'Expense Type Created', message: `${expenseTypeForm.name} has been added.` })
+        setNewExpenseTypeOpen(false)
+        setExpenseTypeForm(emptyExpenseTypeForm)
+        // Refresh expense types list and auto-select the new one
+        queryClient.invalidateQueries({ queryKey: ['expense-types-select'] })
+        if (data?.name && currentExpenseLineIndex !== null) {
+          updateExpenseLine(currentExpenseLineIndex, 'expense_type', data.name)
+        }
+        setCurrentExpenseLineIndex(null)
+      },
+      onError: (error: any) => {
+        addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create expense type.') })
+      },
+    })
+  }
+
+  const handleCreateCategory = () => {
+    if (!categoryForm.name || !categoryForm.category_type) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Category name and type are required.' })
+      return
+    }
+    createCategoryMutation.mutate(categoryForm, {
+      onSuccess: (data: any) => {
+        addToast({ type: 'success', title: 'Category Created', message: `${categoryForm.name} has been added.` })
+        setNewCategoryOpen(false)
+        setCategoryForm(emptyCategoryForm)
+        // Refresh categories list and auto-select the new one
+        queryClient.invalidateQueries({ queryKey: ['item-categories-select'] })
+        if (data?.id) {
+          setItemForm({ ...itemForm, category: String(data.id) })
+        }
+      },
+      onError: (error: any) => {
+        addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not create category.') })
+      },
+    })
+  }
+
   const updateItem = (index: number, field: keyof MemoItemForm, value: any) => {
     const updated = [...items]
     updated[index] = { ...updated[index], [field]: value }
@@ -229,46 +498,126 @@ function CreateMemoForm() {
     setItems(items.filter((_, i) => i !== index))
   }
 
-  const grandTotal = items.reduce((sum, item) => {
-    return sum + Number(item.quantity || 0) * Number(item.unit_price || 0)
-  }, 0)
+  const updateExpenseLine = (index: number, field: keyof ExpenseLineForm, value: string) => {
+    const updated = [...expenseLines]
+    updated[index] = { ...updated[index], [field]: value }
+    setExpenseLines(updated)
+  }
+
+  const addExpenseLine = () => setExpenseLines([...expenseLines, emptyExpenseLine()])
+
+  const removeExpenseLine = (index: number) => {
+    if (expenseLines.length === 1) return
+    setExpenseLines(expenseLines.filter((_, i) => i !== index))
+  }
+
+  const grandTotal = useMemo(() => {
+    if (memoType === 'procurement') {
+      return items.reduce((sum, item) => {
+        return sum + Number(item.quantity || 0) * Number(item.unit_price || 0)
+      }, 0)
+    } else if (memoType === 'expense') {
+      return expenseLines.reduce((sum, line) => sum + Number(line.amount || 0), 0)
+    } else if (memoType === 'activity') {
+      return Number(estimatedCost || 0)
+    }
+    return 0
+  }, [memoType, items, expenseLines, estimatedCost])
 
   const handleSubmit = () => {
-    if (supplierType === 'external' && !selectedSupplier) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Please select a supplier.' })
-      return
-    }
-    if (supplierType === 'trading_unit' && !tradingActivity) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Please select a trading activity.' })
-      return
-    }
-    if (!targetActivity) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Please select a target operation.' })
-      return
-    }
+    // Common validation
     if (!title.trim()) {
       addToast({ type: 'error', title: 'Validation Error', message: 'Please enter a memo title.' })
       return
     }
-    const validItems = items.filter((i) => (i.ref_type === 'item' ? i.item : i.product) && i.quantity && i.unit_price)
-    if (validItems.length === 0) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Add at least one valid line item.' })
-      return
-    }
 
-    const payload = {
-      supplier_type: supplierType,
-      trading_activity: supplierType === 'trading_unit' ? tradingActivity : null,
-      target_activity: targetActivity || null,
-      supplier: supplierType === 'external' ? Number(selectedSupplier) : null,
+    let payload: any = {
+      memo_type: memoType,
       title: title.trim(),
       description: description.trim(),
-      items: validItems.map((i) => ({
-        item: i.ref_type === 'item' && i.item ? Number(i.item) : null,
-        product: i.ref_type === 'product' && i.product ? Number(i.product) : null,
-        quantity: i.quantity,
-        unit_price: i.unit_price,
-      })),
+    }
+
+    // Procurement Memo validation & payload
+    if (memoType === 'procurement') {
+      if (supplierType === 'external' && !selectedSupplier) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Please select a supplier.' })
+        return
+      }
+      if (supplierType === 'trading_unit' && !tradingActivity) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Please select a trading activity.' })
+        return
+      }
+      if (!targetActivity) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Please select a target operation.' })
+        return
+      }
+      const validItems = items.filter((i) => (i.ref_type === 'item' ? i.item : i.product) && i.quantity && i.unit_price)
+      if (validItems.length === 0) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Add at least one valid line item.' })
+        return
+      }
+
+      payload = {
+        ...payload,
+        supplier_type: supplierType,
+        trading_activity: supplierType === 'trading_unit' ? tradingActivity : null,
+        target_activity: targetActivity || null,
+        supplier: supplierType === 'external' ? Number(selectedSupplier) : null,
+        delivery_location: deliveryLocation.trim() || null,
+        expected_delivery_date: expectedDeliveryDate || null,
+        items: validItems.map((i) => ({
+          item: i.ref_type === 'item' && i.item ? Number(i.item) : null,
+          product: i.ref_type === 'product' && i.product ? Number(i.product) : null,
+          quantity: i.quantity,
+          unit_price: i.unit_price,
+        })),
+      }
+    }
+    // Expense Approval Memo validation & payload
+    else if (memoType === 'expense') {
+      if (!businessUnit) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Please select a business unit.' })
+        return
+      }
+      const validExpenses = expenseLines.filter((e) => e.expense_type && e.amount)
+      if (validExpenses.length === 0) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Add at least one valid expense line.' })
+        return
+      }
+
+      payload = {
+        ...payload,
+        business_unit: businessUnit,
+        related_trip: relatedTrip || null,
+        justification: expenseJustification.trim(),
+        expense_lines: validExpenses.map((e) => ({
+          expense_type: e.expense_type,
+          amount: e.amount,
+          description: e.description,
+          receipt_number: e.receipt_number,
+        })),
+      }
+    }
+    // Activity Approval Memo validation & payload
+    else if (memoType === 'activity') {
+      if (!activityTitle.trim()) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Please enter activity title.' })
+        return
+      }
+      if (!activityBusinessUnit) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Please select a business unit.' })
+        return
+      }
+
+      payload = {
+        ...payload,
+        activity_title: activityTitle.trim(),
+        activity_description: activityDescription.trim(),
+        estimated_cost: estimatedCost || '0',
+        justification: activityJustification.trim(),
+        business_unit: activityBusinessUnit,
+        expected_start_date: expectedStartDate || null,
+      }
     }
 
     if (isEditing && editingId) {
@@ -310,6 +659,8 @@ function CreateMemoForm() {
     )
   }
 
+  const memoTypeLabel = MEMO_TYPES.find(t => t.value === memoType)?.label || 'Memo'
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -327,26 +678,105 @@ function CreateMemoForm() {
           </Button>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">
-              {isEditing ? 'Edit Procurement Memo' : 'Create Procurement Memo'}
+              {isEditing ? `Edit ${memoTypeLabel}` : `Create ${memoTypeLabel}`}
             </h1>
             <p className="text-gray-600 mt-1">
               {isEditing
                 ? 'Update memo details. Changes are saved against the existing memo number.'
-                : 'Fill out the form to create a new procurement memo.'}
+                : 'Select memo type and fill out the form to create a new memo.'}
             </p>
           </div>
         </div>
+
+        {/* Memo Type Selector - Only show when creating new memo */}
+        {!isEditing && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Memo Type</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {MEMO_TYPES.map((type) => {
+                  const IconComponent = type.value === 'procurement' ? ShoppingCart
+                    : type.value === 'expense' ? Receipt
+                    : ClipboardCheck
+
+                  return (
+                    <button
+                      key={type.value}
+                      type="button"
+                      onClick={() => setMemoType(type.value as MemoType)}
+                      className={`rounded-xl border-2 p-4 text-left transition-all ${
+                        memoType === type.value
+                          ? 'border-[#780E20] bg-[#780E20]/5 shadow-sm'
+                          : 'border-gray-200 bg-white hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-3">
+                        <div className={`rounded-lg p-2 w-fit ${
+                          memoType === type.value ? 'bg-[#780E20]/10' : 'bg-gray-100'
+                        }`}>
+                          <IconComponent className={`w-5 h-5 ${
+                            memoType === type.value ? 'text-[#780E20]' : 'text-gray-400'
+                          }`} />
+                        </div>
+                        <div>
+                          <span className={`text-sm font-semibold block ${
+                            memoType === type.value ? 'text-[#780E20]' : 'text-gray-700'
+                          }`}>
+                            {type.label}
+                          </span>
+                          <p className="text-xs text-gray-500 mt-1">{type.description}</p>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Form */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Main Form */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Memo Details */}
+            {/* Common Fields */}
             <Card>
               <CardHeader>
-                <CardTitle>Memo Details</CardTitle>
+                <CardTitle>General Information</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Title <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Enter memo title"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                  <Textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Provide additional context or details..."
+                    rows={3}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* PROCUREMENT MEMO FORM */}
+            {memoType === 'procurement' && (
+              <>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Supplier Information</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
                 {/* Supplier Type Toggle */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -493,14 +923,14 @@ function CreateMemoForm() {
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select trading activity" />
-                        <SelectContent>
-                          {TRADING_ACTIVITIES.map((ta) => (
-                            <SelectItem key={ta.value} value={ta.value}>
-                              {ta.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
                       </SelectTrigger>
+                      <SelectContent>
+                        {TRADING_ACTIVITIES.map((ta) => (
+                          <SelectItem key={ta.value} value={ta.value}>
+                            {ta.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   </div>
                 )}
@@ -513,34 +943,14 @@ function CreateMemoForm() {
                   <Select value={targetActivity} onValueChange={setTargetActivity}>
                     <SelectTrigger>
                       <SelectValue placeholder="Which operation is this memo for?" />
-                      <SelectContent>
-                        {TARGET_OPERATIONS.map((op) => (
-                          <SelectItem key={op.value} value={op.value}>{op.label}</SelectItem>
-                        ))}
-                      </SelectContent>
                     </SelectTrigger>
+                    <SelectContent>
+                      {TARGET_OPERATIONS.map((op) => (
+                        <SelectItem key={op.value} value={op.value}>{op.label}</SelectItem>
+                      ))}
+                    </SelectContent>
                   </Select>
                   <p className="text-xs text-gray-400 mt-1">Determines which business unit receives stock when goods arrive.</p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Title <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Enter memo title"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                  <Textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Describe the purpose of this procurement memo..."
-                    rows={3}
-                  />
                 </div>
               </CardContent>
             </Card>
@@ -615,12 +1025,14 @@ function CreateMemoForm() {
                             <label className="block text-xs text-gray-500 mb-1">
                               {item.ref_type === 'item' ? 'Item' : 'Product'}
                             </label>
-                            <Select
-                              value={selectedId ? String(selectedId) : ''}
-                              onValueChange={(val) => updateItem(index, fieldKey, Number(val))}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder={item.ref_type === 'item' ? 'Select item' : 'Select product'} />
+                            <div className="flex gap-1">
+                              <Select
+                                value={selectedId ? String(selectedId) : ''}
+                                onValueChange={(val) => updateItem(index, fieldKey, Number(val))}
+                              >
+                                <SelectTrigger className="flex-1">
+                                  <SelectValue placeholder={item.ref_type === 'item' ? 'Select item' : 'Select product'} />
+                                </SelectTrigger>
                                 <SelectContent>
                                   {options.map((opt) => (
                                     <SelectItem key={opt.id} value={String(opt.id)}>
@@ -628,8 +1040,25 @@ function CreateMemoForm() {
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
-                              </SelectTrigger>
-                            </Select>
+                              </Select>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setCurrentLineIndex(index)
+                                  if (item.ref_type === 'item') {
+                                    setNewItemOpen(true)
+                                  } else {
+                                    setNewProductOpen(true)
+                                  }
+                                }}
+                                className="flex-shrink-0 h-9 w-9 p-0 border-dashed border-[#780E20] text-[#780E20] hover:bg-[#780E20]/5"
+                                title={item.ref_type === 'item' ? 'Add new item' : 'Add new product'}
+                              >
+                                <Plus className="w-4 h-4" />
+                              </Button>
+                            </div>
                           </div>
                           <div className="col-span-2">
                             <label className="block text-xs text-gray-500 mb-1">Quantity</label>
@@ -661,6 +1090,250 @@ function CreateMemoForm() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Delivery Information (Optional) */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Delivery Information (Optional)</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Delivery Location</label>
+                  <Input
+                    value={deliveryLocation}
+                    onChange={(e) => setDeliveryLocation(e.target.value)}
+                    placeholder="Enter delivery address or depot (e.g., Suleja Depot, Niger State)"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Specify where items/products should be delivered.</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Expected Delivery Date</label>
+                  <Input
+                    type="date"
+                    value={expectedDeliveryDate}
+                    onChange={(e) => setExpectedDeliveryDate(e.target.value)}
+                  />
+                  <p className="text-xs text-gray-400 mt-1">When do you expect the delivery?</p>
+                </div>
+              </CardContent>
+            </Card>
+              </>
+            )}
+
+            {/* EXPENSE APPROVAL MEMO FORM */}
+            {memoType === 'expense' && (
+              <>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Expense Details</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Business Unit <span className="text-red-500">*</span>
+                      </label>
+                      <Select value={businessUnit} onValueChange={setBusinessUnit}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select business unit" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {BUSINESS_UNITS.map((bu) => (
+                            <SelectItem key={bu.value} value={bu.value}>{bu.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Related Trip (Optional)</label>
+                      <Input
+                        value={relatedTrip}
+                        onChange={(e) => setRelatedTrip(e.target.value)}
+                        placeholder="e.g., TRP-001, Leave blank if not applicable"
+                      />
+                      <p className="text-xs text-gray-400 mt-1">Link this expense to a specific trip if applicable.</p>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Justification</label>
+                      <Textarea
+                        value={expenseJustification}
+                        onChange={(e) => setExpenseJustification(e.target.value)}
+                        placeholder="Explain why these expenses are necessary..."
+                        rows={3}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Expense Lines */}
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardTitle>Expense Lines</CardTitle>
+                      <Button variant="outline" size="sm" onClick={addExpenseLine}>
+                        <Plus className="w-3.5 h-3.5 mr-1" />
+                        Add Expense
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3">
+                      {expenseLines.map((line, index) => (
+                        <div key={index} className="rounded-lg border border-gray-200 p-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-gray-500 font-medium">Expense {index + 1}</span>
+                            {expenseLines.length > 1 && (
+                              <Button variant="ghost" size="sm" onClick={() => removeExpenseLine(index)} className="h-7 w-7 p-0">
+                                <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                              </Button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-12 gap-2">
+                            <div className="col-span-4">
+                              <label className="block text-xs text-gray-500 mb-1">Expense Type</label>
+                              <div className="flex gap-1">
+                                <Select
+                                  value={line.expense_type}
+                                  onValueChange={(val) => updateExpenseLine(index, 'expense_type', val)}
+                                >
+                                  <SelectTrigger className="flex-1">
+                                    <SelectValue placeholder="Select type" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {expenseTypes.map((type) => (
+                                      <SelectItem key={type.id} value={type.name}>{type.name}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setCurrentExpenseLineIndex(index)
+                                    setNewExpenseTypeOpen(true)
+                                  }}
+                                  className="flex-shrink-0 h-9 w-9 p-0 border-dashed border-[#780E20] text-[#780E20] hover:bg-[#780E20]/5"
+                                  title="Add new expense type"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </div>
+                            <div className="col-span-3">
+                              <label className="block text-xs text-gray-500 mb-1">Amount</label>
+                              <Input
+                                type="number"
+                                placeholder="0.00"
+                                value={line.amount}
+                                onChange={(e) => updateExpenseLine(index, 'amount', e.target.value)}
+                              />
+                            </div>
+                            <div className="col-span-5">
+                              <label className="block text-xs text-gray-500 mb-1">Receipt Number</label>
+                              <Input
+                                placeholder="Receipt #"
+                                value={line.receipt_number}
+                                onChange={(e) => updateExpenseLine(index, 'receipt_number', e.target.value)}
+                              />
+                            </div>
+                            <div className="col-span-12">
+                              <label className="block text-xs text-gray-500 mb-1">Description</label>
+                              <Input
+                                placeholder="Additional details..."
+                                value={line.description}
+                                onChange={(e) => updateExpenseLine(index, 'description', e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </>
+            )}
+
+            {/* ACTIVITY APPROVAL MEMO FORM */}
+            {memoType === 'activity' && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Activity Details</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Activity Title <span className="text-red-500">*</span>
+                    </label>
+                    <Input
+                      value={activityTitle}
+                      onChange={(e) => setActivityTitle(e.target.value)}
+                      placeholder="Brief title for the activity"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Business Unit <span className="text-red-500">*</span>
+                    </label>
+                    <Select value={activityBusinessUnit} onValueChange={setActivityBusinessUnit}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select business unit" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BUSINESS_UNITS.map((bu) => (
+                          <SelectItem key={bu.value} value={bu.value}>{bu.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Activity Description</label>
+                    <Textarea
+                      value={activityDescription}
+                      onChange={(e) => setActivityDescription(e.target.value)}
+                      placeholder="Describe the activity in detail..."
+                      rows={4}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Estimated Cost</label>
+                      <Input
+                        type="number"
+                        value={estimatedCost}
+                        onChange={(e) => setEstimatedCost(e.target.value)}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Expected Start Date</label>
+                      <Input
+                        type="date"
+                        value={expectedStartDate}
+                        onChange={(e) => setExpectedStartDate(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Business Justification</label>
+                    <Textarea
+                      value={activityJustification}
+                      onChange={(e) => setActivityJustification(e.target.value)}
+                      placeholder="Explain why this activity is necessary and beneficial..."
+                      rows={3}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
           </div>
 
           {/* Sidebar - Summary */}
@@ -672,30 +1345,85 @@ function CreateMemoForm() {
               <CardContent className="space-y-4">
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Line Items</span>
-                    <span className="font-medium">{items.filter((i) => (i.ref_type === 'item' ? i.item : i.product)).length} of {items.length}</span>
+                    <span className="text-gray-500">Memo Type</span>
+                    <span className="font-medium">{memoTypeLabel}</span>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Supplier Type</span>
-                    <span className="font-medium">
-                      {supplierType === 'external' ? 'External' : 'Trading Unit'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">
-                      {supplierType === 'external' ? 'Supplier' : 'Trading Activity'}
-                    </span>
-                    <span className="font-medium">
-                      {supplierType === 'external'
-                        ? (selectedSupplier ? suppliers.find((s) => s.id === Number(selectedSupplier))?.name || '-' : '-')
-                        : (tradingActivity ? TRADING_ACTIVITIES.find(ta => ta.value === tradingActivity)?.label || '-' : '-')
-                      }
-                    </span>
-                  </div>
+
+                  {memoType === 'procurement' && (
+                    <>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Line Items</span>
+                        <span className="font-medium">{items.filter((i) => (i.ref_type === 'item' ? i.item : i.product)).length} of {items.length}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Supplier Type</span>
+                        <span className="font-medium">
+                          {supplierType === 'external' ? 'External' : 'Trading Unit'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">
+                          {supplierType === 'external' ? 'Supplier' : 'Trading Activity'}
+                        </span>
+                        <span className="font-medium text-right">
+                          {supplierType === 'external'
+                            ? (selectedSupplier ? suppliers.find((s) => s.id === Number(selectedSupplier))?.name || '-' : '-')
+                            : (tradingActivity ? TRADING_ACTIVITIES.find(ta => ta.value === tradingActivity)?.label || '-' : '-')
+                          }
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Target Operation</span>
+                        <span className="font-medium text-right">
+                          {targetActivity ? TARGET_OPERATIONS.find(op => op.value === targetActivity)?.label || '-' : '-'}
+                        </span>
+                      </div>
+                    </>
+                  )}
+
+                  {memoType === 'expense' && (
+                    <>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Business Unit</span>
+                        <span className="font-medium text-right">
+                          {businessUnit ? BUSINESS_UNITS.find(bu => bu.value === businessUnit)?.label || '-' : '-'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Expense Lines</span>
+                        <span className="font-medium">{expenseLines.filter(e => e.expense_type && e.amount).length} of {expenseLines.length}</span>
+                      </div>
+                      {relatedTrip && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500">Related Trip</span>
+                          <span className="font-medium">{relatedTrip}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {memoType === 'activity' && (
+                    <>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Business Unit</span>
+                        <span className="font-medium text-right">
+                          {activityBusinessUnit ? BUSINESS_UNITS.find(bu => bu.value === activityBusinessUnit)?.label || '-' : '-'}
+                        </span>
+                      </div>
+                      {expectedStartDate && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500">Start Date</span>
+                          <span className="font-medium">{new Date(expectedStartDate).toLocaleDateString()}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
                 <div className="border-t pt-4">
                   <div className="flex justify-between items-center">
-                    <span className="text-sm font-semibold text-gray-700">Grand Total</span>
+                    <span className="text-sm font-semibold text-gray-700">
+                      {memoType === 'activity' ? 'Estimated Cost' : 'Total Amount'}
+                    </span>
                     <span className="text-2xl font-bold text-[#780E20]">{formatCurrency(grandTotal)}</span>
                   </div>
                 </div>
@@ -819,6 +1547,306 @@ function CreateMemoForm() {
               </Button>
               <Button onClick={handleCreateSupplier} loading={createSupplierMutation.isPending}>
                 Add Supplier
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Add New Item Dialog */}
+        <Dialog open={newItemOpen} onOpenChange={setNewItemOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Add New Item</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Item Name <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  value={itemForm.name}
+                  onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
+                  placeholder="Item name"
+                />
+                <p className="text-xs text-gray-400 mt-1">Item code will be auto-generated.</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Category <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex gap-1">
+                    <Select value={itemForm.category} onValueChange={(val) => setItemForm({ ...itemForm, category: val })}>
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Select category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories.map((cat: any) => (
+                          <SelectItem key={cat.id} value={String(cat.id)}>{cat.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setNewCategoryOpen(true)}
+                      className="flex-shrink-0 h-9 w-9 p-0 border-dashed border-[#780E20] text-[#780E20] hover:bg-[#780E20]/5"
+                      title="Add new category"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Unit of Measure <span className="text-red-500">*</span>
+                  </label>
+                  <Select value={itemForm.unit_of_measure} onValueChange={(val) => setItemForm({ ...itemForm, unit_of_measure: val })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select unit" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {UNIT_OF_MEASURE_OPTIONS.map((unit) => (
+                        <SelectItem key={unit.value} value={unit.value}>{unit.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Textarea
+                  value={itemForm.description}
+                  onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
+                  placeholder="Item description"
+                  rows={2}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cost Price</label>
+                  <Input
+                    type="number"
+                    value={itemForm.cost_price}
+                    onChange={(e) => setItemForm({ ...itemForm, cost_price: e.target.value })}
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Selling Price</label>
+                  <Input
+                    type="number"
+                    value={itemForm.selling_price}
+                    onChange={(e) => setItemForm({ ...itemForm, selling_price: e.target.value })}
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Minimum Stock Level</label>
+                  <Input
+                    type="number"
+                    value={itemForm.minimum_stock_level}
+                    onChange={(e) => setItemForm({ ...itemForm, minimum_stock_level: e.target.value })}
+                    placeholder="0"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Reorder Point</label>
+                  <Input
+                    type="number"
+                    value={itemForm.reorder_point}
+                    onChange={(e) => setItemForm({ ...itemForm, reorder_point: e.target.value })}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setNewItemOpen(false)} disabled={createItemMutation.isPending}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreateItem} loading={createItemMutation.isPending}>
+                Add Item
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Add New Product Dialog */}
+        <Dialog open={newProductOpen} onOpenChange={setNewProductOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Add New Product</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Product Name <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  value={productForm.name}
+                  onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                  placeholder="Product name (e.g., AGO, PMS, LPG)"
+                />
+                <p className="text-xs text-gray-400 mt-1">Product code will be auto-generated.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Unit of Measure <span className="text-red-500">*</span>
+                </label>
+                <Select value={productForm.unit_of_measure} onValueChange={(val) => setProductForm({ ...productForm, unit_of_measure: val })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select unit" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {UNIT_OF_MEASURE_OPTIONS.map((unit) => (
+                      <SelectItem key={unit.value} value={unit.value}>{unit.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Textarea
+                  value={productForm.description}
+                  onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                  placeholder="Product description"
+                  rows={2}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cost Price</label>
+                  <Input
+                    type="number"
+                    value={productForm.cost_price}
+                    onChange={(e) => setProductForm({ ...productForm, cost_price: e.target.value })}
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Selling Price</label>
+                  <Input
+                    type="number"
+                    value={productForm.selling_price}
+                    onChange={(e) => setProductForm({ ...productForm, selling_price: e.target.value })}
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setNewProductOpen(false)} disabled={createProductMutation.isPending}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreateProduct} loading={createProductMutation.isPending}>
+                Add Product
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Add New Expense Type Dialog */}
+        <Dialog open={newExpenseTypeOpen} onOpenChange={setNewExpenseTypeOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Add New Expense Type</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Expense Type Name <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  value={expenseTypeForm.name}
+                  onChange={(e) => setExpenseTypeForm({ ...expenseTypeForm, name: e.target.value })}
+                  placeholder="e.g., Fuel, Maintenance, Toll Fees"
+                />
+                <p className="text-xs text-gray-400 mt-1">Create a new category for expenses.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Textarea
+                  value={expenseTypeForm.description}
+                  onChange={(e) => setExpenseTypeForm({ ...expenseTypeForm, description: e.target.value })}
+                  placeholder="Optional description of this expense type..."
+                  rows={3}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setNewExpenseTypeOpen(false)} disabled={createExpenseTypeMutation.isPending}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreateExpenseType} loading={createExpenseTypeMutation.isPending}>
+                Add Expense Type
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Add New Category Dialog */}
+        <Dialog open={newCategoryOpen} onOpenChange={setNewCategoryOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Add New Item Category</DialogTitle>
+            </DialogHeader>
+            <div className="px-6 pb-2 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Category Name <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  value={categoryForm.name}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                  placeholder="e.g., Vehicle Parts, Safety Equipment"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Category Type <span className="text-red-500">*</span>
+                </label>
+                <Select value={categoryForm.category_type} onValueChange={(val) => setCategoryForm({ ...categoryForm, category_type: val })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select category type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CATEGORY_TYPE_OPTIONS.map((type) => (
+                      <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-gray-400 mt-1">Classify this category as Fuel, Accessories, or Consumables.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Textarea
+                  value={categoryForm.description}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })}
+                  placeholder="Optional description of this category..."
+                  rows={2}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setNewCategoryOpen(false)} disabled={createCategoryMutation.isPending}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreateCategory} loading={createCategoryMutation.isPending}>
+                Add Category
               </Button>
             </DialogFooter>
           </DialogContent>
