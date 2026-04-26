@@ -72,6 +72,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       color: 'from-[#164E20] to-[#1a5f28]',
       children: [
         { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/pms/pump-readings`, icon: Activity },
+        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/pms/tanks`, icon: Droplets },
         { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/pms/customer-sales`, icon: Users },
         { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/pms/lodgements`, icon: CreditCard },
         { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/pms/stock-ledger`, icon: BookOpen },
@@ -90,6 +91,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       color: 'from-[#D6892E] to-[#c47a24]',
       children: [
         { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/ago/pump-readings`, icon: Activity },
+        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/ago/tanks`, icon: Droplets },
         { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/ago/customer-sales`, icon: Users },
         { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/ago/lodgements`, icon: CreditCard },
         { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/ago/stock-ledger`, icon: BookOpen },
@@ -108,6 +110,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       color: 'from-[#3b82f6] to-[#2563eb]',
       children: [
         { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/lpg/pump-readings`, icon: Activity },
+        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/lpg/tanks`, icon: Droplets },
         { label: 'Accessories Inventory', href: `/station/${station.code.toLowerCase()}/lpg/accessories`, icon: Package },
         { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/lpg/customer-sales`, icon: Users },
         { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/lpg/lodgements`, icon: CreditCard },
@@ -127,6 +130,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       color: 'from-[#780E20] to-[#9a1a30]',
       children: [
         { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/dpk/pump-readings`, icon: Activity },
+        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/dpk/tanks`, icon: Droplets },
         { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/dpk/customer-sales`, icon: Users },
         { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/dpk/lodgements`, icon: CreditCard },
         { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/dpk/stock-ledger`, icon: BookOpen },
