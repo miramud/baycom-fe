@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
-import { Eye, EyeOff } from 'lucide-react'
+import Link from 'next/link'
+import { Eye, EyeOff, ArrowLeft, Droplet, Shield, TrendingUp } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -32,21 +33,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#780E20] via-[#5a0a18] to-[#3c0410] p-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-2xl p-8">
+    <div className="min-h-screen flex">
+      {/* Left Side - Login Form */}
+      <div className="flex-1 flex items-center justify-center p-8 bg-white">
+        <div className="w-full max-w-md">
+          {/* Back to Home Link */}
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-[#8B1A1A] mb-8 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to home
+          </Link>
+
           {/* Logo */}
-          <div className="text-center mb-8">
-            <div className="w-32 h-32 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
+          <div className="mb-8">
+            <div className="w-20 h-20 bg-white rounded-xl flex items-center justify-center mb-4 shadow-md overflow-hidden border border-gray-100">
               <Image
                 src="/bayscom-logo.jpg"
                 alt="Bayscom Energy"
-                width={128}
-                height={128}
+                width={80}
+                height={80}
                 className="object-cover w-full h-full"
               />
             </div>
-            <p className="text-gray-600 mt-1">Sign in to your ERP account</p>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">Welcome back</h1>
+            <p className="text-gray-600">Sign in to your ERP account</p>
           </div>
 
           {error && (
@@ -68,6 +80,7 @@ export default function LoginPage() {
                 placeholder="you@bayscom.com"
                 required
                 autoComplete="email"
+                className="h-12"
               />
             </div>
 
@@ -84,7 +97,7 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   required
                   autoComplete="current-password"
-                  className="pr-10"
+                  className="pr-10 h-12"
                 />
                 <button
                   type="button"
@@ -93,29 +106,117 @@ export default function LoginPage() {
                   className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-700"
                   tabIndex={-1}
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
             </div>
 
             <div className="flex items-center justify-between">
               <label className="flex items-center">
-                <input type="checkbox" className="rounded border-gray-300 text-[#780E20] focus:ring-[#780E20]" />
+                <input type="checkbox" className="rounded border-gray-300 text-[#8B1A1A] focus:ring-[#8B1A1A]" />
                 <span className="ml-2 text-sm text-gray-600">Remember me</span>
               </label>
-              <a href="/auth/forgot-password" className="text-sm text-[#780E20] hover:text-[#5a0a18] font-medium">
+              <a href="/auth/forgot-password" className="text-sm text-[#8B1A1A] hover:text-[#6b1414] font-medium">
                 Forgot password?
               </a>
             </div>
 
-            <Button type="submit" className="w-full bg-[#780E20] hover:bg-[#5a0a18]" loading={isLoading}>
+            <Button type="submit" className="w-full bg-[#8B1A1A] hover:bg-[#6b1414] h-12 text-base" loading={isLoading}>
               Sign In
             </Button>
           </form>
 
-          <div className="mt-8 text-center">
-            <p className="text-xs text-gray-500">
-              Bayscom Energy ERP v1.0
+          <div className="mt-8 pt-8 border-t border-gray-200">
+            <p className="text-xs text-gray-500 text-center">
+              Bayscom Energy ERP v1.0 - © {new Date().getFullYear()} All rights reserved
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Side - Image & Branding */}
+      <div className="hidden lg:flex lg:flex-1 relative bg-gradient-to-br from-[#8B1A1A] via-[#6b1414] to-[#4a0e0e] overflow-hidden">
+        {/* Background Image */}
+        <div className="absolute inset-0">
+          <Image
+            src="/office-exterior-1.png"
+            alt="Bayscom Energy Office"
+            fill
+            className="object-cover opacity-20"
+          />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#8B1A1A]/90 via-[#6b1414]/90 to-[#4a0e0e]/90" />
+        </div>
+
+        {/* Content */}
+        <div className="relative z-10 flex flex-col justify-between p-12 text-white w-full">
+          {/* Top Section */}
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center overflow-hidden">
+                <Image
+                  src="/bayscom-logo.jpg"
+                  alt="Bayscom Energy"
+                  width={48}
+                  height={48}
+                  className="object-cover w-full h-full"
+                />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold">Bayscom Energy</h2>
+                <p className="text-sm text-white/80">RC: 105300</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Middle Section */}
+          <div className="space-y-8">
+            <div>
+              <h3 className="text-4xl font-bold mb-4 leading-tight">
+                Excellence. Quality. Trust.
+              </h3>
+              <p className="text-lg text-white/90 max-w-lg">
+                Your gateway to managing operations across Nigeria's oil & gas value chain
+              </p>
+            </div>
+
+            {/* Features */}
+            <div className="grid gap-4 max-w-lg">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
+                  <Droplet className="w-5 h-5 text-[#F08C2E]" />
+                </div>
+                <div>
+                  <h4 className="font-semibold mb-1">Integrated Operations</h4>
+                  <p className="text-sm text-white/80">Manage downstream, midstream, upstream, LPG & CNG operations</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
+                  <TrendingUp className="w-5 h-5 text-[#F08C2E]" />
+                </div>
+                <div>
+                  <h4 className="font-semibold mb-1">Real-time Analytics</h4>
+                  <p className="text-sm text-white/80">Track performance, inventory, and financial metrics instantly</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
+                  <Shield className="w-5 h-5 text-[#F08C2E]" />
+                </div>
+                <div>
+                  <h4 className="font-semibold mb-1">Secure & Reliable</h4>
+                  <p className="text-sm text-white/80">Enterprise-grade security with role-based access control</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Section */}
+          <div className="pt-8 border-t border-white/10">
+            <p className="text-sm text-white/70">
+              Serving Nigeria's energy sector since 2012
             </p>
           </div>
         </div>
