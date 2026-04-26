@@ -925,6 +925,7 @@ export default function OperationsActivityPage() {
                           <TableHead className="text-right">Total Sold</TableHead>
                           <TableHead className="text-right">Revenue</TableHead>
                           <TableHead className="text-right">Opening</TableHead>
+                          <TableHead className="text-right">Receipt</TableHead>
                           <TableHead className="text-right">Closing</TableHead>
                           <TableHead className="text-right">Physical</TableHead>
                           <TableHead className="text-right">Shortage</TableHead>
@@ -956,6 +957,7 @@ export default function OperationsActivityPage() {
                             <TableCell className="text-right font-semibold text-sm" style={{ color: accent }}>{formatNum(entry.quantity_sold)}</TableCell>
                             <TableCell className="text-right font-bold text-sm">{formatCurrency(entry.revenue)}</TableCell>
                             <TableCell className="text-right font-mono text-sm text-gray-600">{formatNum(entry.opening_stock)}</TableCell>
+                            <TableCell className="text-right font-mono text-sm text-green-600">{entry.waybill_quantity > 0 ? `+${formatNum(entry.waybill_quantity)}` : '-'}</TableCell>
                             <TableCell className="text-right font-mono text-sm text-gray-600">{formatNum(entry.closing_stock)}</TableCell>
                             <TableCell className="text-right text-sm">
                               {entry.physical_closing_stock !== null ? (
