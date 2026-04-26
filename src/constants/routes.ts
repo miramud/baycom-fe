@@ -22,6 +22,11 @@ export const ROUTES = {
     SETTINGS: '/business-units/settings',
   },
 
+  // Filling Stations
+  FILLING_STATIONS: {
+    INDEX: '/filling-stations',
+  },
+
   // Items (categorized stock items)
   ITEMS: {
     INDEX: '/items',

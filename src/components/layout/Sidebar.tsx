@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
+import { useStation } from '@/contexts/StationContext'
 import {
   LayoutDashboard,
   Users,
@@ -51,7 +52,101 @@ interface NavItem {
   roles?: UserRole[]
 }
 
-const navigationSections = [
+interface FillingStation {
+  id: number
+  name: string
+  code: string
+  products: string[] // ['PMS', 'AGO', 'LPG', 'DPK']
+  is_active: boolean
+}
+
+// Helper function to generate a single station menu with all its fuel types
+const generateStationMenu = (station: FillingStation): NavItem => {
+  const fuelMenus: NavItem[] = []
+
+  if (station.products.includes('PMS')) {
+    fuelMenus.push({
+      label: 'PMS Sales',
+      href: `/station/${station.code.toLowerCase()}/pms`,
+      icon: Fuel,
+      color: 'from-[#164E20] to-[#1a5f28]',
+      children: [
+        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/pms/pump-readings`, icon: Activity },
+        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/pms/customer-sales`, icon: Users },
+        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/pms/lodgements`, icon: CreditCard },
+        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/pms/stock-ledger`, icon: BookOpen },
+        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/pms/daily-stock`, icon: ClipboardList },
+        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/pms/expenses`, icon: DollarSign },
+        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/pms/payments`, icon: Banknote },
+      ],
+    })
+  }
+
+  if (station.products.includes('AGO')) {
+    fuelMenus.push({
+      label: 'AGO Sales',
+      href: `/station/${station.code.toLowerCase()}/ago`,
+      icon: Fuel,
+      color: 'from-[#D6892E] to-[#c47a24]',
+      children: [
+        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/ago/pump-readings`, icon: Activity },
+        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/ago/customer-sales`, icon: Users },
+        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/ago/lodgements`, icon: CreditCard },
+        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/ago/stock-ledger`, icon: BookOpen },
+        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/ago/daily-stock`, icon: ClipboardList },
+        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/ago/expenses`, icon: DollarSign },
+        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/ago/payments`, icon: Banknote },
+      ],
+    })
+  }
+
+  if (station.products.includes('LPG')) {
+    fuelMenus.push({
+      label: 'LPG Sales',
+      href: `/station/${station.code.toLowerCase()}/lpg`,
+      icon: Flame,
+      color: 'from-[#3b82f6] to-[#2563eb]',
+      children: [
+        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/lpg/pump-readings`, icon: Activity },
+        { label: 'Accessories Inventory', href: `/station/${station.code.toLowerCase()}/lpg/accessories`, icon: Package },
+        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/lpg/customer-sales`, icon: Users },
+        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/lpg/lodgements`, icon: CreditCard },
+        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/lpg/stock-ledger`, icon: BookOpen },
+        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/lpg/daily-stock`, icon: ClipboardList },
+        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/lpg/expenses`, icon: DollarSign },
+        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/lpg/payments`, icon: Banknote },
+      ],
+    })
+  }
+
+  if (station.products.includes('DPK')) {
+    fuelMenus.push({
+      label: 'DPK Sales',
+      href: `/station/${station.code.toLowerCase()}/dpk`,
+      icon: Droplets,
+      color: 'from-[#780E20] to-[#9a1a30]',
+      children: [
+        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/dpk/pump-readings`, icon: Activity },
+        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/dpk/customer-sales`, icon: Users },
+        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/dpk/lodgements`, icon: CreditCard },
+        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/dpk/stock-ledger`, icon: BookOpen },
+        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/dpk/daily-stock`, icon: ClipboardList },
+        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/dpk/expenses`, icon: DollarSign },
+        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/dpk/payments`, icon: Banknote },
+      ],
+    })
+  }
+
+  return {
+    label: station.name,
+    href: `/station/${station.code.toLowerCase()}`,
+    icon: Building2,
+    color: 'from-[#780E20] to-[#9a1a30]',
+    children: fuelMenus,
+  }
+}
+
+const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   {
     title: 'DASHBOARDS',
     items: [
@@ -176,55 +271,10 @@ const navigationSections = [
       },
     ] as NavItem[],
   },
+  // STATION OPERATIONS - Single section with all active stations
   {
     title: 'STATION OPERATIONS',
-    items: [
-      {
-        label: 'PMS Pump Sales',
-        href: '/sales/pump-sales/pms',
-        icon: Fuel,
-        color: 'from-[#3b82f6] to-[#2563eb]',
-        children: [
-          { label: 'Daily Pump Readings', href: '/sales/pump-sales/pms', icon: Activity },
-          { label: 'Customer Sales', href: '/pms-station/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/pms-station/lodgements', icon: CreditCard },
-          { label: 'Stock Ledger', href: '/pms-station/stock-ledger', icon: BookOpen },
-          { label: 'Daily Stock Control', href: '/pms-station/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/pms-station/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/pms-station/payments', icon: Banknote },
-        ],
-      },
-      {
-        label: 'AGO Pump Sales',
-        href: '/sales/pump-sales/ago',
-        icon: Fuel,
-        color: 'from-[#3b82f6] to-[#2563eb]',
-        children: [
-          { label: 'Daily Pump Readings', href: '/sales/pump-sales/ago', icon: Activity },
-          { label: 'Customer Sales', href: '/ago-station/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/ago-station/lodgements', icon: CreditCard },
-          { label: 'Stock Ledger', href: '/ago-station/stock-ledger', icon: BookOpen },
-          { label: 'Daily Stock Control', href: '/ago-station/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/ago-station/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/ago-station/payments', icon: Banknote },
-        ],
-      },
-      {
-        label: 'LPG Pump Sales',
-        href: '/sales/pump-sales/lpg',
-        icon: Flame,
-        color: 'from-[#3b82f6] to-[#2563eb]',
-        children: [
-          { label: 'Daily Pump Readings', href: '/sales/pump-sales/lpg', icon: Activity },
-          { label: 'Customer Sales', href: '/lpg-station/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/lpg-station/lodgements', icon: CreditCard },
-          { label: 'Stock Ledger', href: '/lpg-station/stock-ledger', icon: BookOpen },
-          { label: 'Daily Stock Control', href: '/lpg-station/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/lpg-station/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/lpg-station/payments', icon: Banknote },
-        ],
-      },
-    ] as NavItem[],
+    items: fillingStations.filter(s => s.is_active).map(station => generateStationMenu(station)),
   },
   {
     title: 'LOGISTICS',
@@ -419,6 +469,13 @@ const navigationSections = [
         color: 'from-slate-600 to-slate-700',
         roles: ADMIN_ROLES,
       },
+      {
+        label: 'Filling Stations',
+        href: '/filling-stations',
+        icon: Fuel,
+        color: 'from-[#780E20] to-[#9a1a30]',
+        roles: ADMIN_ROLES,
+      },
     ] as NavItem[],
   },
 ]
@@ -430,23 +487,23 @@ const hasAccess = (item: NavItem, userRole: string | undefined): boolean => {
 
 const filterNavigation = (items: NavItem[], userRole: string | undefined): NavItem[] => {
   return items
-    .filter(item => hasAccess(item, userRole))
-    .map(item => ({
+    .filter((item: NavItem) => hasAccess(item, userRole))
+    .map((item: NavItem) => ({
       ...item,
       children: item.children ? filterNavigation(item.children, userRole) : undefined,
     }))
 }
 
-const filterNavigationSections = (sections: typeof navigationSections, userRole: string | undefined) => {
-  return sections.map(section => ({
+const filterNavigationSections = (sections: ReturnType<typeof getNavigationSections>, userRole: string | undefined) => {
+  return sections.map((section: { title: string; items: NavItem[] }) => ({
     ...section,
     items: section.items
-      .filter(item => hasAccess(item, userRole))
-      .map(item => ({
+      .filter((item: NavItem) => hasAccess(item, userRole))
+      .map((item: NavItem) => ({
         ...item,
         children: item.children ? filterNavigation(item.children, userRole) : undefined,
       })),
-  })).filter(section => section.items.length > 0)
+  })).filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
 }
 
 interface SidebarProps {
@@ -456,7 +513,10 @@ interface SidebarProps {
 export function Sidebar({ collapsed }: SidebarProps) {
   const pathname = usePathname()
   const { user } = useAuthStore()
+  const { stations } = useStation()
   const [expandedItems, setExpandedItems] = useState<string[]>([])
+  const [expandedSections, setExpandedSections] = useState<string[]>([])
+  const activeItemRef = useRef<HTMLDivElement>(null)
 
   const userRole = useMemo(() => {
     if (!user) return undefined
@@ -466,8 +526,9 @@ export function Sidebar({ collapsed }: SidebarProps) {
   }, [user])
 
   const filteredNavigationSections = useMemo(() => {
-    return filterNavigationSections(navigationSections, userRole)
-  }, [userRole])
+    const sections = getNavigationSections(stations)
+    return filterNavigationSections(sections, userRole)
+  }, [userRole, stations.length])
 
   const toggleExpanded = (href: string) => {
     setExpandedItems(prev =>
@@ -475,24 +536,74 @@ export function Sidebar({ collapsed }: SidebarProps) {
     )
   }
 
-  // FIX: Only expand the menu that contains the current active page
+  const toggleSection = (sectionTitle: string) => {
+    setExpandedSections(prev =>
+      prev.includes(sectionTitle) ? prev.filter(s => s !== sectionTitle) : [...prev, sectionTitle]
+    )
+  }
+
+  // FIX: Recursively expand all parent menus and sections that contain the current active page
   useEffect(() => {
     const toExpand: string[] = []
-    filteredNavigationSections.forEach(section => {
-      section.items.forEach((item) => {
-        if (item.children) {
-          const hasActiveChild = item.children.some(child =>
-            pathname === child.href || pathname.startsWith(child.href + '/')
-          )
-          if (hasActiveChild) {
-            toExpand.push(item.href)
-          }
+    const sectionsToExpand: string[] = []
+
+    // Recursive function to check if an item or its descendants are active
+    const checkAndExpandActive = (item: NavItem): boolean => {
+      // Check if this item's href matches the current path
+      const isDirectMatch = pathname === item.href || pathname.startsWith(item.href + '/')
+
+      if (item.children && item.children.length > 0) {
+        // Check if any child (recursively) is active
+        const hasActiveChild = item.children.some(child => checkAndExpandActive(child))
+
+        // If this item has an active child, expand it
+        if (hasActiveChild) {
+          toExpand.push(item.href)
+          return true
         }
-      })
+      }
+
+      return isDirectMatch
+    }
+
+    // Check all navigation items and auto-expand sections with active items
+    filteredNavigationSections.forEach((section: { title: string; items: NavItem[] }) => {
+      const hasActiveItem = section.items.some((item: NavItem) => checkAndExpandActive(item))
+      if (hasActiveItem) {
+        sectionsToExpand.push(section.title)
+      }
     })
-    // FIX: Replace the entire array instead of appending
-    setExpandedItems(toExpand)
+
+    // Update expanded items
+    setExpandedItems(prev => {
+      const sortedPrev = [...prev].sort()
+      const sortedNew = [...toExpand].sort()
+      if (sortedPrev.length !== sortedNew.length || !sortedPrev.every((item, i) => item === sortedNew[i])) {
+        return toExpand
+      }
+      return prev
+    })
+
+    // Update expanded sections
+    setExpandedSections(prev => {
+      const sortedPrev = [...prev].sort()
+      const sortedNew = [...sectionsToExpand].sort()
+      if (sortedPrev.length !== sortedNew.length || !sortedPrev.every((item, i) => item === sortedNew[i])) {
+        return sectionsToExpand
+      }
+      return prev
+    })
   }, [pathname, filteredNavigationSections])
+
+  // Auto-scroll active item into view
+  useEffect(() => {
+    if (activeItemRef.current) {
+      activeItemRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
+    }
+  }, [pathname])
 
   const renderNavItem = (item: NavItem, depth = 0) => {
     const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
@@ -503,6 +614,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
     return (
       <div key={item.href}>
         <div
+          ref={isActive ? activeItemRef : null}
           className={cn(
             'relative flex items-center group cursor-pointer transition-all duration-200',
             depth === 0 ? 'mx-2 mb-1' : 'ml-6 mr-2 mb-0.5',
@@ -632,20 +744,33 @@ export function Sidebar({ collapsed }: SidebarProps) {
         {/* Navigation */}
         <nav className="flex-1 py-2 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent">
           <div className={cn('space-y-1', collapsed ? 'px-2' : 'px-3')}>
-            {!collapsed && filteredNavigationSections.map((section, idx) => (
-              <div key={section.title} className={cn('mt-5', idx === 0 && 'mt-3')}>
-                <div className="px-2 mb-2">
-                  <h3 className="text-[10px] font-bold text-[#780E20] uppercase tracking-wider">
-                    {section.title}
-                  </h3>
-                </div>
-                <div className="space-y-0.5">
-                  {section.items.map((item) => renderNavItem(item as NavItem))}
-                </div>
-              </div>
-            ))}
+            {!collapsed && filteredNavigationSections.map((section: { title: string; items: NavItem[] }, idx: number) => {
+              const isSectionExpanded = expandedSections.includes(section.title)
 
-            {collapsed && filteredNavigationSections.flatMap(s => s.items).map((item) => renderNavItem(item as NavItem))}
+              return (
+                <div key={section.title} className={cn('mt-5', idx === 0 && 'mt-3')}>
+                  <div
+                    className="px-2 mb-2 flex items-center justify-between cursor-pointer group hover:bg-slate-50 rounded py-1.5 transition-colors"
+                    onClick={() => toggleSection(section.title)}
+                  >
+                    <h3 className="text-[10px] font-bold text-[#780E20] uppercase tracking-wider">
+                      {section.title}
+                    </h3>
+                    <ChevronDown className={cn(
+                      'w-3.5 h-3.5 text-[#780E20] transition-transform duration-200',
+                      isSectionExpanded && 'rotate-180'
+                    )} />
+                  </div>
+                  {isSectionExpanded && (
+                    <div className="space-y-0.5">
+                      {section.items.map((item: NavItem) => renderNavItem(item as NavItem))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+
+            {collapsed && filteredNavigationSections.flatMap((s: { title: string; items: NavItem[] }) => s.items).map((item: NavItem) => renderNavItem(item as NavItem))}
           </div>
         </nav>
 

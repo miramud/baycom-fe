@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ToastProvider } from '@/components/ui/Toast'
 import { RouteTracker } from '@/components/RouteTracker'
+import { StationProvider } from '@/contexts/StationContext'
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -30,10 +31,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <RouteTracker />
-        {children}
-      </ToastProvider>
+      <StationProvider>
+        <ToastProvider>
+          <RouteTracker />
+          {children}
+        </ToastProvider>
+      </StationProvider>
     </QueryClientProvider>
   )
 }
