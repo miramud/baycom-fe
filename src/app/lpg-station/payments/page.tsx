@@ -58,6 +58,8 @@ const PAYMENT_STATUS = [
   { value: 'cancelled', label: 'Cancelled', color: 'gray' },
 ]
 
+type PaymentStatus = 'pending' | 'completed' | 'failed' | 'cancelled'
+
 const emptyForm = {
   date: new Date().toISOString().split('T')[0],
   payment_type: '',
@@ -66,7 +68,7 @@ const emptyForm = {
   recipient: '',
   description: '',
   reference: '',
-  status: 'pending' as const,
+  status: 'pending' as PaymentStatus,
 }
 
 export default function LPGStationPaymentsPage() {
@@ -400,7 +402,7 @@ export default function LPGStationPaymentsPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Status *</label>
-                <Select value={form.status} onValueChange={(val) => setForm({ ...form, status: val as 'pending' | 'completed' | 'failed' | 'cancelled' })}>
+                <Select value={form.status} onValueChange={(val) => setForm({ ...form, status: val as PaymentStatus })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
