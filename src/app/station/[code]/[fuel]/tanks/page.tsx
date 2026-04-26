@@ -407,16 +407,61 @@ export default function TankManagementPage() {
                       <span className="text-gray-600">Current Level</span>
                       <span className="font-bold">{levelPercentage.toFixed(1)}%</span>
                     </div>
-                    <div className="w-full h-8 bg-gray-200 rounded-lg overflow-hidden relative">
-                      <div
-                        className={`h-full transition-all duration-500 ${getTankLevelColor(tank)}`}
-                        style={{ width: `${levelPercentage}%` }}
-                      />
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="text-xs font-bold text-gray-700">
-                          {formatNumber(tank.current_level)} / {formatNumber(tank.capacity)} L
+
+                    {/* 3D Tank Visualization */}
+                    <div className="relative w-full h-48 flex items-end justify-center">
+                      {/* Tank Container */}
+                      <div className="relative w-32 h-44">
+                        {/* Tank Body - Cylindrical Shape */}
+                        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-r from-gray-300 via-gray-200 to-gray-300 rounded-t-lg border-2 border-gray-400 shadow-lg overflow-hidden">
+                          {/* Tank Top Cap */}
+                          <div className="absolute -top-2 left-1/2 -translate-x-1/2 w-20 h-3 bg-gradient-to-b from-gray-400 to-gray-300 rounded-full border border-gray-500" />
+
+                          {/* Fuel Level */}
+                          <div
+                            className={`absolute bottom-0 left-0 right-0 transition-all duration-700 ${getTankLevelColor(tank)} opacity-80`}
+                            style={{ height: `${levelPercentage}%` }}
+                          >
+                            {/* Fuel Surface Wave Effect */}
+                            <div className="absolute top-0 left-0 right-0 h-1 bg-white opacity-30 rounded-full" />
+                          </div>
+
+                          {/* Tank Grid Lines */}
+                          <div className="absolute inset-0 flex flex-col justify-between py-2 pointer-events-none">
+                            {[...Array(5)].map((_, i) => (
+                              <div key={i} className="h-px bg-gray-400 opacity-20" />
+                            ))}
+                          </div>
+
+                          {/* Level Percentage Display */}
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <div className="bg-white bg-opacity-90 px-3 py-1 rounded-full shadow-md border border-gray-300">
+                              <span className="text-xs font-bold text-gray-800">
+                                {levelPercentage.toFixed(0)}%
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Tank Base */}
+                        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-4 bg-gradient-to-b from-gray-500 to-gray-600 rounded-b-lg border-2 border-gray-600 shadow-xl" />
+
+                        {/* Tank Nozzle/Outlet */}
+                        <div className="absolute bottom-1 right-0 w-8 h-2 bg-gradient-to-r from-gray-600 to-gray-500 rounded-r-sm border border-gray-700" />
+                      </div>
+
+                      {/* Volume Label */}
+                      <div className="absolute bottom-0 left-0 right-0 text-center">
+                        <span className="text-xs font-medium text-gray-600">
+                          {formatNumber(tank.current_level)} L
                         </span>
                       </div>
+                    </div>
+
+                    {/* Capacity Info Bar */}
+                    <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
+                      <span>Min: {formatNumber(tank.minimum_level)}L</span>
+                      <span>Max: {formatNumber(tank.capacity)}L</span>
                     </div>
                   </div>
 
@@ -498,9 +543,21 @@ export default function TankManagementPage() {
                       <TableCell>{tank.tank_location}</TableCell>
                       <TableCell className="text-right">{formatNumber(tank.capacity)} L</TableCell>
                       <TableCell className="text-right">
-                        <span className={tank.current_level <= tank.minimum_level ? 'text-red-600 font-bold' : ''}>
-                          {formatNumber(tank.current_level)} L
-                        </span>
+                        <div className="flex items-center justify-end gap-3">
+                          {/* Mini Tank Visual */}
+                          <div className="relative w-8 h-12 flex items-end">
+                            <div className="relative w-full h-10 bg-gradient-to-r from-gray-200 to-gray-300 rounded-t border border-gray-400 overflow-hidden">
+                              <div
+                                className={`absolute bottom-0 left-0 right-0 transition-all duration-500 ${getTankLevelColor(tank)} opacity-80`}
+                                style={{ height: `${getTankLevelPercentage(tank)}%` }}
+                              />
+                            </div>
+                            <div className="absolute bottom-0 w-full h-2 bg-gray-500 rounded-b border border-gray-600" />
+                          </div>
+                          <span className={tank.current_level <= tank.minimum_level ? 'text-red-600 font-bold' : ''}>
+                            {formatNumber(tank.current_level)} L
+                          </span>
+                        </div>
                       </TableCell>
                       <TableCell className="text-right text-gray-500">{formatNumber(tank.minimum_level)} L</TableCell>
                       <TableCell className="text-right">
