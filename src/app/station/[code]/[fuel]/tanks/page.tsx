@@ -72,7 +72,7 @@ const emptyForm = {
   tank_type: 'underground',
   installation_date: '',
   last_calibration_date: '',
-  status: 'active' as const,
+  status: 'active' as 'active' | 'inactive' | 'maintenance',
   linked_pumps: [] as number[],
 }
 
@@ -809,7 +809,7 @@ export default function TankManagementPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Status *</label>
-                <Select value={form.status} onValueChange={(val: any) => setForm({ ...form, status: val })}>
+                <Select value={form.status} onValueChange={(val) => setForm({ ...form, status: val as 'active' | 'inactive' | 'maintenance' })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
