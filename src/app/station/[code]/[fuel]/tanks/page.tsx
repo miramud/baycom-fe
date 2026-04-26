@@ -86,12 +86,20 @@ export default function TankManagementPage() {
 
   const { addToast } = useToast()
 
+  // Get product name based on fuel type
+  const getProductName = () => {
+    const fuelUpper = String(fuel).toUpperCase()
+    return fuelUpper
+  }
+
   // Mock data - replace with actual API calls
-  const mockTanks: Tank[] = [
+  // All tanks across all products
+  const allMockTanks: Tank[] = [
+    // PMS Tanks (Multiple tanks)
     {
       id: 1,
-      tank_number: 'T-001',
-      tank_name: 'Main Storage Tank A',
+      tank_number: 'PMS-T-001',
+      tank_name: 'PMS Main Storage Tank A',
       product: 1,
       product_name: 'PMS',
       capacity: 50000,
@@ -104,12 +112,12 @@ export default function TankManagementPage() {
       last_calibration_date: '2025-01-10',
       status: 'active',
       linked_pumps: [1, 2, 3],
-      linked_pump_names: ['Pump 1', 'Pump 2', 'Pump 3'],
+      linked_pump_names: ['PMS Pump 1', 'PMS Pump 2', 'PMS Pump 3'],
     },
     {
       id: 2,
-      tank_number: 'T-002',
-      tank_name: 'Main Storage Tank B',
+      tank_number: 'PMS-T-002',
+      tank_name: 'PMS Main Storage Tank B',
       product: 1,
       product_name: 'PMS',
       capacity: 50000,
@@ -122,12 +130,12 @@ export default function TankManagementPage() {
       last_calibration_date: '2025-01-10',
       status: 'active',
       linked_pumps: [4, 5],
-      linked_pump_names: ['Pump 4', 'Pump 5'],
+      linked_pump_names: ['PMS Pump 4', 'PMS Pump 5'],
     },
     {
       id: 3,
-      tank_number: 'T-003',
-      tank_name: 'Reserve Tank',
+      tank_number: 'PMS-T-003',
+      tank_name: 'PMS Reserve Tank',
       product: 1,
       product_name: 'PMS',
       capacity: 30000,
@@ -139,40 +147,126 @@ export default function TankManagementPage() {
       installation_date: '2021-06-20',
       last_calibration_date: '2025-02-01',
       status: 'active',
-      linked_pumps: [],
-      linked_pump_names: [],
+      linked_pumps: [6],
+      linked_pump_names: ['PMS Pump 6'],
     },
+    // AGO Tank (Single tank)
     {
       id: 4,
-      tank_number: 'T-004',
-      tank_name: 'Emergency Tank',
-      product: 1,
-      product_name: 'PMS',
-      capacity: 20000,
-      current_level: 0,
-      minimum_level: 2000,
-      maximum_level: 19000,
+      tank_number: 'AGO-T-001',
+      tank_name: 'AGO Main Storage Tank',
+      product: 2,
+      product_name: 'AGO',
+      capacity: 45000,
+      current_level: 32000,
+      minimum_level: 4500,
+      maximum_level: 43000,
+      tank_location: 'Central Section',
+      tank_type: 'underground',
+      installation_date: '2020-03-20',
+      last_calibration_date: '2025-01-15',
+      status: 'active',
+      linked_pumps: [7, 8, 9],
+      linked_pump_names: ['AGO Pump 1', 'AGO Pump 2', 'AGO Pump 3'],
+    },
+    // DPK Tank (Single tank)
+    {
+      id: 5,
+      tank_number: 'DPK-T-001',
+      tank_name: 'DPK Main Storage Tank',
+      product: 3,
+      product_name: 'DPK',
+      capacity: 35000,
+      current_level: 18000,
+      minimum_level: 3500,
+      maximum_level: 33000,
       tank_location: 'West Section',
+      tank_type: 'underground',
+      installation_date: '2020-05-10',
+      last_calibration_date: '2025-02-05',
+      status: 'active',
+      linked_pumps: [10, 11],
+      linked_pump_names: ['DPK Pump 1', 'DPK Pump 2'],
+    },
+    // LPG Tanks (Can have multiple)
+    {
+      id: 6,
+      tank_number: 'LPG-T-001',
+      tank_name: 'LPG Main Storage Tank',
+      product: 4,
+      product_name: 'LPG',
+      capacity: 25000,
+      current_level: 21000,
+      minimum_level: 2500,
+      maximum_level: 24000,
+      tank_location: 'LPG Section A',
       tank_type: 'surface',
-      installation_date: '2022-03-10',
-      last_calibration_date: '2024-12-15',
-      status: 'maintenance',
-      linked_pumps: [],
-      linked_pump_names: [],
+      installation_date: '2021-01-15',
+      last_calibration_date: '2025-01-20',
+      status: 'active',
+      linked_pumps: [12, 13],
+      linked_pump_names: ['LPG Dispenser 1', 'LPG Dispenser 2'],
+    },
+    {
+      id: 7,
+      tank_number: 'LPG-T-002',
+      tank_name: 'LPG Reserve Tank',
+      product: 4,
+      product_name: 'LPG',
+      capacity: 15000,
+      current_level: 8500,
+      minimum_level: 1500,
+      maximum_level: 14500,
+      tank_location: 'LPG Section B',
+      tank_type: 'surface',
+      installation_date: '2022-08-20',
+      last_calibration_date: '2025-02-10',
+      status: 'active',
+      linked_pumps: [14],
+      linked_pump_names: ['LPG Dispenser 3'],
     },
   ]
 
-  const mockPumps: Pump[] = [
-    { id: 1, pump_number: 'P-001', pump_name: 'Pump 1', product: 1 },
-    { id: 2, pump_number: 'P-002', pump_name: 'Pump 2', product: 1 },
-    { id: 3, pump_number: 'P-003', pump_name: 'Pump 3', product: 1 },
-    { id: 4, pump_number: 'P-004', pump_name: 'Pump 4', product: 1 },
-    { id: 5, pump_number: 'P-005', pump_name: 'Pump 5', product: 1 },
-    { id: 6, pump_number: 'P-006', pump_name: 'Pump 6', product: 1 },
+  // All pumps across all products
+  const allMockPumps: Pump[] = [
+    // PMS Pumps
+    { id: 1, pump_number: 'PMS-P-001', pump_name: 'PMS Pump 1', product: 1 },
+    { id: 2, pump_number: 'PMS-P-002', pump_name: 'PMS Pump 2', product: 1 },
+    { id: 3, pump_number: 'PMS-P-003', pump_name: 'PMS Pump 3', product: 1 },
+    { id: 4, pump_number: 'PMS-P-004', pump_name: 'PMS Pump 4', product: 1 },
+    { id: 5, pump_number: 'PMS-P-005', pump_name: 'PMS Pump 5', product: 1 },
+    { id: 6, pump_number: 'PMS-P-006', pump_name: 'PMS Pump 6', product: 1 },
+    // AGO Pumps
+    { id: 7, pump_number: 'AGO-P-001', pump_name: 'AGO Pump 1', product: 2 },
+    { id: 8, pump_number: 'AGO-P-002', pump_name: 'AGO Pump 2', product: 2 },
+    { id: 9, pump_number: 'AGO-P-003', pump_name: 'AGO Pump 3', product: 2 },
+    // DPK Pumps
+    { id: 10, pump_number: 'DPK-P-001', pump_name: 'DPK Pump 1', product: 3 },
+    { id: 11, pump_number: 'DPK-P-002', pump_name: 'DPK Pump 2', product: 3 },
+    // LPG Dispensers
+    { id: 12, pump_number: 'LPG-D-001', pump_name: 'LPG Dispenser 1', product: 4 },
+    { id: 13, pump_number: 'LPG-D-002', pump_name: 'LPG Dispenser 2', product: 4 },
+    { id: 14, pump_number: 'LPG-D-003', pump_name: 'LPG Dispenser 3', product: 4 },
   ]
 
-  const tanks = mockTanks
-  const pumps = mockPumps
+  // Map fuel type to product ID
+  const getProductId = () => {
+    const fuelLower = String(fuel).toLowerCase()
+    switch (fuelLower) {
+      case 'pms': return 1
+      case 'ago': return 2
+      case 'dpk': return 3
+      case 'lpg': return 4
+      default: return 1
+    }
+  }
+
+  const currentProductId = getProductId()
+  const productName = getProductName()
+
+  // Filter tanks and pumps by current fuel type
+  const tanks = allMockTanks.filter(tank => tank.product === currentProductId)
+  const pumps = allMockPumps.filter(pump => pump.product === currentProductId)
 
   const summary = useMemo(() => {
     let totalCapacity = 0
@@ -195,7 +289,8 @@ export default function TankManagementPage() {
   const openCreate = () => {
     setForm({
       ...emptyForm,
-      tank_number: `T-${String(tanks.length + 1).padStart(3, '0')}`,
+      tank_number: `${productName}-T-${String(tanks.length + 1).padStart(3, '0')}`,
+      product: String(currentProductId),
     })
     setSelectedTank(null)
     setDialogOpen(true)
@@ -309,9 +404,9 @@ export default function TankManagementPage() {
           <div className="flex items-center gap-3">
             <Fuel className="w-8 h-8 text-blue-600" />
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Tank Management</h1>
+              <h1 className="text-3xl font-bold text-gray-900">{productName} Tank Management</h1>
               <p className="text-gray-600 mt-1">
-                Station: {String(code).toUpperCase()} - {String(fuel).toUpperCase()}
+                Station: {String(code).toUpperCase()} • {tanks.length} {tanks.length === 1 ? 'Tank' : 'Tanks'}
               </p>
             </div>
           </div>
