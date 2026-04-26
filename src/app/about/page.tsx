@@ -2,11 +2,64 @@
 
 import { PublicNav } from '@/components/layout/PublicNav'
 import { PublicFooter } from '@/components/layout/PublicFooter'
-import { Eye, Target, TrendingUp, Handshake, Award, Shield, Lightbulb } from 'lucide-react'
+import { Eye, Target, TrendingUp, Handshake, Award, Shield, Lightbulb, Calendar, Building2, Truck, Factory, Fuel, Sparkles } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 
 export default function AboutPage() {
+  const timeline = [
+    {
+      year: '2012',
+      title: 'Company Inception',
+      description: 'Bayscom Energy Ltd was incorporated and began marketing and distributing petroleum products in Nigeria.',
+      icon: Building2,
+      color: 'from-blue-500 to-blue-600',
+      bgColor: 'bg-blue-50',
+      accentColor: 'text-blue-600',
+      stats: { label: 'Founded', value: 'Abuja' }
+    },
+    {
+      year: '2013-2015',
+      title: 'Early Growth & Expansion',
+      description: 'Established our presence in the downstream sector with petroleum product storage, haulage, and distribution operations.',
+      icon: Truck,
+      color: 'from-green-500 to-green-600',
+      bgColor: 'bg-green-50',
+      accentColor: 'text-green-600',
+      stats: { label: 'Focus Area', value: 'Downstream' }
+    },
+    {
+      year: '2016-2018',
+      title: 'Retail Operations Launch',
+      description: 'Expanded into retail sales and management, opening filling stations across Nigeria and building strategic partnerships.',
+      icon: Fuel,
+      color: 'from-purple-500 to-purple-600',
+      bgColor: 'bg-purple-50',
+      accentColor: 'text-purple-600',
+      stats: { label: 'First Stations', value: 'Opened' }
+    },
+    {
+      year: '2019-2021',
+      title: 'Diversification & Integration',
+      description: 'Diversified into LPG and CNG operations, becoming a full-fledged integrated oil and gas company with multiple operating divisions.',
+      icon: Factory,
+      color: 'from-orange-500 to-orange-600',
+      bgColor: 'bg-orange-50',
+      accentColor: 'text-orange-600',
+      stats: { label: 'New Segments', value: 'LPG & CNG' }
+    },
+    {
+      year: '2022-Present',
+      title: 'Innovation & Excellence',
+      description: 'Operating 4 retail stations, 70 haulage trucks, and 3 peddler trucks. Leading the industry with modern facilities and state-of-the-art LPG plant.',
+      icon: Sparkles,
+      color: 'from-red-500 to-red-600',
+      bgColor: 'bg-red-50',
+      accentColor: 'text-red-600',
+      stats: { label: 'Total Assets', value: '70+ Trucks' }
+    }
+  ]
+
   const values = [
     {
       icon: Handshake,
@@ -76,8 +129,221 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* Facilities Showcase */}
+      {/* Journey/Roadmap Section */}
       <section className="py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-16">
+            <div className="text-sm font-semibold text-[#F08C2E] uppercase tracking-wide mb-2">Our Journey</div>
+            <h2 className="text-4xl md:text-5xl font-bold text-[#8B1A1A] mb-4">Growth Over the Years</h2>
+            <p className="text-lg text-gray-600 max-w-3xl mx-auto">
+              From our inception in 2012 to becoming a leading integrated oil and gas company in Nigeria
+            </p>
+          </div>
+
+          <div className="relative">
+            {/* Timeline Line */}
+            <div className="hidden md:block absolute left-1/2 transform -translate-x-1/2 h-full w-1 bg-gradient-to-b from-[#F08C2E] to-[#8B1A1A]" />
+
+            {/* Timeline Items */}
+            <div className="space-y-12">
+              {timeline.map((item, index) => {
+                const Icon = item.icon
+                const isEven = index % 2 === 0
+
+                return (
+                  <div key={index} className="relative">
+                    {/* Desktop Layout */}
+                    <div className="hidden md:grid md:grid-cols-2 gap-8 items-center">
+                      {isEven ? (
+                        <>
+                          {/* Content on Left */}
+                          <div className="text-right">
+                            <div className="inline-block bg-white rounded-2xl border-2 border-gray-200 hover:border-[#F08C2E]/50 hover:shadow-xl transition-all duration-300 overflow-hidden max-w-lg">
+                              {/* Infographic Header */}
+                              <div className={`relative ${item.bgColor} p-8`}>
+                                {/* Large Year Number */}
+                                <div className="absolute top-4 right-4 opacity-10">
+                                  <span className={`text-8xl font-black ${item.accentColor}`}>
+                                    {item.year.split('-')[0].slice(-2)}
+                                  </span>
+                                </div>
+
+                                {/* Icon and Stats */}
+                                <div className="relative flex items-start justify-between gap-4">
+                                  <div className="flex-1 text-right">
+                                    <div className={`inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-sm mb-3`}>
+                                      <Calendar className="w-4 h-4 text-[#F08C2E]" />
+                                      <span className="text-sm font-bold text-gray-900">{item.year}</span>
+                                    </div>
+                                    <div className="mt-2">
+                                      <div className={`text-xs font-semibold ${item.accentColor} uppercase tracking-wide`}>
+                                        {item.stats.label}
+                                      </div>
+                                      <div className="text-2xl font-bold text-gray-900 mt-1">
+                                        {item.stats.value}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${item.color} flex items-center justify-center shadow-lg flex-shrink-0`}>
+                                    <Icon className="w-8 h-8 text-white" />
+                                  </div>
+                                </div>
+
+                                {/* Decorative Elements */}
+                                <div className="absolute bottom-0 right-0 w-32 h-32 opacity-5">
+                                  <div className={`w-full h-full rounded-tl-full bg-gradient-to-br ${item.color}`} />
+                                </div>
+                              </div>
+
+                              {/* Content */}
+                              <div className="p-6 bg-white">
+                                <h3 className="text-2xl font-bold text-gray-900 mb-3 text-right">{item.title}</h3>
+                                <p className="text-gray-600 leading-relaxed text-right">{item.description}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Timeline Dot */}
+                          <div className="relative flex justify-start">
+                            <div className="w-6 h-6 bg-gradient-to-br from-[#F08C2E] to-[#8B1A1A] rounded-full border-4 border-white shadow-lg absolute left-0 transform -translate-x-1/2" />
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {/* Timeline Dot */}
+                          <div className="relative flex justify-end">
+                            <div className="w-6 h-6 bg-gradient-to-br from-[#F08C2E] to-[#8B1A1A] rounded-full border-4 border-white shadow-lg absolute right-0 transform translate-x-1/2" />
+                          </div>
+
+                          {/* Content on Right */}
+                          <div className="text-left">
+                            <div className="inline-block bg-white rounded-2xl border-2 border-gray-200 hover:border-[#F08C2E]/50 hover:shadow-xl transition-all duration-300 overflow-hidden max-w-lg">
+                              {/* Infographic Header */}
+                              <div className={`relative ${item.bgColor} p-8`}>
+                                {/* Large Year Number */}
+                                <div className="absolute top-4 left-4 opacity-10">
+                                  <span className={`text-8xl font-black ${item.accentColor}`}>
+                                    {item.year.split('-')[0].slice(-2)}
+                                  </span>
+                                </div>
+
+                                {/* Icon and Stats */}
+                                <div className="relative flex items-start justify-between gap-4">
+                                  <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${item.color} flex items-center justify-center shadow-lg flex-shrink-0`}>
+                                    <Icon className="w-8 h-8 text-white" />
+                                  </div>
+
+                                  <div className="flex-1 text-left">
+                                    <div className={`inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-sm mb-3`}>
+                                      <Calendar className="w-4 h-4 text-[#F08C2E]" />
+                                      <span className="text-sm font-bold text-gray-900">{item.year}</span>
+                                    </div>
+                                    <div className="mt-2">
+                                      <div className={`text-xs font-semibold ${item.accentColor} uppercase tracking-wide`}>
+                                        {item.stats.label}
+                                      </div>
+                                      <div className="text-2xl font-bold text-gray-900 mt-1">
+                                        {item.stats.value}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Decorative Elements */}
+                                <div className="absolute bottom-0 left-0 w-32 h-32 opacity-5">
+                                  <div className={`w-full h-full rounded-tr-full bg-gradient-to-br ${item.color}`} />
+                                </div>
+                              </div>
+
+                              {/* Content */}
+                              <div className="p-6 bg-white">
+                                <h3 className="text-2xl font-bold text-gray-900 mb-3 text-left">{item.title}</h3>
+                                <p className="text-gray-600 leading-relaxed text-left">{item.description}</p>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Mobile Layout */}
+                    <div className="md:hidden">
+                      <div className="bg-white rounded-2xl border-2 border-gray-200 hover:border-[#F08C2E]/50 hover:shadow-xl transition-all duration-300 overflow-hidden">
+                        {/* Infographic Header */}
+                        <div className={`relative ${item.bgColor} p-6`}>
+                          {/* Large Year Number */}
+                          <div className="absolute top-2 right-2 opacity-10">
+                            <span className={`text-6xl font-black ${item.accentColor}`}>
+                              {item.year.split('-')[0].slice(-2)}
+                            </span>
+                          </div>
+
+                          {/* Icon and Stats */}
+                          <div className="relative flex items-start gap-3">
+                            <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${item.color} flex items-center justify-center shadow-lg flex-shrink-0`}>
+                              <Icon className="w-7 h-7 text-white" />
+                            </div>
+
+                            <div className="flex-1">
+                              <div className={`inline-flex items-center gap-2 px-3 py-1 bg-white rounded-full shadow-sm mb-2`}>
+                                <Calendar className="w-3 h-3 text-[#F08C2E]" />
+                                <span className="text-xs font-bold text-gray-900">{item.year}</span>
+                              </div>
+                              <div>
+                                <div className={`text-xs font-semibold ${item.accentColor} uppercase tracking-wide`}>
+                                  {item.stats.label}
+                                </div>
+                                <div className="text-lg font-bold text-gray-900 mt-0.5">
+                                  {item.stats.value}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Decorative Elements */}
+                          <div className="absolute bottom-0 right-0 w-20 h-20 opacity-5">
+                            <div className={`w-full h-full rounded-tl-full bg-gradient-to-br ${item.color}`} />
+                          </div>
+                        </div>
+
+                        {/* Content */}
+                        <div className="p-5 bg-white">
+                          <h3 className="text-xl font-bold text-gray-900 mb-3">{item.title}</h3>
+                          <p className="text-gray-600 leading-relaxed text-sm">{item.description}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Stats Summary */}
+          <div className="mt-20 grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div className="text-center p-6 bg-gradient-to-br from-gray-50 to-white rounded-2xl border border-gray-200">
+              <div className="text-4xl font-bold text-[#8B1A1A] mb-2">12+</div>
+              <div className="text-sm text-gray-600 font-medium">Years in Business</div>
+            </div>
+            <div className="text-center p-6 bg-gradient-to-br from-gray-50 to-white rounded-2xl border border-gray-200">
+              <div className="text-4xl font-bold text-[#8B1A1A] mb-2">4</div>
+              <div className="text-sm text-gray-600 font-medium">Retail Stations</div>
+            </div>
+            <div className="text-center p-6 bg-gradient-to-br from-gray-50 to-white rounded-2xl border border-gray-200">
+              <div className="text-4xl font-bold text-[#8B1A1A] mb-2">70</div>
+              <div className="text-sm text-gray-600 font-medium">Haulage Trucks</div>
+            </div>
+            <div className="text-center p-6 bg-gradient-to-br from-gray-50 to-white rounded-2xl border border-gray-200">
+              <div className="text-4xl font-bold text-[#8B1A1A] mb-2">5</div>
+              <div className="text-sm text-gray-600 font-medium">Business Segments</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Facilities Showcase */}
+      <section className="py-24 bg-gray-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <div className="text-sm font-semibold text-[#F08C2E] uppercase tracking-wide mb-2">Our Workspace</div>
