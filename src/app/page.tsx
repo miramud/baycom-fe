@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore'
 import { PublicNav } from '@/components/layout/PublicNav'
 import { PublicFooter } from '@/components/layout/PublicFooter'
 import { Button } from '@/components/ui/Button'
+import { ImageSlider } from '@/components/ui/ImageSlider'
 import { Shield, ChevronRight, Droplet, Truck, Factory, Flame, ArrowRight, Building2 } from 'lucide-react'
 
 export default function Home() {
@@ -28,6 +29,33 @@ export default function Home() {
   if (!showLanding) {
     return null
   }
+
+  const heroSlides = [
+    {
+      src: '/office-exterior-1.png',
+      alt: 'Bayscom Energy Corporate Headquarters',
+      title: 'Modern Infrastructure',
+      description: 'State-of-the-art facilities supporting our operations across Nigeria'
+    },
+    {
+      src: '/lpg-plant.png',
+      alt: 'LPG Plant Operations',
+      title: 'Advanced LPG Operations',
+      description: 'International-standard LPG plant delivering quality energy solutions'
+    },
+    {
+      src: '/boardroom-1.png',
+      alt: 'Boardroom Facilities',
+      title: 'Professional Excellence',
+      description: 'World-class facilities designed for strategic business operations'
+    },
+    {
+      src: '/workstation-1.png',
+      alt: 'Modern Workspaces',
+      title: 'Collaborative Environment',
+      description: 'Modern workspaces fostering innovation and productivity'
+    }
+  ]
 
   const quickLinks = [
     {
@@ -66,32 +94,39 @@ export default function Home() {
     <div className="min-h-screen bg-white">
       <PublicNav />
 
-      {/* Hero Section */}
-      <section className="relative bg-gradient-to-br from-[#8B1A1A] via-[#6b1414] to-[#4a0e0e] text-white overflow-hidden">
-        <div className="absolute inset-0 bg-black/20" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-32 relative">
-          <div className="text-center max-w-4xl mx-auto">
-            <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full mb-8">
-              <span className="text-sm font-medium">Indigenous Nigerian Oil & Gas Company</span>
-            </div>
+      {/* Hero Section with Image Slider */}
+      <section className="relative h-[600px] md:h-[700px] text-white overflow-hidden">
+        {/* Background Image Slider */}
+        <div className="absolute inset-0">
+          <ImageSlider images={heroSlides} autoPlayInterval={6000} />
+        </div>
 
-            <h2 className="text-6xl md:text-7xl font-bold mb-6 leading-tight">
-              Excellence. Quality. Trust.
-            </h2>
+        {/* Content Overlay */}
+        <div className="relative h-full flex items-center justify-center">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+            <div className="text-center max-w-4xl mx-auto">
+              <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full mb-8">
+                <span className="text-sm font-medium">Indigenous Nigerian Oil & Gas Company</span>
+              </div>
 
-            <p className="text-xl text-white/90 mb-12 leading-relaxed max-w-3xl mx-auto">
-              We are Bayscom Energy — delivering reliable, high-quality energy across Nigeria's downstream,
-              midstream, and upstream value chain since 2012.
-            </p>
+              <h2 className="text-5xl md:text-7xl font-bold mb-6 leading-tight">
+                Excellence. Quality. Trust.
+              </h2>
 
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button
-                onClick={() => router.push('/auth/login')}
-                className="bg-[#F08C2E] hover:bg-[#d67a26] text-white text-lg px-8 py-6 h-auto"
-              >
-                <Shield className="w-5 h-5 mr-2" />
-                Staff Portal Login
-              </Button>
+              <p className="text-xl text-white/90 mb-12 leading-relaxed max-w-3xl mx-auto">
+                We are Bayscom Energy — delivering reliable, high-quality energy across Nigeria's downstream,
+                midstream, and upstream value chain since 2012.
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                <Button
+                  onClick={() => router.push('/auth/login')}
+                  className="bg-[#F08C2E] hover:bg-[#d67a26] text-white text-lg px-8 py-6 h-auto"
+                >
+                  <Shield className="w-5 h-5 mr-2" />
+                  Staff Portal Login
+                </Button>
+              </div>
             </div>
           </div>
         </div>
