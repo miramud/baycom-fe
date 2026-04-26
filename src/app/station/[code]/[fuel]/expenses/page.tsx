@@ -21,7 +21,9 @@ import {
   CheckCircle,
   Clock,
   XCircle,
+  Upload,
 } from 'lucide-react'
+import { CsvImportDialog } from '@/components/expenses/CsvImportDialog'
 
 const FUEL_ICONS: Record<string, any> = {
   pms: Fuel,
@@ -136,6 +138,7 @@ export default function ExpensesPage() {
   const [showForm, setShowForm] = useState(false)
   const [expenses, setExpenses] = useState<Expense[]>(mockExpenses)
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
 
   const stationCode = params.code as string
   const fuelType = params.fuel as string
@@ -198,10 +201,16 @@ export default function ExpensesPage() {
               </p>
             </div>
           </div>
-          <Button onClick={() => setShowForm(!showForm)}>
-            <Plus className="w-4 h-4 mr-2" />
-            New Expense
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+              <Upload className="w-4 h-4 mr-2" />
+              Import CSV
+            </Button>
+            <Button onClick={() => setShowForm(!showForm)}>
+              <Plus className="w-4 h-4 mr-2" />
+              New Expense
+            </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
@@ -508,6 +517,18 @@ export default function ExpensesPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* CSV Import Dialog */}
+        <CsvImportDialog
+          open={importDialogOpen}
+          onOpenChange={setImportDialogOpen}
+          expenseCategories={EXPENSE_CATEGORIES.map(c => c.label)}
+          getCategoryBadge={(category: string) => (
+            <Badge className={EXPENSE_CATEGORIES.find(c => c.label === category)?.color}>
+              {category}
+            </Badge>
+          )}
+        />
       </div>
     </AppLayout>
   )

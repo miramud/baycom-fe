@@ -14,7 +14,8 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
-import { Plus, Loader2, DollarSign, Search, Flame, TrendingDown, Calendar } from 'lucide-react'
+import { Plus, Loader2, DollarSign, Search, Flame, TrendingDown, Calendar, Upload } from 'lucide-react'
+import { CsvImportDialog } from '@/components/expenses/CsvImportDialog'
 
 interface Expense {
   id: number
@@ -67,6 +68,7 @@ export default function PMSStationExpensesPage() {
   const [dateFrom, setDateFrom] = useState(new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0])
   const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0])
   const [filterCategory, setFilterCategory] = useState('')
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
 
   const { addToast } = useToast()
   const pageSize = 20
@@ -155,10 +157,16 @@ export default function PMSStationExpensesPage() {
               <p className="text-gray-600 mt-1">Track and manage station expenses</p>
             </div>
           </div>
-          <Button onClick={openCreate}>
-            <Plus className="w-4 h-4 mr-2" />
-            Record Expense
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+              <Upload className="w-4 h-4 mr-2" />
+              Import CSV
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus className="w-4 h-4 mr-2" />
+              Record Expense
+            </Button>
+          </div>
         </div>
 
         {/* Summary Cards */}
@@ -433,6 +441,14 @@ export default function PMSStationExpensesPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* CSV Import Dialog */}
+      <CsvImportDialog
+        open={importDialogOpen}
+        onOpenChange={setImportDialogOpen}
+        expenseCategories={EXPENSE_CATEGORIES}
+        getCategoryBadge={getCategoryBadge}
+      />
     </AppLayout>
   )
 }

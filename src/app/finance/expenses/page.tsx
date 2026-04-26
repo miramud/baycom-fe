@@ -29,7 +29,9 @@ import {
   Trash2,
   ChevronDown,
   ChevronUp,
+  Upload,
 } from 'lucide-react'
+import { CsvImportDialog } from '@/components/expenses/CsvImportDialog'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -169,6 +171,7 @@ export default function ExpensesPage() {
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [importDialogOpen, setImportDialogOpen] = useState(false)
   const [formActivity, setFormActivity] = useState('')
   const [formPaymentMethod, setFormPaymentMethod] = useState('cash')
   const [formDescription, setFormDescription] = useState('')
@@ -370,6 +373,18 @@ export default function ExpensesPage() {
     return found?.name || `#${expense.category}`
   }
 
+  const getCategoryBadge = (categoryName: string) => {
+    const colors: Record<string, string> = {
+      Diesel: 'bg-blue-100 text-blue-800 border-blue-200',
+      Maintenance: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+      Salaries: 'bg-purple-100 text-purple-800 border-purple-200',
+      Utilities: 'bg-green-100 text-green-800 border-green-200',
+      'Office Supplies': 'bg-pink-100 text-pink-800 border-pink-200',
+      Allowance: 'bg-orange-100 text-orange-800 border-orange-200',
+    }
+    return <Badge className={colors[categoryName] || 'bg-gray-100 text-gray-800 border-gray-200'}>{categoryName}</Badge>
+  }
+
   const getVehiclePlate = (vehicleId: string) => {
     const v = allVehicles.find(v => v.id === Number(vehicleId))
     return v?.plate_number || ''
@@ -384,10 +399,16 @@ export default function ExpensesPage() {
             <h1 className="text-3xl font-bold text-gray-900">Expenses</h1>
             <p className="text-gray-600 mt-1">Track and manage operational expenses.</p>
           </div>
-          <Button onClick={openCreate}>
-            <Plus className="w-4 h-4 mr-2" />
-            Record Expense
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+              <Upload className="w-4 h-4 mr-2" />
+              Import CSV
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus className="w-4 h-4 mr-2" />
+              Record Expense
+            </Button>
+          </div>
         </div>
 
         {/* Summary Cards */}
@@ -814,6 +835,14 @@ export default function ExpensesPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* CSV Import Dialog */}
+        <CsvImportDialog
+          open={importDialogOpen}
+          onOpenChange={setImportDialogOpen}
+          expenseCategories={expenseCategories.map(c => c.name)}
+          getCategoryBadge={getCategoryBadge}
+        />
       </div>
     </AppLayout>
   )
