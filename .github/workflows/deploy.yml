@@ -3,8 +3,7 @@ name: Deploy to Vercel
 on:
   push:
     branches:
-      - main        # or whatever your production branch is
-      - develop     # add staging branches as needed
+      - main
 
 jobs:
   deploy:
