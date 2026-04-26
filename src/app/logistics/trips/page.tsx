@@ -161,7 +161,7 @@ export default function TripManagementPage() {
   const handleEdit = (trip: Trip) => {
     setEditingTrip(trip)
     setForm({
-      truck_registration: trip.truck_registration,
+      truck_id: trip.truck_registration,
       product_type: trip.product_type,
       origin_state: trip.origin_state,
       destination_state: trip.destination_state,
@@ -182,7 +182,7 @@ export default function TripManagementPage() {
         t.id === editingTrip.id
           ? {
               ...t,
-              truck_registration: form.truck_registration,
+              truck_registration: form.truck_id,
               product_type: form.product_type,
               origin_state: form.origin_state,
               destination_state: form.destination_state,
@@ -200,7 +200,7 @@ export default function TripManagementPage() {
       const newTrip: Trip = {
         id: Math.max(...tripsList.map(t => t.id)) + 1,
         trip_number: `TRP-2024-${String(tripsList.length + 1).padStart(3, '0')}`,
-        truck_registration: form.truck_registration,
+        truck_registration: form.truck_id,
         product_type: form.product_type,
         origin_state: form.origin_state,
         destination_state: form.destination_state,
@@ -391,7 +391,7 @@ TRP-2024-003,GHI-789-BC,LPG,Port Harcourt,Kano,Mike Johnson,45000,18,350000,2024
     setTripsList(prev => prev.map(trip => {
       const tripExpenses = expensesByTrip[trip.trip_number]
       if (tripExpenses) {
-        const additionalExpenses = tripExpenses.reduce((sum, e) => sum + e.amount, 0)
+        const additionalExpenses = tripExpenses.reduce((sum: number, e: any) => sum + e.amount, 0)
         const newTotalExpenses = trip.total_expenses + additionalExpenses
         const newNetProfit = trip.total_revenue - newTotalExpenses
 
@@ -1071,7 +1071,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   <div className="mt-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
                     <p className="text-sm font-medium text-slate-700 mb-3">Summary by Trip</p>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {Object.entries(
+                      {(Object.entries(
                         expensesPreview.reduce((acc, exp) => {
                           if (!acc[exp.trip_number]) {
                             acc[exp.trip_number] = { count: 0, total: 0 }
@@ -1080,7 +1080,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                           acc[exp.trip_number].total += exp.amount
                           return acc
                         }, {} as Record<string, { count: number; total: number }>)
-                      ).map(([tripNum, data]) => (
+                      ) as [string, { count: number; total: number }][]).map(([tripNum, data]) => (
                         <div key={tripNum} className="p-3 bg-white rounded border border-slate-200">
                           <p className="text-xs font-medium text-slate-600">{tripNum}</p>
                           <p className="text-sm font-bold text-red-600 mt-1">
