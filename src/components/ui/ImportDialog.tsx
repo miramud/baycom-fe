@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
+import { UploadProgress, UploadStatus } from '@/components/ui/UploadProgress'
 import { extractErrorMessage, extractFetchErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
 import * as XLSX from 'xlsx'
@@ -55,11 +56,16 @@ export function ImportDialog({
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [uploadStatus, setUploadStatus] = useState<UploadStatus>({
+    status: 'idle',
+    progress: 0,
+  })
 
   const close = () => {
     onOpenChange(false)
     setFile(null)
     setResult(null)
+    setUploadStatus({ status: 'idle', progress: 0 })
     if (fileRef.current) fileRef.current.value = ''
   }
 
@@ -304,14 +310,31 @@ export function ImportDialog({
     }
     setUploading(true)
     setResult(null)
+
+    // Initialize upload status
+    setUploadStatus({
+      status: 'uploading',
+      progress: 0,
+      fileName: file.name,
+      fileSize: file.size,
+      message: 'Preparing file...',
+    })
+
     try {
       let fileToUpload = file
 
       // Convert Excel to CSV if needed (already includes normalization)
       if (file.name.match(/\.(xlsx?|xls)$/i)) {
+        setUploadStatus(prev => ({ ...prev, progress: 10, message: 'Converting Excel to CSV...' }))
         try {
           fileToUpload = await convertExcelToCSV(file)
+          setUploadStatus(prev => ({ ...prev, progress: 30, message: 'Conversion complete' }))
         } catch (conversionError) {
+          setUploadStatus({
+            status: 'error',
+            progress: 0,
+            error: 'Could not convert Excel file to CSV. Please check the file format.',
+          })
           addToast({
             type: 'error',
             title: 'Conversion Failed',
@@ -322,9 +345,16 @@ export function ImportDialog({
         }
       } else if (file.name.match(/\.csv$/i)) {
         // Normalize CSV files (handles activity_type formatting)
+        setUploadStatus(prev => ({ ...prev, progress: 10, message: 'Processing CSV file...' }))
         try {
           fileToUpload = await normalizeCSV(file)
+          setUploadStatus(prev => ({ ...prev, progress: 30, message: 'Processing complete' }))
         } catch (normalizationError) {
+          setUploadStatus({
+            status: 'error',
+            progress: 0,
+            error: 'Could not process CSV file. Please check the file format.',
+          })
           addToast({
             type: 'error',
             title: 'Processing Failed',
@@ -335,13 +365,26 @@ export function ImportDialog({
         }
       }
 
+      setUploadStatus(prev => ({ ...prev, progress: 50, message: 'Uploading to server...' }))
+
       const fd = new FormData()
       fd.append('file', fileToUpload)
       for (const [k, v] of Object.entries(extraFields)) {
         if (v != null && v !== '') fd.append(k, String(v))
       }
+
+      setUploadStatus(prev => ({ ...prev, status: 'processing', progress: 70, message: 'Processing data on server...' }))
+
       const res = await api.post<ImportResult>(uploadPath, fd)
       setResult(res)
+
+      setUploadStatus({
+        status: 'success',
+        progress: 100,
+        message: 'Import completed successfully!',
+        fileName: file.name,
+        fileSize: file.size,
+      })
       const errorCount = res?.errors?.length || 0
       const createdCount = (res?.created ?? 0) + (res?.linked ?? 0) + (res?.seeded ?? 0)
       const historicalCount = res?.historical ?? 0
@@ -359,10 +402,18 @@ export function ImportDialog({
         onSuccess?.(res)
       }
     } catch (err) {
+      const errorMsg = extractErrorMessage(err, 'Could not import the file.')
+      setUploadStatus({
+        status: 'error',
+        progress: 0,
+        error: errorMsg,
+        fileName: file.name,
+        fileSize: file.size,
+      })
       addToast({
         type: 'error',
         title: 'Upload Failed',
-        message: extractErrorMessage(err, 'Could not import the file.'),
+        message: errorMsg,
       })
     } finally {
       setUploading(false)
@@ -407,8 +458,9 @@ export function ImportDialog({
               accept=".csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               className="w-full text-sm border border-gray-200 rounded-lg p-2 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
+              disabled={uploading}
             />
-            {file && (
+            {file && !uploading && (
               <p className="text-xs text-gray-500 mt-1">
                 Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)
                 {file.name.match(/\.(xlsx?|xls)$/i) && (
@@ -417,6 +469,15 @@ export function ImportDialog({
               </p>
             )}
           </div>
+
+          {/* Upload Progress */}
+          <UploadProgress
+            status={uploadStatus}
+            show={uploadStatus.status !== 'idle'}
+            accentColor={accent}
+            onClose={() => setUploadStatus({ status: 'idle', progress: 0 })}
+            showClose={false}
+          />
 
           {/* Result summary */}
           {result && (
