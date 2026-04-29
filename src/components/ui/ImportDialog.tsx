@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { UploadProgress, UploadStatus } from '@/components/ui/UploadProgress'
+import { DuplicateHandlingDialog } from '@/components/ui/DuplicateHandlingDialog'
 import { extractErrorMessage, extractFetchErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
 import * as XLSX from 'xlsx'
@@ -60,12 +61,18 @@ export function ImportDialog({
     status: 'idle',
     progress: 0,
   })
+  const [duplicateResponse, setDuplicateResponse] = useState<any>(null)
+  const [showDuplicateDialog, setShowDuplicateDialog] = useState(false)
+  const [processedFile, setProcessedFile] = useState<File | null>(null)
 
   const close = () => {
     onOpenChange(false)
     setFile(null)
     setResult(null)
     setUploadStatus({ status: 'idle', progress: 0 })
+    setDuplicateResponse(null)
+    setShowDuplicateDialog(false)
+    setProcessedFile(null)
     if (fileRef.current) fileRef.current.value = ''
   }
 
@@ -303,11 +310,43 @@ export function ImportDialog({
     })
   }
 
-  const handleUpload = async () => {
-    if (!file) {
+  const performUpload = async (fileToUpload: File, duplicateAction?: string) => {
+    const fd = new FormData()
+    fd.append('file', fileToUpload)
+    for (const [k, v] of Object.entries(extraFields)) {
+      if (v != null && v !== '') fd.append(k, String(v))
+    }
+    if (duplicateAction) {
+      fd.append('duplicate_action', duplicateAction)
+    }
+
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    const response = await fetch(`${API_BASE_URL}/${uploadPath}`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    })
+
+    const data = await response.json()
+
+    if (response.status === 409 && data.has_duplicates) {
+      // Duplicates detected
+      return { isDuplicate: true, data }
+    }
+
+    if (!response.ok) {
+      throw new Error(data.detail || data.message || 'Upload failed')
+    }
+
+    return { isDuplicate: false, data }
+  }
+
+  const handleUpload = async (duplicateAction?: string) => {
+    if (!file && !processedFile) {
       addToast({ type: 'error', title: 'Required', message: 'Choose a CSV or Excel file to upload.' })
       return
     }
+
     setUploading(true)
     setResult(null)
 
@@ -315,75 +354,87 @@ export function ImportDialog({
     setUploadStatus({
       status: 'uploading',
       progress: 0,
-      fileName: file.name,
-      fileSize: file.size,
-      message: 'Preparing file...',
+      fileName: file?.name || processedFile?.name || '',
+      fileSize: file?.size || processedFile?.size || 0,
+      message: duplicateAction ? 'Re-uploading with selected action...' : 'Preparing file...',
     })
 
     try {
-      let fileToUpload = file
+      let fileToUpload = processedFile || file!
 
-      // Convert Excel to CSV if needed (already includes normalization)
-      if (file.name.match(/\.(xlsx?|xls)$/i)) {
-        setUploadStatus(prev => ({ ...prev, progress: 10, message: 'Converting Excel to CSV...' }))
-        try {
-          fileToUpload = await convertExcelToCSV(file)
-          setUploadStatus(prev => ({ ...prev, progress: 30, message: 'Conversion complete' }))
-        } catch (conversionError) {
-          setUploadStatus({
-            status: 'error',
-            progress: 0,
-            error: 'Could not convert Excel file to CSV. Please check the file format.',
-          })
-          addToast({
-            type: 'error',
-            title: 'Conversion Failed',
-            message: 'Could not convert Excel file to CSV. Please check the file format.',
-          })
-          setUploading(false)
-          return
+      // Only process if we don't have a processed file yet
+      if (!processedFile) {
+        // Convert Excel to CSV if needed (already includes normalization)
+        if (file!.name.match(/\.(xlsx?|xls)$/i)) {
+          setUploadStatus(prev => ({ ...prev, progress: 10, message: 'Converting Excel to CSV...' }))
+          try {
+            fileToUpload = await convertExcelToCSV(file!)
+            setUploadStatus(prev => ({ ...prev, progress: 30, message: 'Conversion complete' }))
+          } catch (conversionError) {
+            setUploadStatus({
+              status: 'error',
+              progress: 0,
+              error: 'Could not convert Excel file to CSV. Please check the file format.',
+            })
+            addToast({
+              type: 'error',
+              title: 'Conversion Failed',
+              message: 'Could not convert Excel file to CSV. Please check the file format.',
+            })
+            setUploading(false)
+            return
+          }
+        } else if (file!.name.match(/\.csv$/i)) {
+          // Normalize CSV files (handles activity_type formatting)
+          setUploadStatus(prev => ({ ...prev, progress: 10, message: 'Processing CSV file...' }))
+          try {
+            fileToUpload = await normalizeCSV(file!)
+            setUploadStatus(prev => ({ ...prev, progress: 30, message: 'Processing complete' }))
+          } catch (normalizationError) {
+            setUploadStatus({
+              status: 'error',
+              progress: 0,
+              error: 'Could not process CSV file. Please check the file format.',
+            })
+            addToast({
+              type: 'error',
+              title: 'Processing Failed',
+              message: 'Could not process CSV file. Please check the file format.',
+            })
+            setUploading(false)
+            return
+          }
         }
-      } else if (file.name.match(/\.csv$/i)) {
-        // Normalize CSV files (handles activity_type formatting)
-        setUploadStatus(prev => ({ ...prev, progress: 10, message: 'Processing CSV file...' }))
-        try {
-          fileToUpload = await normalizeCSV(file)
-          setUploadStatus(prev => ({ ...prev, progress: 30, message: 'Processing complete' }))
-        } catch (normalizationError) {
-          setUploadStatus({
-            status: 'error',
-            progress: 0,
-            error: 'Could not process CSV file. Please check the file format.',
-          })
-          addToast({
-            type: 'error',
-            title: 'Processing Failed',
-            message: 'Could not process CSV file. Please check the file format.',
-          })
-          setUploading(false)
-          return
-        }
+
+        // Store the processed file for potential re-upload
+        setProcessedFile(fileToUpload)
       }
 
       setUploadStatus(prev => ({ ...prev, progress: 50, message: 'Uploading to server...' }))
-
-      const fd = new FormData()
-      fd.append('file', fileToUpload)
-      for (const [k, v] of Object.entries(extraFields)) {
-        if (v != null && v !== '') fd.append(k, String(v))
-      }
-
       setUploadStatus(prev => ({ ...prev, status: 'processing', progress: 70, message: 'Processing data on server...' }))
 
-      const res = await api.post<ImportResult>(uploadPath, fd)
-      setResult(res)
+      const result = await performUpload(fileToUpload, duplicateAction)
+
+      if (result.isDuplicate) {
+        // Show duplicate dialog
+        setDuplicateResponse(result.data)
+        setShowDuplicateDialog(true)
+        setUploadStatus({
+          status: 'idle',
+          progress: 0,
+        })
+        setUploading(false)
+        return
+      }
+
+      setResult(result.data)
 
       setUploadStatus({
         status: 'success',
         progress: 100,
         message: 'Import completed successfully!',
-        fileName: file.name,
-        fileSize: file.size,
+        fileName: fileToUpload.name,
+        fileSize: fileToUpload.size,
       })
       const errorCount = res?.errors?.length || 0
       const createdCount = (res?.created ?? 0) + (res?.linked ?? 0) + (res?.seeded ?? 0)
@@ -407,8 +458,8 @@ export function ImportDialog({
         status: 'error',
         progress: 0,
         error: errorMsg,
-        fileName: file.name,
-        fileSize: file.size,
+        fileName: file?.name || processedFile?.name || '',
+        fileSize: file?.size || processedFile?.size || 0,
       })
       addToast({
         type: 'error',
@@ -420,12 +471,28 @@ export function ImportDialog({
     }
   }
 
+  const handleDuplicateAction = async (action: 'skip_duplicates' | 'keep_all' | 'override_existing') => {
+    setShowDuplicateDialog(false)
+    setDuplicateResponse(null)
+    // Re-upload with the selected action
+    await handleUpload(action)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) close() }}>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
+    <>
+      <DuplicateHandlingDialog
+        open={showDuplicateDialog}
+        onClose={() => setShowDuplicateDialog(false)}
+        duplicates={duplicateResponse}
+        onAction={handleDuplicateAction}
+        loading={uploading}
+      />
+
+      <Dialog open={open} onOpenChange={(o) => { if (!o) close() }}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
 
         <div className="px-6 pb-2 space-y-4">
           <p className="text-sm text-gray-600">{description}</p>
@@ -559,6 +626,7 @@ export function ImportDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </>
   )
 }
 
