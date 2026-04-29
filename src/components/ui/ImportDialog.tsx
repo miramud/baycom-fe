@@ -436,9 +436,9 @@ export function ImportDialog({
         fileName: fileToUpload.name,
         fileSize: fileToUpload.size,
       })
-      const errorCount = res?.errors?.length || 0
-      const createdCount = (res?.created ?? 0) + (res?.linked ?? 0) + (res?.seeded ?? 0)
-      const historicalCount = res?.historical ?? 0
+      const errorCount = result.data?.errors?.length || 0
+      const createdCount = (result.data?.created ?? 0) + (result.data?.linked ?? 0) + (result.data?.seeded ?? 0)
+      const historicalCount = result.data?.historical ?? 0
       addToast({
         type: errorCount > 0 ? 'warning' : 'success',
         title: 'Import Complete',
@@ -450,7 +450,7 @@ export function ImportDialog({
           `${errorCount} error(s).`,
       })
       if (!errorCount) {
-        onSuccess?.(res)
+        onSuccess?.(result.data)
       }
     } catch (err) {
       const errorMsg = extractErrorMessage(err, 'Could not import the file.')
