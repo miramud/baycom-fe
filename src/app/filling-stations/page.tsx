@@ -31,13 +31,22 @@ import {
 
 interface FillingStation {
   id: number
-  name: string
-  code: string
-  location: string
-  description: string
-  is_active: boolean
-  products: string[] // ['PMS', 'AGO', 'LPG', 'DPK']
-  created_at: string
+  business_unit_name?: string
+  station_code: string
+  location_coordinates?: string
+  status: string
+  capacity_pms?: string
+  capacity_ago?: string
+  capacity_lpg?: string
+  capacity_dpk?: string
+  created_at?: string
+  // Convenience fields for display/editing
+  name?: string
+  code?: string
+  location?: string
+  description?: string
+  is_active?: boolean
+  products?: string[]
 }
 
 const FUEL_PRODUCTS = [
@@ -69,22 +78,41 @@ export default function FillingStationsPage() {
   const [form, setForm] = useState(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<FillingStation | null>(null)
 
-  // API - Using business-units endpoint with station_type filter
+  // API - Using stations endpoint
   const params = useMemo(() => {
     const p: Record<string, any> = { page, page_size: PAGE_SIZE }
     if (search) p.search = search
-    // TODO: Add station_type filter when backend supports it
     return p
   }, [page, search])
 
-  const { data, isLoading } = useApiList<FillingStation>('filling-stations', 'filling-stations/', params)
-  const createMutation = useApiCreate<FillingStation>('filling-stations/', 'filling-stations')
-  const updateMutation = useApiUpdate<FillingStation>('filling-stations/', 'filling-stations')
-  const deleteMutation = useApiDelete('filling-stations/', 'filling-stations')
+  const { data, isLoading } = useApiList<FillingStation>('stations', 'stations/', params)
+  const createMutation = useApiCreate<FillingStation>('stations/', 'stations')
+  const updateMutation = useApiUpdate<FillingStation>('stations/', 'stations')
+  const deleteMutation = useApiDelete('stations/', 'stations')
 
-  const stations = data?.results ?? []
+  const rawStations = data?.results ?? []
   const totalCount = data?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
+
+  // Transform backend data to display format
+  const stations = rawStations.map((station) => ({
+    ...station,
+    name: station.business_unit_name || '',
+    code: station.station_code || '',
+    location: station.location_coordinates || '',
+    is_active: station.status === 'active',
+    products: getStationProducts(station),
+  }))
+
+  // Helper to determine products from capacities
+  function getStationProducts(station: FillingStation): string[] {
+    const products: string[] = []
+    if (parseFloat(station.capacity_pms || '0') > 0) products.push('PMS')
+    if (parseFloat(station.capacity_ago || '0') > 0) products.push('AGO')
+    if (parseFloat(station.capacity_lpg || '0') > 0) products.push('LPG')
+    if (parseFloat(station.capacity_dpk || '0') > 0) products.push('DPK')
+    return products
+  }
 
   // Stats
   const activeCount = stations.filter((s) => s.is_active).length
@@ -100,11 +128,11 @@ export default function FillingStationsPage() {
   const openEdit = (station: FillingStation) => {
     setEditingStation(station)
     setForm({
-      name: station.name,
-      code: station.code,
-      location: station.location || '',
-      description: station.description || '',
-      is_active: station.is_active ? 'true' : 'false',
+      name: station.name || station.business_unit_name || '',
+      code: station.code || station.station_code || '',
+      location: station.location || station.location_coordinates || '',
+      description: '',
+      is_active: station.is_active || station.status === 'active' ? 'true' : 'false',
       products: station.products || [],
     })
     setDialogOpen(true)
@@ -130,13 +158,38 @@ export default function FillingStationsPage() {
       return
     }
 
-    const payload = {
-      name: form.name,
-      code: form.code,
-      location: form.location,
-      description: form.description,
-      is_active: form.is_active === 'true',
-      products: form.products,
+    // Prepare payload based on whether editing or creating
+    const payload: any = {}
+
+    if (editingStation) {
+      // For updates, use backend field names
+      payload.status = form.is_active === 'true' ? 'active' : 'inactive'
+      payload.station_code = form.code
+      payload.location_coordinates = form.location
+      // Set capacities based on products
+      payload.capacity_pms = form.products.includes('PMS') ? '50000' : '0'
+      payload.capacity_ago = form.products.includes('AGO') ? '50000' : '0'
+      payload.capacity_lpg = form.products.includes('LPG') ? '20000' : '0'
+      payload.capacity_dpk = form.products.includes('DPK') ? '30000' : '0'
+      payload.manager_name = 'Manager'
+      payload.manager_phone = '0000000000'
+    } else {
+      // For creation, use convenience fields that auto-create BusinessUnit
+      payload.name = form.name
+      payload.code = form.code
+      payload.station_code = form.code
+      payload.location = form.location
+      payload.description = form.description
+      payload.products = form.products
+      payload.status = form.is_active === 'true' ? 'active' : 'inactive'
+      payload.station_type = 'retail'
+      payload.manager_name = 'Manager'
+      payload.manager_phone = '0000000000'
+      // Set default capacities
+      payload.capacity_pms = form.products.includes('PMS') ? '50000' : '0'
+      payload.capacity_ago = form.products.includes('AGO') ? '50000' : '0'
+      payload.capacity_lpg = form.products.includes('LPG') ? '20000' : '0'
+      payload.capacity_dpk = form.products.includes('DPK') ? '30000' : '0'
     }
 
     if (editingStation) {

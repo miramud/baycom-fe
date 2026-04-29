@@ -1,26 +1,28 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { useStation } from '@/contexts/StationContext'
+import stationApi, { type AccessoryItem, type AccessoryTransaction } from '@/lib/station-api'
 import {
   Fuel,
   Flame,
   Droplets,
   Plus,
-  Calendar,
   Package,
   TrendingUp,
   ShoppingCart,
   AlertTriangle,
   Edit,
   Trash2,
-  Cylinder,
+  Loader2,
 } from 'lucide-react'
+import { toast } from 'sonner'
 
 const FUEL_ICONS: Record<string, any> = {
   pms: Fuel,
@@ -44,160 +46,24 @@ const FUEL_COLORS: Record<string, string> = {
 }
 
 const ACCESSORY_TYPES = [
-  { value: 'cylinder_6kg', label: 'Cylinder 6kg', category: 'cylinders' },
-  { value: 'cylinder_12.5kg', label: 'Cylinder 12.5kg', category: 'cylinders' },
-  { value: 'cylinder_50kg', label: 'Cylinder 50kg', category: 'cylinders' },
-  { value: 'hose', label: 'LPG Hose', category: 'equipment' },
-  { value: 'regulator', label: 'Gas Regulator', category: 'equipment' },
-  { value: 'burner', label: 'Gas Burner', category: 'equipment' },
-  { value: 'valve', label: 'Cylinder Valve', category: 'parts' },
-  { value: 'clip', label: 'Hose Clip', category: 'parts' },
-]
-
-interface AccessoryItem {
-  id: string
-  type: string
-  currentStock: number
-  minStock: number
-  reorderLevel: number
-  unitPrice: number
-  lastRestocked?: string
-}
-
-interface AccessoryTransaction {
-  id: string
-  date: string
-  time: string
-  type: string
-  transactionType: 'sale' | 'return' | 'restock'
-  quantity: number
-  unitPrice: number
-  totalAmount: number
-  customerName?: string
-  depositAmount?: number
-  remarks?: string
-  recordedBy: string
-}
-
-// Mock data for accessories inventory
-const mockInventory: AccessoryItem[] = [
-  {
-    id: '1',
-    type: 'cylinder_6kg',
-    currentStock: 45,
-    minStock: 20,
-    reorderLevel: 30,
-    unitPrice: 12500,
-    lastRestocked: '2026-04-20',
-  },
-  {
-    id: '2',
-    type: 'cylinder_12.5kg',
-    currentStock: 28,
-    minStock: 15,
-    reorderLevel: 20,
-    unitPrice: 18000,
-    lastRestocked: '2026-04-22',
-  },
-  {
-    id: '3',
-    type: 'cylinder_50kg',
-    currentStock: 8,
-    minStock: 5,
-    reorderLevel: 10,
-    unitPrice: 45000,
-    lastRestocked: '2026-04-18',
-  },
-  {
-    id: '4',
-    type: 'hose',
-    currentStock: 62,
-    minStock: 30,
-    reorderLevel: 40,
-    unitPrice: 2500,
-    lastRestocked: '2026-04-25',
-  },
-  {
-    id: '5',
-    type: 'regulator',
-    currentStock: 15,
-    minStock: 20,
-    reorderLevel: 30,
-    unitPrice: 3500,
-    lastRestocked: '2026-04-15',
-  },
-  {
-    id: '6',
-    type: 'burner',
-    currentStock: 18,
-    minStock: 10,
-    reorderLevel: 15,
-    unitPrice: 8500,
-    lastRestocked: '2026-04-23',
-  },
-]
-
-// Mock transaction data
-const mockTransactions: AccessoryTransaction[] = [
-  {
-    id: '1',
-    date: '2026-04-25',
-    time: '10:30',
-    type: 'cylinder_6kg',
-    transactionType: 'sale',
-    quantity: 3,
-    unitPrice: 12500,
-    totalAmount: 37500,
-    customerName: 'Mrs. Adeyemi',
-    depositAmount: 15000,
-    recordedBy: 'John Doe',
-  },
-  {
-    id: '2',
-    date: '2026-04-25',
-    time: '14:20',
-    type: 'hose',
-    transactionType: 'sale',
-    quantity: 5,
-    unitPrice: 2500,
-    totalAmount: 12500,
-    customerName: 'Mr. Johnson',
-    recordedBy: 'Jane Smith',
-  },
-  {
-    id: '3',
-    date: '2026-04-26',
-    time: '09:15',
-    type: 'cylinder_12.5kg',
-    transactionType: 'return',
-    quantity: 2,
-    unitPrice: 18000,
-    totalAmount: 36000,
-    customerName: 'ABC Restaurant',
-    depositAmount: 8000,
-    remarks: 'Cylinder exchange',
-    recordedBy: 'John Doe',
-  },
-  {
-    id: '4',
-    date: '2026-04-26',
-    time: '11:45',
-    type: 'regulator',
-    transactionType: 'sale',
-    quantity: 4,
-    unitPrice: 3500,
-    totalAmount: 14000,
-    customerName: 'XYZ Ventures',
-    recordedBy: 'Jane Smith',
-  },
+  { value: 'cylinder_6kg', label: '6kg Cylinder' },
+  { value: 'cylinder_12.5kg', label: '12.5kg Cylinder' },
+  { value: 'cylinder_50kg', label: '50kg Cylinder' },
+  { value: 'hose', label: 'LPG Hose' },
+  { value: 'regulator', label: 'Gas Regulator' },
+  { value: 'burner', label: 'Gas Burner' },
+  { value: 'valve', label: 'Cylinder Valve' },
+  { value: 'clip', label: 'Hose Clip' },
+  { value: 'nozzle', label: 'Filling Nozzle' },
+  { value: 'adapter', label: 'Gas Adapter' },
 ]
 
 export default function AccessoriesPage() {
   const params = useParams()
+  const queryClient = useQueryClient()
   const { getStationByCode } = useStation()
   const [showForm, setShowForm] = useState(false)
-  const [inventory, setInventory] = useState<AccessoryItem[]>(mockInventory)
-  const [transactions, setTransactions] = useState<AccessoryTransaction[]>(mockTransactions)
+  const [editingItem, setEditingItem] = useState<AccessoryItem | null>(null)
 
   const stationCode = params.code as string
   const fuelType = params.fuel as string
@@ -206,6 +72,122 @@ export default function AccessoriesPage() {
   const FuelIcon = FUEL_ICONS[fuelType.toLowerCase()] || Fuel
   const fuelName = FUEL_NAMES[fuelType.toLowerCase()] || fuelType.toUpperCase()
   const fuelColor = FUEL_COLORS[fuelType.toLowerCase()] || 'from-gray-600 to-gray-700'
+
+  // Get station details to get station ID
+  const { data: stationsData } = useQuery({
+    queryKey: ['stations', stationCode],
+    queryFn: () => stationApi.getStations({ station_code: stationCode }),
+  })
+
+  const stationId = stationsData?.results?.[0]?.id
+
+  // Get accessory items
+  const { data: itemsData, isLoading: itemsLoading } = useQuery({
+    queryKey: ['accessory-items', stationId],
+    queryFn: () => stationApi.getAccessoryItems({ station: stationId }),
+    enabled: !!stationId,
+  })
+
+  const inventory = itemsData?.results || []
+
+  // Get accessory transactions
+  const { data: transactionsData, isLoading: transactionsLoading } = useQuery({
+    queryKey: ['accessory-transactions', stationId],
+    queryFn: () => stationApi.getAccessoryTransactions({
+      accessory_item__station: stationId,
+      ordering: '-date,-time',
+      page_size: 50,
+    }),
+    enabled: !!stationId,
+  })
+
+  const transactions = transactionsData?.results || []
+
+  // Create transaction mutation
+  const createTransactionMutation = useMutation({
+    mutationFn: (data: Partial<AccessoryTransaction>) => stationApi.createAccessoryTransaction(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['accessory-items'] })
+      queryClient.invalidateQueries({ queryKey: ['accessory-transactions'] })
+      toast.success('Transaction recorded successfully')
+      setShowForm(false)
+    },
+    onError: (error: any) => {
+      toast.error(error.detail || error.quantity?.[0] || 'Failed to record transaction')
+    },
+  })
+
+  // Update item mutation
+  const updateItemMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: Partial<AccessoryItem> }) =>
+      stationApi.updateAccessoryItem(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['accessory-items'] })
+      toast.success('Item updated successfully')
+      setEditingItem(null)
+    },
+    onError: (error: any) => {
+      toast.error(error.detail || 'Failed to update item')
+    },
+  })
+
+  const lowStockItems = useMemo(() => {
+    return inventory.filter(item => item.is_low_stock).length
+  }, [inventory])
+
+  const totalInventoryValue = useMemo(() => {
+    return inventory.reduce((sum, item) => sum + parseFloat(item.inventory_value), 0)
+  }, [inventory])
+
+  const todaysSales = useMemo(() => {
+    const today = new Date().toISOString().split('T')[0]
+    return transactions
+      .filter(t => t.date === today && t.transaction_type === 'sale')
+      .reduce((sum, t) => sum + parseFloat(t.total_amount), 0)
+  }, [transactions])
+
+  const totalItems = useMemo(() => {
+    return inventory.reduce((sum, item) => sum + item.current_stock, 0)
+  }, [inventory])
+
+  const handleSubmitTransaction = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const formData = new FormData(e.currentTarget)
+
+    const data = {
+      accessory_item: parseInt(formData.get('accessory_item') as string),
+      date: formData.get('date') as string,
+      time: formData.get('time') as string,
+      transaction_type: formData.get('transaction_type') as string,
+      quantity: parseInt(formData.get('quantity') as string),
+      unit_price: formData.get('unit_price') as string,
+      deposit_amount: formData.get('deposit_amount') as string || '0',
+      remarks: formData.get('remarks') as string,
+      recorded_by: 1, // TODO: Get from auth context
+    }
+
+    createTransactionMutation.mutate(data)
+  }
+
+  const handleEditItem = (item: AccessoryItem) => {
+    setEditingItem(item)
+  }
+
+  const handleUpdateItem = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!editingItem) return
+
+    const formData = new FormData(e.currentTarget)
+
+    const data = {
+      current_stock: parseInt(formData.get('current_stock') as string),
+      min_stock: parseInt(formData.get('min_stock') as string),
+      reorder_level: parseInt(formData.get('reorder_level') as string),
+      unit_price: formData.get('unit_price') as string,
+    }
+
+    updateItemMutation.mutate({ id: editingItem.id, data })
+  }
 
   if (!station) {
     return (
@@ -229,13 +211,6 @@ export default function AccessoriesPage() {
       </AppLayout>
     )
   }
-
-  const lowStockItems = inventory.filter(item => item.currentStock < item.reorderLevel).length
-  const totalInventoryValue = inventory.reduce((sum, item) => sum + (item.currentStock * item.unitPrice), 0)
-  const todaysSales = transactions
-    .filter(t => t.date === new Date().toISOString().split('T')[0] && t.transactionType === 'sale')
-    .reduce((sum, t) => sum + t.totalAmount, 0)
-  const totalItems = inventory.reduce((sum, item) => sum + item.currentStock, 0)
 
   return (
     <AppLayout>
@@ -352,15 +327,17 @@ export default function AccessoriesPage() {
               <CardTitle>Record Accessory Transaction</CardTitle>
             </CardHeader>
             <CardContent>
-              <form className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <form onSubmit={handleSubmitTransaction} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Date
                   </label>
                   <input
                     type="date"
+                    name="date"
                     defaultValue={new Date().toISOString().split('T')[0]}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
 
@@ -370,20 +347,26 @@ export default function AccessoriesPage() {
                   </label>
                   <input
                     type="time"
+                    name="time"
                     defaultValue={new Date().toTimeString().slice(0, 5)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Accessory Type
+                    Accessory Item
                   </label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select
+                    name="accessory_item"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
                     <option value="">Select accessory</option>
-                    {ACCESSORY_TYPES.map(type => (
-                      <option key={type.value} value={type.value}>
-                        {type.label}
+                    {inventory.map(item => (
+                      <option key={item.id} value={item.id}>
+                        {item.item_type_display} (Stock: {item.current_stock})
                       </option>
                     ))}
                   </select>
@@ -393,11 +376,16 @@ export default function AccessoriesPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Transaction Type
                   </label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select
+                    name="transaction_type"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
                     <option value="">Select type</option>
                     <option value="sale">Sale</option>
                     <option value="return">Return/Exchange</option>
                     <option value="restock">Restock</option>
+                    <option value="damage">Damaged/Write-off</option>
                   </select>
                 </div>
 
@@ -407,8 +395,10 @@ export default function AccessoriesPage() {
                   </label>
                   <input
                     type="number"
+                    name="quantity"
                     placeholder="0"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
 
@@ -418,20 +408,11 @@ export default function AccessoriesPage() {
                   </label>
                   <input
                     type="number"
+                    name="unit_price"
                     step="0.01"
                     placeholder="0.00"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Customer Name (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Enter customer name"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
 
@@ -441,11 +422,12 @@ export default function AccessoriesPage() {
                   </label>
                   <input
                     type="number"
+                    name="deposit_amount"
                     step="0.01"
                     placeholder="0.00"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                  <p className="text-xs text-gray-500 mt-1">For cylinder deposits</p>
+                  <p className="text-xs text-gray-500 mt-1">For cylinder deposits/refunds</p>
                 </div>
 
                 <div className="md:col-span-2">
@@ -453,6 +435,7 @@ export default function AccessoriesPage() {
                     Remarks (Optional)
                   </label>
                   <textarea
+                    name="remarks"
                     rows={2}
                     placeholder="Add any additional notes"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -463,8 +446,88 @@ export default function AccessoriesPage() {
                   <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit">
+                  <Button type="submit" disabled={createTransactionMutation.isPending}>
+                    {createTransactionMutation.isPending && (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    )}
                     Save Transaction
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Edit Item Modal */}
+        {editingItem && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Edit {editingItem.item_type_display}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleUpdateItem} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Current Stock
+                  </label>
+                  <input
+                    type="number"
+                    name="current_stock"
+                    defaultValue={editingItem.current_stock}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Min Stock
+                  </label>
+                  <input
+                    type="number"
+                    name="min_stock"
+                    defaultValue={editingItem.min_stock}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Reorder Level
+                  </label>
+                  <input
+                    type="number"
+                    name="reorder_level"
+                    defaultValue={editingItem.reorder_level}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Unit Price (₦)
+                  </label>
+                  <input
+                    type="number"
+                    name="unit_price"
+                    step="0.01"
+                    defaultValue={editingItem.unit_price}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex gap-3 justify-end">
+                  <Button type="button" variant="outline" onClick={() => setEditingItem(null)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={updateItemMutation.isPending}>
+                    {updateItemMutation.isPending && (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    )}
+                    Update Item
                   </Button>
                 </div>
               </form>
@@ -478,73 +541,83 @@ export default function AccessoriesPage() {
             <CardTitle>Accessories Inventory</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Item</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Current Stock</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Min Stock</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Total Value</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Status</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Last Restocked</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {inventory.map((item) => {
-                    const accessoryType = ACCESSORY_TYPES.find(t => t.value === item.type)
-                    const isLowStock = item.currentStock < item.reorderLevel
-                    const totalValue = item.currentStock * item.unitPrice
-
-                    return (
-                      <tr key={item.id} className="border-b border-gray-100 hover:bg-gray-50">
-                        <td className="py-3 px-4 text-sm font-medium text-gray-900">
-                          {accessoryType?.label || item.type}
-                        </td>
-                        <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                          {item.currentStock}
-                        </td>
-                        <td className="py-3 px-4 text-sm text-gray-600 text-right">
-                          {item.minStock}
-                        </td>
-                        <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                          ₦{item.unitPrice.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
-                          ₦{totalValue.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-4">
-                          <Badge
-                            variant={isLowStock ? 'destructive' : 'default'}
-                          >
-                            {isLowStock ? (
-                              <>
-                                <AlertTriangle className="w-3 h-3 mr-1" />
-                                Low Stock
-                              </>
-                            ) : (
-                              'In Stock'
-                            )}
-                          </Badge>
-                        </td>
-                        <td className="py-3 px-4 text-sm text-gray-600">
-                          {item.lastRestocked || '-'}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center justify-end gap-2">
-                            <button className="p-1 hover:bg-gray-200 rounded">
-                              <Edit className="w-4 h-4 text-gray-600" />
-                            </button>
-                          </div>
+            {itemsLoading ? (
+              <div className="text-center py-12">
+                <Loader2 className="w-8 h-8 animate-spin mx-auto text-gray-400" />
+                <p className="text-gray-500 mt-4">Loading inventory...</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-200">
+                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Item</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Current Stock</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Min Stock</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Total Value</th>
+                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Status</th>
+                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Last Restocked</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inventory.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="text-center py-8 text-gray-500">
+                          No inventory items found
                         </td>
                       </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    ) : (
+                      inventory.map((item) => (
+                        <tr key={item.id} className="border-b border-gray-100 hover:bg-gray-50">
+                          <td className="py-3 px-4 text-sm font-medium text-gray-900">
+                            {item.item_type_display}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
+                            {item.current_stock}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-600 text-right">
+                            {item.min_stock}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
+                            ₦{parseFloat(item.unit_price).toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
+                            ₦{parseFloat(item.inventory_value).toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4">
+                            <Badge variant={item.is_low_stock ? 'destructive' : 'default'}>
+                              {item.is_low_stock ? (
+                                <>
+                                  <AlertTriangle className="w-3 h-3 mr-1" />
+                                  Low Stock
+                                </>
+                              ) : (
+                                'In Stock'
+                              )}
+                            </Badge>
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-600">
+                            {item.last_restocked || '-'}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => handleEditItem(item)}
+                                className="p-1 hover:bg-gray-200 rounded"
+                              >
+                                <Edit className="w-4 h-4 text-gray-600" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -554,88 +627,80 @@ export default function AccessoriesPage() {
             <CardTitle>Recent Transactions</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Date & Time</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Item</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Type</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Qty</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Amount</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Customer</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {transactions.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="text-center py-8 text-gray-500">
-                        No transactions found
-                      </td>
+            {transactionsLoading ? (
+              <div className="text-center py-12">
+                <Loader2 className="w-8 h-8 animate-spin mx-auto text-gray-400" />
+                <p className="text-gray-500 mt-4">Loading transactions...</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-200">
+                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Date & Time</th>
+                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Item</th>
+                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Type</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Qty</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
+                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Amount</th>
+                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Notes</th>
                     </tr>
-                  ) : (
-                    transactions.map((transaction) => {
-                      const accessoryType = ACCESSORY_TYPES.find(t => t.value === transaction.type)
-
-                      return (
+                  </thead>
+                  <tbody>
+                    {transactions.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-8 text-gray-500">
+                          No transactions found
+                        </td>
+                      </tr>
+                    ) : (
+                      transactions.map((transaction) => (
                         <tr key={transaction.id} className="border-b border-gray-100 hover:bg-gray-50">
                           <td className="py-3 px-4 text-sm text-gray-900">
                             <div>{transaction.date}</div>
                             <div className="text-xs text-gray-500">{transaction.time}</div>
                           </td>
                           <td className="py-3 px-4 text-sm text-gray-900">
-                            {accessoryType?.label || transaction.type}
+                            {transaction.accessory_item_type}
                           </td>
                           <td className="py-3 px-4">
                             <Badge
                               variant={
-                                transaction.transactionType === 'sale' ? 'default' :
-                                transaction.transactionType === 'return' ? 'secondary' : 'default'
+                                transaction.transaction_type === 'sale' ? 'default' :
+                                transaction.transaction_type === 'return' ? 'secondary' : 'default'
                               }
                               className="capitalize"
                             >
-                              {transaction.transactionType}
+                              {transaction.transaction_type_display}
                             </Badge>
                           </td>
                           <td className="py-3 px-4 text-sm text-gray-900 text-right">
                             {transaction.quantity}
                           </td>
                           <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                            ₦{transaction.unitPrice.toLocaleString()}
+                            ₦{parseFloat(transaction.unit_price).toLocaleString()}
                           </td>
                           <td className="py-3 px-4 text-sm font-medium text-green-600 text-right">
-                            ₦{transaction.totalAmount.toLocaleString()}
+                            ₦{parseFloat(transaction.total_amount).toLocaleString()}
                           </td>
                           <td className="py-3 px-4 text-sm text-gray-900">
-                            <div>{transaction.customerName || '-'}</div>
-                            {transaction.depositAmount && (
-                              <div className="text-xs text-gray-500">
-                                Deposit: ₦{transaction.depositAmount.toLocaleString()}
+                            {transaction.deposit_amount && parseFloat(transaction.deposit_amount) > 0 && (
+                              <div className="text-xs text-gray-700">
+                                Deposit: ₦{parseFloat(transaction.deposit_amount).toLocaleString()}
                               </div>
                             )}
                             {transaction.remarks && (
-                              <div className="text-xs text-gray-500 italic">{transaction.remarks}</div>
+                              <div className="text-xs text-gray-600 italic">{transaction.remarks}</div>
                             )}
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center justify-end gap-2">
-                              <button className="p-1 hover:bg-gray-200 rounded">
-                                <Edit className="w-4 h-4 text-gray-600" />
-                              </button>
-                              <button className="p-1 hover:bg-red-100 rounded">
-                                <Trash2 className="w-4 h-4 text-red-600" />
-                              </button>
-                            </div>
+                            {!transaction.deposit_amount && !transaction.remarks && '-'}
                           </td>
                         </tr>
-                      )
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

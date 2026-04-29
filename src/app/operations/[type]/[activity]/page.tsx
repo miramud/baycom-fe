@@ -281,7 +281,7 @@ export default function OperationsActivityPage() {
   // Fetch history list
   const listParams = useMemo(() => ({
     activity_type: activityType,
-    page_size: 50,
+    page_size: 500,
     ordering: '-date',
   }), [activityType])
 
