@@ -1,7 +1,9 @@
 'use client'
-
+// Updated tanks page with API integration - v2
 import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useApiList } from '@/hooks/useApiQuery'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -10,36 +12,35 @@ import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
-import { useToast } from '@/components/ui/Toast'
-import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
 import { formatNumber } from '@/lib/utils'
-import { extractErrorMessage } from '@/lib/errorUtils'
-import { Plus, Loader2, Fuel, Settings, AlertTriangle, Droplet, Link2, TrendingDown, TrendingUp } from 'lucide-react'
+import { Plus, Loader2, Fuel, Settings, AlertTriangle, Droplet } from 'lucide-react'
+import stationApi from '@/lib/station-api'
+import { toast } from 'sonner'
+import { useStation } from '@/contexts/StationContext'
 
 interface Tank {
   id: number
-  tank_number: string
-  tank_name: string
+  station: number
+  station_code?: string
   product: number
   product_name?: string
-  capacity: number
-  current_level: number
-  minimum_level: number
-  maximum_level: number
-  tank_location: string
-  tank_type: string
-  installation_date: string
-  last_calibration_date: string
-  status: 'active' | 'inactive' | 'maintenance'
-  linked_pumps: number[]
-  linked_pump_names?: string[]
+  product_code?: string
+  tank_number: string
+  capacity: string
+  current_level: string
+  min_level: string
+  calibration_chart?: any
+  last_calibrated: string | null
+  status: 'active' | 'inactive' | 'faulty' | 'maintenance'
+  created_at?: string
+  updated_at?: string
 }
 
-interface Pump {
-  id: number
-  pump_number: string
-  pump_name: string
-  product: number
+const FUEL_UNITS: Record<string, string> = {
+  pms: 'L',
+  ago: 'L',
+  lpg: 'Kg',
+  dpk: 'L',
 }
 
 interface Product {
@@ -48,225 +49,133 @@ interface Product {
   code: string
 }
 
-const TANK_TYPES = [
-  { value: 'underground', label: 'Underground Tank' },
-  { value: 'surface', label: 'Surface Tank' },
-  { value: 'overhead', label: 'Overhead Tank' },
-]
-
 const TANK_STATUS = [
   { value: 'active', label: 'Active', color: 'green' },
   { value: 'inactive', label: 'Inactive', color: 'gray' },
+  { value: 'faulty', label: 'Faulty', color: 'red' },
   { value: 'maintenance', label: 'Under Maintenance', color: 'orange' },
 ]
 
 const emptyForm = {
   tank_number: '',
-  tank_name: '',
   product: '',
   capacity: '',
   current_level: '',
-  minimum_level: '',
-  maximum_level: '',
-  tank_location: '',
-  tank_type: 'underground',
-  installation_date: '',
-  last_calibration_date: '',
-  status: 'active' as 'active' | 'inactive' | 'maintenance',
-  linked_pumps: [] as number[],
+  min_level: '',
+  last_calibrated: '',
+  status: 'active' as 'active' | 'inactive' | 'faulty' | 'maintenance',
 }
 
 export default function TankManagementPage() {
   const params = useParams()
   const { code, fuel } = params
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [linkPumpsDialogOpen, setLinkPumpsDialogOpen] = useState(false)
   const [selectedTank, setSelectedTank] = useState<Tank | null>(null)
   const [form, setForm] = useState(emptyForm)
 
-  const { addToast } = useToast()
+  const queryClient = useQueryClient()
+  const { getStationByCode } = useStation()
 
-  // Get product name based on fuel type
-  const getProductName = () => {
-    const fuelUpper = String(fuel).toUpperCase()
-    return fuelUpper
+  const stationCode = params.code as string
+  const fuelType = params.fuel as string
+  const fuelUpper = fuelType.toUpperCase()
+  const unit = FUEL_UNITS[fuelType.toLowerCase()] || 'L'
+
+  const station = getStationByCode(stationCode)
+
+  // Get station details
+  const { data: stationsData, isLoading: stationsLoading } = useQuery({
+    queryKey: ['stations', stationCode],
+    queryFn: () => stationApi.getStations({ station_code: stationCode }),
+  })
+
+  const stationId = stationsData?.results?.[0]?.id
+
+  // Get products using the same hook as products page
+  const { data: productsData, isLoading: productsLoading } = useApiList<Product>('products', 'products/', { page_size: 100 })
+
+  const products = productsData?.results || []
+  const currentProduct = products.find(p => p.code === fuelUpper)
+
+  // Log products for debugging
+  if (typeof window !== 'undefined' && productsData) {
+    console.log('Products Data:', {
+      productsData,
+      products,
+      productsLength: products.length,
+      productCodes: products.map((p: Product) => p.code)
+    })
   }
 
-  // Mock data - replace with actual API calls
-  // All tanks across all products
-  const allMockTanks: Tank[] = [
-    // PMS Tanks (Multiple tanks)
-    {
-      id: 1,
-      tank_number: 'PMS-T-001',
-      tank_name: 'PMS Main Storage Tank A',
-      product: 1,
-      product_name: 'PMS',
-      capacity: 50000,
-      current_level: 38500,
-      minimum_level: 5000,
-      maximum_level: 48000,
-      tank_location: 'North Section',
-      tank_type: 'underground',
-      installation_date: '2020-01-15',
-      last_calibration_date: '2025-01-10',
-      status: 'active',
-      linked_pumps: [1, 2, 3],
-      linked_pump_names: ['PMS Pump 1', 'PMS Pump 2', 'PMS Pump 3'],
-    },
-    {
-      id: 2,
-      tank_number: 'PMS-T-002',
-      tank_name: 'PMS Main Storage Tank B',
-      product: 1,
-      product_name: 'PMS',
-      capacity: 50000,
-      current_level: 12000,
-      minimum_level: 5000,
-      maximum_level: 48000,
-      tank_location: 'South Section',
-      tank_type: 'underground',
-      installation_date: '2020-01-15',
-      last_calibration_date: '2025-01-10',
-      status: 'active',
-      linked_pumps: [4, 5],
-      linked_pump_names: ['PMS Pump 4', 'PMS Pump 5'],
-    },
-    {
-      id: 3,
-      tank_number: 'PMS-T-003',
-      tank_name: 'PMS Reserve Tank',
-      product: 1,
-      product_name: 'PMS',
-      capacity: 30000,
-      current_level: 28500,
-      minimum_level: 3000,
-      maximum_level: 28500,
-      tank_location: 'East Section',
-      tank_type: 'underground',
-      installation_date: '2021-06-20',
-      last_calibration_date: '2025-02-01',
-      status: 'active',
-      linked_pumps: [6],
-      linked_pump_names: ['PMS Pump 6'],
-    },
-    // AGO Tank (Single tank)
-    {
-      id: 4,
-      tank_number: 'AGO-T-001',
-      tank_name: 'AGO Main Storage Tank',
-      product: 2,
-      product_name: 'AGO',
-      capacity: 45000,
-      current_level: 32000,
-      minimum_level: 4500,
-      maximum_level: 43000,
-      tank_location: 'Central Section',
-      tank_type: 'underground',
-      installation_date: '2020-03-20',
-      last_calibration_date: '2025-01-15',
-      status: 'active',
-      linked_pumps: [7, 8, 9],
-      linked_pump_names: ['AGO Pump 1', 'AGO Pump 2', 'AGO Pump 3'],
-    },
-    // DPK Tank (Single tank)
-    {
-      id: 5,
-      tank_number: 'DPK-T-001',
-      tank_name: 'DPK Main Storage Tank',
-      product: 3,
-      product_name: 'DPK',
-      capacity: 35000,
-      current_level: 18000,
-      minimum_level: 3500,
-      maximum_level: 33000,
-      tank_location: 'West Section',
-      tank_type: 'underground',
-      installation_date: '2020-05-10',
-      last_calibration_date: '2025-02-05',
-      status: 'active',
-      linked_pumps: [10, 11],
-      linked_pump_names: ['DPK Pump 1', 'DPK Pump 2'],
-    },
-    // LPG Tanks (Can have multiple)
-    {
-      id: 6,
-      tank_number: 'LPG-T-001',
-      tank_name: 'LPG Main Storage Tank',
-      product: 4,
-      product_name: 'LPG',
-      capacity: 25000,
-      current_level: 21000,
-      minimum_level: 2500,
-      maximum_level: 24000,
-      tank_location: 'LPG Section A',
-      tank_type: 'surface',
-      installation_date: '2021-01-15',
-      last_calibration_date: '2025-01-20',
-      status: 'active',
-      linked_pumps: [12, 13],
-      linked_pump_names: ['LPG Dispenser 1', 'LPG Dispenser 2'],
-    },
-    {
-      id: 7,
-      tank_number: 'LPG-T-002',
-      tank_name: 'LPG Reserve Tank',
-      product: 4,
-      product_name: 'LPG',
-      capacity: 15000,
-      current_level: 8500,
-      minimum_level: 1500,
-      maximum_level: 14500,
-      tank_location: 'LPG Section B',
-      tank_type: 'surface',
-      installation_date: '2022-08-20',
-      last_calibration_date: '2025-02-10',
-      status: 'active',
-      linked_pumps: [14],
-      linked_pump_names: ['LPG Dispenser 3'],
-    },
-  ]
+  const isDataLoading = stationsLoading || productsLoading
 
-  // All pumps across all products
-  const allMockPumps: Pump[] = [
-    // PMS Pumps
-    { id: 1, pump_number: 'PMS-P-001', pump_name: 'PMS Pump 1', product: 1 },
-    { id: 2, pump_number: 'PMS-P-002', pump_name: 'PMS Pump 2', product: 1 },
-    { id: 3, pump_number: 'PMS-P-003', pump_name: 'PMS Pump 3', product: 1 },
-    { id: 4, pump_number: 'PMS-P-004', pump_name: 'PMS Pump 4', product: 1 },
-    { id: 5, pump_number: 'PMS-P-005', pump_name: 'PMS Pump 5', product: 1 },
-    { id: 6, pump_number: 'PMS-P-006', pump_name: 'PMS Pump 6', product: 1 },
-    // AGO Pumps
-    { id: 7, pump_number: 'AGO-P-001', pump_name: 'AGO Pump 1', product: 2 },
-    { id: 8, pump_number: 'AGO-P-002', pump_name: 'AGO Pump 2', product: 2 },
-    { id: 9, pump_number: 'AGO-P-003', pump_name: 'AGO Pump 3', product: 2 },
-    // DPK Pumps
-    { id: 10, pump_number: 'DPK-P-001', pump_name: 'DPK Pump 1', product: 3 },
-    { id: 11, pump_number: 'DPK-P-002', pump_name: 'DPK Pump 2', product: 3 },
-    // LPG Dispensers
-    { id: 12, pump_number: 'LPG-D-001', pump_name: 'LPG Dispenser 1', product: 4 },
-    { id: 13, pump_number: 'LPG-D-002', pump_name: 'LPG Dispenser 2', product: 4 },
-    { id: 14, pump_number: 'LPG-D-003', pump_name: 'LPG Dispenser 3', product: 4 },
-  ]
-
-  // Map fuel type to product ID
-  const getProductId = () => {
-    const fuelLower = String(fuel).toLowerCase()
-    switch (fuelLower) {
-      case 'pms': return 1
-      case 'ago': return 2
-      case 'dpk': return 3
-      case 'lpg': return 4
-      default: return 1
-    }
+  // Debug log
+  if (typeof window !== 'undefined') {
+    console.log('Debug - Tank Page:', {
+      stationCode,
+      fuelUpper,
+      stationId,
+      currentProduct,
+      isDataLoading,
+      productsCount: products.length
+    })
   }
 
-  const currentProductId = getProductId()
-  const productName = getProductName()
+  // Get tanks for this station and product
+  const { data: tanksData, isLoading: tanksLoading } = useQuery({
+    queryKey: ['tanks', stationId, currentProduct?.id],
+    queryFn: () => stationApi.getTanks({
+      station: stationId,
+      product: currentProduct?.id,
+    }),
+    enabled: !!stationId && !!currentProduct,
+  })
 
-  // Filter tanks and pumps by current fuel type
-  const tanks = allMockTanks.filter(tank => tank.product === currentProductId)
-  const pumps = allMockPumps.filter(pump => pump.product === currentProductId)
+  const tanks = tanksData?.results || []
+
+  // Create tank mutation
+  const createTankMutation = useMutation({
+    mutationFn: (data: Partial<Tank>) => stationApi.createTank(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tanks'] })
+      toast.success('Tank created successfully')
+      setDialogOpen(false)
+      setForm(emptyForm)
+    },
+    onError: (error: any) => {
+      toast.error(error.detail || 'Failed to create tank')
+    },
+  })
+
+  // Update tank mutation
+  const updateTankMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: Partial<Tank> }) =>
+      stationApi.updateTank(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tanks'] })
+      toast.success('Tank updated successfully')
+      setDialogOpen(false)
+      setSelectedTank(null)
+      setForm(emptyForm)
+    },
+    onError: (error: any) => {
+      toast.error(error.detail || 'Failed to update tank')
+    },
+  })
+
+  // Delete tank mutation
+  const deleteTankMutation = useMutation({
+    mutationFn: (id: number) => stationApi.deleteTank(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tanks'] })
+      toast.success('Tank deleted successfully')
+    },
+    onError: (error: any) => {
+      toast.error(error.detail || 'Failed to delete tank')
+    },
+  })
+
+  const productName = currentProduct?.name || fuelUpper
 
   const summary = useMemo(() => {
     let totalCapacity = 0
@@ -275,10 +184,14 @@ export default function TankManagementPage() {
     let lowLevelTanks = 0
 
     tanks.forEach((tank) => {
-      totalCapacity += tank.capacity
-      totalCurrentLevel += tank.current_level
+      const capacity = Number(tank.capacity) || 0
+      const currentLevel = Number(tank.current_level) || 0
+      const minLevel = Number(tank.min_level) || 0
+
+      totalCapacity += capacity
+      totalCurrentLevel += currentLevel
       if (tank.status === 'active') activeTanks++
-      if (tank.current_level <= tank.minimum_level) lowLevelTanks++
+      if (currentLevel <= minLevel) lowLevelTanks++
     })
 
     const utilizationRate = totalCapacity > 0 ? (totalCurrentLevel / totalCapacity) * 100 : 0
@@ -289,8 +202,8 @@ export default function TankManagementPage() {
   const openCreate = () => {
     setForm({
       ...emptyForm,
-      tank_number: `${productName}-T-${String(tanks.length + 1).padStart(3, '0')}`,
-      product: String(currentProductId),
+      tank_number: `Tank ${tanks.length + 1}`,
+      product: String(currentProduct?.id || ''),
     })
     setSelectedTank(null)
     setDialogOpen(true)
@@ -299,90 +212,66 @@ export default function TankManagementPage() {
   const openEdit = (tank: Tank) => {
     setForm({
       tank_number: tank.tank_number,
-      tank_name: tank.tank_name,
       product: String(tank.product),
       capacity: String(tank.capacity),
       current_level: String(tank.current_level),
-      minimum_level: String(tank.minimum_level),
-      maximum_level: String(tank.maximum_level),
-      tank_location: tank.tank_location,
-      tank_type: tank.tank_type,
-      installation_date: tank.installation_date,
-      last_calibration_date: tank.last_calibration_date,
+      min_level: String(tank.min_level),
+      last_calibrated: tank.last_calibrated || '',
       status: tank.status,
-      linked_pumps: tank.linked_pumps,
     })
     setSelectedTank(tank)
     setDialogOpen(true)
   }
 
-  const openLinkPumps = (tank: Tank) => {
-    setSelectedTank(tank)
-    setForm({
-      ...form,
-      linked_pumps: tank.linked_pumps,
-    })
-    setLinkPumpsDialogOpen(true)
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const payload = {
+    if (!stationId) {
+      toast.error(`Station not found for code: ${stationCode}`)
+      console.error('Station ID missing:', { stationCode, stationsData })
+      return
+    }
+
+    if (!currentProduct) {
+      toast.error(`Product not found for fuel type: ${fuelUpper}. Available products: ${products.map((p: Product) => p.code).join(', ')}`)
+      console.error('Product missing:', { fuelUpper, products })
+      return
+    }
+
+    const payload: Partial<Tank> = {
+      station: stationId,
       tank_number: form.tank_number,
-      tank_name: form.tank_name,
-      product: Number(form.product),
-      capacity: parseFloat(form.capacity),
-      current_level: parseFloat(form.current_level),
-      minimum_level: parseFloat(form.minimum_level),
-      maximum_level: parseFloat(form.maximum_level),
-      tank_location: form.tank_location,
-      tank_type: form.tank_type,
-      installation_date: form.installation_date,
-      last_calibration_date: form.last_calibration_date,
+      product: currentProduct.id,
+      capacity: form.capacity,
+      current_level: form.current_level,
+      min_level: form.min_level,
+      last_calibrated: form.last_calibrated || undefined,
       status: form.status,
-      linked_pumps: form.linked_pumps,
     }
 
-    try {
-      // await createMutation.mutateAsync(payload)
-      addToast({
-        type: 'success',
-        title: 'Success',
-        message: selectedTank ? 'Tank updated successfully' : 'Tank created successfully'
+    if (selectedTank) {
+      updateTankMutation.mutate({
+        id: selectedTank.id,
+        data: payload,
       })
-      setDialogOpen(false)
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'Error', message: extractErrorMessage(err) })
+    } else {
+      createTankMutation.mutate(payload)
     }
-  }
-
-  const handleLinkPumps = async () => {
-    try {
-      // await updateMutation.mutateAsync({ id: selectedTank?.id, linked_pumps: form.linked_pumps })
-      addToast({ type: 'success', title: 'Success', message: 'Pumps linked successfully' })
-      setLinkPumpsDialogOpen(false)
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'Error', message: extractErrorMessage(err) })
-    }
-  }
-
-  const togglePumpLink = (pumpId: number) => {
-    setForm((prev) => ({
-      ...prev,
-      linked_pumps: prev.linked_pumps.includes(pumpId)
-        ? prev.linked_pumps.filter((id) => id !== pumpId)
-        : [...prev.linked_pumps, pumpId],
-    }))
   }
 
   const getTankLevelPercentage = (tank: Tank) => {
-    return (tank.current_level / tank.capacity) * 100
+    const capacity = Number(tank.capacity) || 1
+    const currentLevel = Number(tank.current_level) || 0
+    return (currentLevel / capacity) * 100
   }
 
   const getTankLevelColor = (tank: Tank) => {
     const percentage = getTankLevelPercentage(tank)
-    if (percentage <= (tank.minimum_level / tank.capacity) * 100) return 'bg-red-500'
+    const capacity = Number(tank.capacity) || 1
+    const minLevel = Number(tank.min_level) || 0
+    const minPercentage = (minLevel / capacity) * 100
+
+    if (percentage <= minPercentage) return 'bg-red-500'
     if (percentage <= 30) return 'bg-orange-500'
     if (percentage <= 70) return 'bg-yellow-500'
     return 'bg-green-500'
@@ -410,9 +299,18 @@ export default function TankManagementPage() {
               </p>
             </div>
           </div>
-          <Button onClick={openCreate}>
-            <Plus className="w-4 h-4 mr-2" />
-            Add Tank
+          <Button onClick={openCreate} disabled={isDataLoading}>
+            {isDataLoading ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Loading...
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4 mr-2" />
+                Add Tank
+              </>
+            )}
           </Button>
         </div>
 
@@ -423,7 +321,7 @@ export default function TankManagementPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Total Capacity</p>
-                  <p className="text-2xl font-bold text-gray-900">{formatNumber(summary.totalCapacity)} L</p>
+                  <p className="text-2xl font-bold text-gray-900">{formatNumber(summary.totalCapacity)} {unit}</p>
                 </div>
                 <div className="p-3 bg-blue-100 rounded-lg">
                   <Fuel className="w-6 h-6 text-blue-600" />
@@ -437,7 +335,7 @@ export default function TankManagementPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Current Volume</p>
-                  <p className="text-2xl font-bold text-green-600">{formatNumber(summary.totalCurrentLevel)} L</p>
+                  <p className="text-2xl font-bold text-green-600">{formatNumber(summary.totalCurrentLevel)} {unit}</p>
                   <p className="text-xs text-gray-500 mt-1">{summary.utilizationRate.toFixed(1)}% utilized</p>
                 </div>
                 <div className="p-3 bg-green-100 rounded-lg">
@@ -482,15 +380,17 @@ export default function TankManagementPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {tanks.map((tank) => {
             const levelPercentage = getTankLevelPercentage(tank)
-            const isLowLevel = tank.current_level <= tank.minimum_level
+            const currentLevel = Number(tank.current_level) || 0
+            const minLevel = Number(tank.min_level) || 0
+            const isLowLevel = currentLevel <= minLevel
 
             return (
               <Card key={tank.id} className={`${isLowLevel ? 'border-red-300 border-2' : ''}`}>
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <CardTitle className="text-lg">{tank.tank_name}</CardTitle>
-                      <p className="text-sm text-gray-500">{tank.tank_number}</p>
+                      <CardTitle className="text-lg">{tank.tank_number}</CardTitle>
+                      <p className="text-sm text-gray-500">{tank.product_name || productName}</p>
                     </div>
                     {getStatusBadge(tank.status)}
                   </div>
@@ -548,32 +448,30 @@ export default function TankManagementPage() {
                       {/* Volume Label */}
                       <div className="absolute bottom-0 left-0 right-0 text-center">
                         <span className="text-xs font-medium text-gray-600">
-                          {formatNumber(tank.current_level)} L
+                          {formatNumber(currentLevel)} {unit}
                         </span>
                       </div>
                     </div>
 
                     {/* Capacity Info Bar */}
                     <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
-                      <span>Min: {formatNumber(tank.minimum_level)}L</span>
-                      <span>Max: {formatNumber(tank.capacity)}L</span>
+                      <span>Min: {formatNumber(minLevel)} {unit}</span>
+                      <span>Max: {formatNumber(Number(tank.capacity))} {unit}</span>
                     </div>
                   </div>
 
                   {/* Tank Details */}
                   <div className="space-y-2 text-sm">
                     <div className="flex items-center justify-between">
-                      <span className="text-gray-600">Type:</span>
-                      <span className="font-medium capitalize">{tank.tank_type}</span>
+                      <span className="text-gray-600">Capacity:</span>
+                      <span className="font-medium">{formatNumber(Number(tank.capacity))} {unit}</span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-600">Location:</span>
-                      <span className="font-medium">{tank.tank_location}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-600">Linked Pumps:</span>
-                      <span className="font-medium">{tank.linked_pumps.length} pumps</span>
-                    </div>
+                    {tank.last_calibrated && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-gray-600">Last Calibrated:</span>
+                        <span className="font-medium">{new Date(tank.last_calibrated).toLocaleDateString()}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Alerts */}
@@ -581,7 +479,7 @@ export default function TankManagementPage() {
                     <div className="flex items-center gap-2 p-2 bg-red-50 border border-red-200 rounded">
                       <AlertTriangle className="w-4 h-4 text-red-600" />
                       <span className="text-xs text-red-700 font-medium">
-                        Below minimum level ({formatNumber(tank.minimum_level)} L)
+                        Below minimum level ({formatNumber(minLevel)} {unit})
                       </span>
                     </div>
                   )}
@@ -591,10 +489,6 @@ export default function TankManagementPage() {
                     <Button onClick={() => openEdit(tank)} variant="outline" className="flex-1 text-sm">
                       <Settings className="w-3 h-3 mr-1" />
                       Edit
-                    </Button>
-                    <Button onClick={() => openLinkPumps(tank)} variant="outline" className="flex-1 text-sm">
-                      <Link2 className="w-3 h-3 mr-1" />
-                      Link Pumps
                     </Button>
                   </div>
                 </CardContent>
@@ -613,72 +507,65 @@ export default function TankManagementPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Tank</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Location</TableHead>
+                    <TableHead>Tank Number</TableHead>
                     <TableHead className="text-right">Capacity</TableHead>
                     <TableHead className="text-right">Current Level</TableHead>
                     <TableHead className="text-right">Min Level</TableHead>
                     <TableHead className="text-right">Utilization</TableHead>
-                    <TableHead>Linked Pumps</TableHead>
+                    <TableHead>Last Calibrated</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {tanks.map((tank) => (
-                    <TableRow key={tank.id}>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{tank.tank_name}</div>
-                          <div className="text-sm text-gray-500">{tank.tank_number}</div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="capitalize">{tank.tank_type}</TableCell>
-                      <TableCell>{tank.tank_location}</TableCell>
-                      <TableCell className="text-right">{formatNumber(tank.capacity)} L</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-3">
-                          {/* Mini Tank Visual */}
-                          <div className="relative w-8 h-12 flex items-end">
-                            <div className="relative w-full h-10 bg-gradient-to-r from-gray-200 to-gray-300 rounded-t border border-gray-400 overflow-hidden">
-                              <div
-                                className={`absolute bottom-0 left-0 right-0 transition-all duration-500 ${getTankLevelColor(tank)} opacity-80`}
-                                style={{ height: `${getTankLevelPercentage(tank)}%` }}
-                              />
-                            </div>
-                            <div className="absolute bottom-0 w-full h-2 bg-gray-500 rounded-b border border-gray-600" />
+                  {tanks.map((tank) => {
+                    const capacity = Number(tank.capacity) || 0
+                    const currentLevel = Number(tank.current_level) || 0
+                    const minLevel = Number(tank.min_level) || 0
+                    const isLow = currentLevel <= minLevel
+
+                    return (
+                      <TableRow key={tank.id}>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{tank.tank_number}</div>
+                            <div className="text-sm text-gray-500">{tank.product_name || productName}</div>
                           </div>
-                          <span className={tank.current_level <= tank.minimum_level ? 'text-red-600 font-bold' : ''}>
-                            {formatNumber(tank.current_level)} L
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right text-gray-500">{formatNumber(tank.minimum_level)} L</TableCell>
-                      <TableCell className="text-right">
-                        <span className="font-medium">{getTankLevelPercentage(tank).toFixed(1)}%</span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-sm">
-                          {tank.linked_pump_names && tank.linked_pump_names.length > 0
-                            ? tank.linked_pump_names.slice(0, 2).join(', ') +
-                              (tank.linked_pump_names.length > 2 ? ` +${tank.linked_pump_names.length - 2}` : '')
-                            : 'None'}
-                        </div>
-                      </TableCell>
-                      <TableCell>{getStatusBadge(tank.status)}</TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
+                        </TableCell>
+                        <TableCell className="text-right">{formatNumber(capacity)} {unit}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-3">
+                            {/* Mini Tank Visual */}
+                            <div className="relative w-8 h-12 flex items-end">
+                              <div className="relative w-full h-10 bg-gradient-to-r from-gray-200 to-gray-300 rounded-t border border-gray-400 overflow-hidden">
+                                <div
+                                  className={`absolute bottom-0 left-0 right-0 transition-all duration-500 ${getTankLevelColor(tank)} opacity-80`}
+                                  style={{ height: `${getTankLevelPercentage(tank)}%` }}
+                                />
+                              </div>
+                              <div className="absolute bottom-0 w-full h-2 bg-gray-500 rounded-b border border-gray-600" />
+                            </div>
+                            <span className={isLow ? 'text-red-600 font-bold' : ''}>
+                              {formatNumber(currentLevel)} {unit}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right text-gray-500">{formatNumber(minLevel)} {unit}</TableCell>
+                        <TableCell className="text-right">
+                          <span className="font-medium">{getTankLevelPercentage(tank).toFixed(1)}%</span>
+                        </TableCell>
+                        <TableCell>
+                          {tank.last_calibrated ? new Date(tank.last_calibrated).toLocaleDateString() : 'N/A'}
+                        </TableCell>
+                        <TableCell>{getStatusBadge(tank.status)}</TableCell>
+                        <TableCell>
                           <Button onClick={() => openEdit(tank)} variant="outline" size="sm">
                             Edit
                           </Button>
-                          <Button onClick={() => openLinkPumps(tank)} variant="outline" size="sm">
-                            <Link2 className="w-3 h-3" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -688,7 +575,7 @@ export default function TankManagementPage() {
 
       {/* Create/Edit Tank Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{selectedTank ? 'Edit Tank' : 'Create New Tank'}</DialogTitle>
           </DialogHeader>
@@ -699,101 +586,51 @@ export default function TankManagementPage() {
                 <Input
                   value={form.tank_number}
                   onChange={(e) => setForm({ ...form, tank_number: e.target.value })}
-                  placeholder="T-001"
+                  placeholder="Tank 1"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Tank Name *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Product</label>
                 <Input
-                  value={form.tank_name}
-                  onChange={(e) => setForm({ ...form, tank_name: e.target.value })}
-                  placeholder="Main Storage Tank A"
-                  required
+                  value={productName}
+                  disabled
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Tank Type *</label>
-                <Select value={form.tank_type} onValueChange={(val) => setForm({ ...form, tank_type: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TANK_TYPES.map((type) => (
-                      <SelectItem key={type.value} value={type.value}>
-                        {type.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Location *</label>
-                <Input
-                  value={form.tank_location}
-                  onChange={(e) => setForm({ ...form, tank_location: e.target.value })}
-                  placeholder="North Section"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Capacity (Liters) *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Capacity ({unit}) *</label>
                 <Input
                   type="number"
                   step="0.01"
                   value={form.capacity}
                   onChange={(e) => setForm({ ...form, capacity: e.target.value })}
-                  placeholder="50000"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Current Level (Liters) *</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={form.current_level}
-                  onChange={(e) => setForm({ ...form, current_level: e.target.value })}
-                  placeholder="38500"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Minimum Level (Liters) *</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={form.minimum_level}
-                  onChange={(e) => setForm({ ...form, minimum_level: e.target.value })}
                   placeholder="5000"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Maximum Level (Liters) *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Current Level ({unit}) *</label>
                 <Input
                   type="number"
                   step="0.01"
-                  value={form.maximum_level}
-                  onChange={(e) => setForm({ ...form, maximum_level: e.target.value })}
-                  placeholder="48000"
+                  value={form.current_level}
+                  onChange={(e) => setForm({ ...form, current_level: e.target.value })}
+                  placeholder="0"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Installation Date *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Minimum Level ({unit}) *</label>
                 <Input
-                  type="date"
-                  value={form.installation_date}
-                  onChange={(e) => setForm({ ...form, installation_date: e.target.value })}
+                  type="number"
+                  step="0.01"
+                  value={form.min_level}
+                  onChange={(e) => setForm({ ...form, min_level: e.target.value })}
+                  placeholder="500"
                   required
                 />
               </div>
@@ -802,14 +639,14 @@ export default function TankManagementPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Last Calibration Date</label>
                 <Input
                   type="date"
-                  value={form.last_calibration_date}
-                  onChange={(e) => setForm({ ...form, last_calibration_date: e.target.value })}
+                  value={form.last_calibrated}
+                  onChange={(e) => setForm({ ...form, last_calibrated: e.target.value })}
                 />
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Status *</label>
-                <Select value={form.status} onValueChange={(val) => setForm({ ...form, status: val as 'active' | 'inactive' | 'maintenance' })}>
+                <Select value={form.status} onValueChange={(val) => setForm({ ...form, status: val as 'active' | 'inactive' | 'faulty' | 'maintenance' })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
@@ -828,71 +665,18 @@ export default function TankManagementPage() {
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit">
-                {selectedTank ? 'Update Tank' : 'Create Tank'}
+              <Button type="submit" disabled={createTankMutation.isPending || updateTankMutation.isPending}>
+                {createTankMutation.isPending || updateTankMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    {selectedTank ? 'Updating...' : 'Creating...'}
+                  </>
+                ) : (
+                  selectedTank ? 'Update Tank' : 'Create Tank'
+                )}
               </Button>
             </DialogFooter>
           </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Link Pumps Dialog */}
-      <Dialog open={linkPumpsDialogOpen} onOpenChange={setLinkPumpsDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Link Pumps to {selectedTank?.tank_name}</DialogTitle>
-          </DialogHeader>
-          <div className="py-4">
-            <p className="text-sm text-gray-600 mb-4">
-              Select the pumps that draw fuel from this tank. You can select multiple pumps.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {pumps.map((pump) => {
-                const isLinked = form.linked_pumps.includes(pump.id)
-                return (
-                  <div
-                    key={pump.id}
-                    onClick={() => togglePumpLink(pump.id)}
-                    className={`p-4 border rounded-lg cursor-pointer transition-all ${
-                      isLinked
-                        ? 'border-blue-500 bg-blue-50'
-                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-medium">{pump.pump_name}</div>
-                        <div className="text-sm text-gray-500">{pump.pump_number}</div>
-                      </div>
-                      <div
-                        className={`w-5 h-5 rounded border-2 flex items-center justify-center ${
-                          isLinked ? 'bg-blue-500 border-blue-500' : 'border-gray-300'
-                        }`}
-                      >
-                        {isLinked && (
-                          <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                            <path
-                              fillRule="evenodd"
-                              d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setLinkPumpsDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleLinkPumps}>
-              Save Links ({form.linked_pumps.length} pumps selected)
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </AppLayout>

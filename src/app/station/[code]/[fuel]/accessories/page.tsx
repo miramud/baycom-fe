@@ -158,7 +158,7 @@ export default function AccessoriesPage() {
       accessory_item: parseInt(formData.get('accessory_item') as string),
       date: formData.get('date') as string,
       time: formData.get('time') as string,
-      transaction_type: formData.get('transaction_type') as string,
+      transaction_type: formData.get('transaction_type') as 'sale' | 'return' | 'restock' | 'damage',
       quantity: parseInt(formData.get('quantity') as string),
       unit_price: formData.get('unit_price') as string,
       deposit_amount: formData.get('deposit_amount') as string || '0',

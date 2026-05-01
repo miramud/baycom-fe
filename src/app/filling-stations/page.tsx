@@ -14,6 +14,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { StationWizard } from '@/components/stations/StationWizard'
+import stationApi from '@/lib/station-api'
 import {
   Building2,
   Plus,
@@ -73,10 +75,12 @@ export default function FillingStationsPage() {
   // State
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [wizardOpen, setWizardOpen] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingStation, setEditingStation] = useState<FillingStation | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<FillingStation | null>(null)
+  const [isCreatingStation, setIsCreatingStation] = useState(false)
 
   // API - Using stations endpoint
   const params = useMemo(() => {
@@ -90,20 +94,6 @@ export default function FillingStationsPage() {
   const updateMutation = useApiUpdate<FillingStation>('stations/', 'stations')
   const deleteMutation = useApiDelete('stations/', 'stations')
 
-  const rawStations = data?.results ?? []
-  const totalCount = data?.count ?? 0
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE)
-
-  // Transform backend data to display format
-  const stations = rawStations.map((station) => ({
-    ...station,
-    name: station.business_unit_name || '',
-    code: station.station_code || '',
-    location: station.location_coordinates || '',
-    is_active: station.status === 'active',
-    products: getStationProducts(station),
-  }))
-
   // Helper to determine products from capacities
   function getStationProducts(station: FillingStation): string[] {
     const products: string[] = []
@@ -114,28 +104,104 @@ export default function FillingStationsPage() {
     return products
   }
 
+  const totalCount = data?.count ?? 0
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE)
+
+  // Transform backend data to display format - memoized to prevent infinite renders
+  const stations = useMemo(() => {
+    const rawStations = data?.results ?? []
+    return rawStations.map((station) => ({
+      ...station,
+      name: station.business_unit_name || '',
+      code: station.station_code || '',
+      location: station.location_coordinates || '',
+      is_active: station.status === 'active',
+      products: getStationProducts(station),
+    }))
+  }, [data])
+
   // Stats
   const activeCount = stations.filter((s) => s.is_active).length
   const inactiveCount = stations.filter((s) => !s.is_active).length
 
   // Handlers
   const openCreate = () => {
-    setEditingStation(null)
-    setForm(emptyForm)
-    setDialogOpen(true)
+    setWizardOpen(true)
   }
 
-  const openEdit = (station: FillingStation) => {
+  const openEdit = async (station: FillingStation) => {
     setEditingStation(station)
-    setForm({
-      name: station.name || station.business_unit_name || '',
-      code: station.code || station.station_code || '',
-      location: station.location || station.location_coordinates || '',
-      description: '',
-      is_active: station.is_active || station.status === 'active' ? 'true' : 'false',
-      products: station.products || [],
-    })
-    setDialogOpen(true)
+    setIsCreatingStation(true) // Show loading state
+
+    try {
+      // Fetch existing tanks and pumps for this station
+      const [tanksResponse, pumpsResponse, productsResponse] = await Promise.all([
+        stationApi.getTanks({ station: station.id }),
+        stationApi.getPumps({ station: station.id }),
+        stationApi.getProducts?.() || Promise.resolve({ results: [] })
+      ])
+
+      const tanks = tanksResponse.results || []
+      const pumps = pumpsResponse.results || []
+      const products = Array.isArray(productsResponse) ? productsResponse : (productsResponse.results || [])
+
+      // Group tanks and pumps by fuel type
+      const fuelConfigs: Record<string, any> = {}
+
+      // Initialize all fuel types
+      const FUEL_TYPES = ['PMS', 'AGO', 'LPG', 'DPK']
+      FUEL_TYPES.forEach(fuelCode => {
+        fuelConfigs[fuelCode] = {
+          fuelType: fuelCode,
+          enabled: false,
+          tanks: [],
+          pumps: []
+        }
+      })
+
+      // Populate tanks
+      tanks.forEach((tank: any) => {
+        const fuelCode = tank.product_code || products.find((p: any) => p.id === tank.product)?.code
+        if (fuelCode && fuelConfigs[fuelCode]) {
+          fuelConfigs[fuelCode].enabled = true
+          fuelConfigs[fuelCode].tanks.push({
+            id: `tank-${tank.id}`,
+            tankNumber: tank.tank_number,
+            capacity: tank.capacity?.toString() || '0',
+            minLevel: tank.min_level?.toString() || '0'
+          })
+        }
+      })
+
+      // Populate pumps
+      pumps.forEach((pump: any) => {
+        const fuelCode = pump.product_code || products.find((p: any) => p.id === pump.product)?.code
+        if (fuelCode && fuelConfigs[fuelCode]) {
+          fuelConfigs[fuelCode].pumps.push({
+            id: `pump-${pump.id}`,
+            pumpNumber: pump.pump_number,
+            nozzleCount: pump.nozzle_count || 1,
+            connectedTanks: [] // We'll need to add tank connection logic if stored in backend
+          })
+        }
+      })
+
+      setEditingStation({
+        ...station,
+        _fuelConfigs: fuelConfigs
+      } as any)
+
+      setWizardOpen(true)
+    } catch (error) {
+      console.error('Error loading station data:', error)
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: 'Failed to load station data for editing'
+      })
+    } finally {
+      setIsCreatingStation(false)
+    }
   }
 
   const toggleProduct = (productCode: string) => {
@@ -235,6 +301,193 @@ export default function FillingStationsPage() {
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value)
     setPage(1)
+  }
+
+  const handleWizardSubmit = async (wizardData: any) => {
+    setIsCreatingStation(true)
+    try {
+      // Step 1: Get products from API to map fuel codes to product IDs
+      const productsResponse = await stationApi.getProducts?.() || { results: [] }
+      const products = Array.isArray(productsResponse) ? productsResponse : (productsResponse.results || [])
+
+      const productMap: Record<string, number> = {}
+      products.forEach((p: any) => {
+        productMap[p.code] = p.id
+      })
+
+      // Step 2: Create the station with basic info
+      const enabledFuels = Object.values(wizardData.fuelConfigs).filter((c: any) => c.enabled) as Array<{
+        fuelType: string
+        enabled: boolean
+        tanks: Array<{ id: string; tankNumber: string; capacity: string; minLevel: string }>
+        pumps: Array<{ id: string; pumpNumber: string; nozzleCount: number; connectedTanks: string[] }>
+      }>
+
+      const stationPayload: any = {
+        name: wizardData.businessUnitName,
+        code: wizardData.stationCode,
+        station_code: wizardData.stationCode,
+        station_type: wizardData.stationType,
+        location: wizardData.locationCoordinates,
+        status: 'active',
+        manager_name: wizardData.managerName,
+        manager_phone: wizardData.managerPhone || '0000000000',
+      }
+
+      // Set capacities based on enabled fuels and tanks
+      enabledFuels.forEach((config) => {
+        const totalCapacity = config.tanks.reduce((sum: number, tank) => {
+          return sum + parseFloat(tank.capacity || '0')
+        }, 0)
+        const capacityField = `capacity_${config.fuelType.toLowerCase()}`
+        stationPayload[capacityField] = totalCapacity.toString()
+      })
+
+      // Create or update the station
+      let stationId: number
+      if (editingStation) {
+        // Update existing station
+        await updateMutation.mutateAsync({ id: editingStation.id, data: stationPayload })
+        stationId = editingStation.id
+      } else {
+        // Create new station
+        const createdStation = await createMutation.mutateAsync(stationPayload)
+        stationId = createdStation.id
+      }
+
+      // Step 3: Handle tanks for each enabled fuel
+      const createdTanks: Record<string, Record<string, any>> = {}
+
+      // If editing, fetch existing tanks and pumps to track what to update/delete
+      let existingTanks: any[] = []
+      let existingPumps: any[] = []
+
+      if (editingStation) {
+        const [tanksResponse, pumpsResponse] = await Promise.all([
+          stationApi.getTanks({ station: stationId }),
+          stationApi.getPumps({ station: stationId })
+        ])
+        existingTanks = tanksResponse.results || []
+        existingPumps = pumpsResponse.results || []
+      }
+
+      // Track which existing tanks/pumps we've updated (to know which to delete)
+      const updatedTankIds = new Set<number>()
+      const updatedPumpIds = new Set<number>()
+
+      for (const config of enabledFuels) {
+        const fuelCode = config.fuelType
+        const productId = productMap[fuelCode]
+
+        if (!productId) {
+          console.warn(`Product ${fuelCode} not found in system`)
+          continue
+        }
+
+        createdTanks[fuelCode] = {}
+
+        for (const tank of config.tanks) {
+          const tankPayload = {
+            station: stationId,
+            product: productId,
+            tank_number: tank.tankNumber,
+            capacity: tank.capacity,
+            min_level: tank.minLevel,
+            current_level: '0',
+            status: 'active' as const,
+          }
+
+          // Check if this is an existing tank (id starts with 'tank-{dbId}')
+          const isExistingTank = tank.id.startsWith('tank-')
+
+          if (isExistingTank && editingStation) {
+            // Extract database ID from 'tank-123' format
+            const dbId = parseInt(tank.id.replace('tank-', ''))
+
+            // Update existing tank
+            const updatedTank = await stationApi.updateTank(dbId, tankPayload)
+            createdTanks[fuelCode][tank.id] = updatedTank
+            updatedTankIds.add(dbId)
+          } else {
+            // Create new tank
+            const createdTank = await stationApi.createTank(tankPayload)
+            createdTanks[fuelCode][tank.id] = createdTank
+            if (editingStation) updatedTankIds.add(createdTank.id)
+          }
+        }
+      }
+
+      // Delete tanks that were removed (exist in DB but not in wizard)
+      if (editingStation) {
+        for (const existingTank of existingTanks) {
+          if (!updatedTankIds.has(existingTank.id)) {
+            await stationApi.deleteTank(existingTank.id)
+          }
+        }
+      }
+
+      // Step 4: Handle pumps with tank connections
+      for (const config of enabledFuels) {
+        const fuelCode = config.fuelType
+        const productId = productMap[fuelCode]
+
+        if (!productId) continue
+
+        for (const pump of config.pumps) {
+          const pumpPayload = {
+            station: stationId,
+            product: productId,
+            pump_number: pump.pumpNumber,
+            nozzle_count: pump.nozzleCount,
+            current_meter_reading: '0',
+            status: 'active' as const,
+          }
+
+          // Check if this is an existing pump (id starts with 'pump-{dbId}')
+          const isExistingPump = pump.id.startsWith('pump-')
+
+          if (isExistingPump && editingStation) {
+            // Extract database ID from 'pump-123' format
+            const dbId = parseInt(pump.id.replace('pump-', ''))
+
+            // Update existing pump
+            await stationApi.updatePump(dbId, pumpPayload)
+            updatedPumpIds.add(dbId)
+          } else {
+            // Create new pump
+            const createdPump = await stationApi.createPump(pumpPayload)
+            if (editingStation) updatedPumpIds.add(createdPump.id)
+          }
+        }
+      }
+
+      // Delete pumps that were removed (exist in DB but not in wizard)
+      if (editingStation) {
+        for (const existingPump of existingPumps) {
+          if (!updatedPumpIds.has(existingPump.id)) {
+            await stationApi.deletePump(existingPump.id)
+          }
+        }
+      }
+
+      addToast({
+        type: 'success',
+        title: editingStation ? 'Station Updated' : 'Station Created',
+        message: `${wizardData.businessUnitName} has been ${editingStation ? 'updated' : 'created'} successfully with all tanks and pumps.`
+      })
+      setWizardOpen(false)
+      setEditingStation(null)
+
+    } catch (error: any) {
+      console.error('Station creation error:', error)
+      addToast({
+        type: 'error',
+        title: editingStation ? 'Update Failed' : 'Creation Failed',
+        message: extractErrorMessage(error, 'Could not create filling station. Please try again.')
+      })
+    } finally {
+      setIsCreatingStation(false)
+    }
   }
 
   const saving = createMutation.isPending || updateMutation.isPending
@@ -590,6 +843,28 @@ export default function FillingStationsPage() {
           variant="destructive"
           onConfirm={handleDelete}
           loading={deleteMutation.isPending}
+        />
+
+        {/* Station Creation/Edit Wizard */}
+        <StationWizard
+          open={wizardOpen}
+          onOpenChange={(open) => {
+            setWizardOpen(open)
+            if (!open) setEditingStation(null) // Clear editing station when wizard closes
+          }}
+          onSubmit={handleWizardSubmit}
+          isSubmitting={isCreatingStation}
+          editMode={!!editingStation}
+          stationId={editingStation?.id}
+          initialData={editingStation ? {
+            businessUnitName: editingStation.business_unit_name || editingStation.name || '',
+            stationCode: editingStation.station_code || editingStation.code || '',
+            stationType: ((editingStation as any).station_type || 'retail') as 'retail' | 'mega',
+            locationCoordinates: editingStation.location_coordinates || editingStation.location || '',
+            managerName: (editingStation as any).manager_name || '',
+            managerPhone: (editingStation as any).manager_phone || '',
+            fuelConfigs: (editingStation as any)._fuelConfigs,
+          } : undefined}
         />
       </div>
     </AppLayout>

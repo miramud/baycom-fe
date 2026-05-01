@@ -20,8 +20,12 @@ import {
   Edit,
   Trash2,
   Loader2,
+  Upload,
+  Download,
+  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import Papa from 'papaparse'
 
 const FUEL_ICONS: Record<string, any> = {
   pms: Fuel,
@@ -64,6 +68,10 @@ export default function PumpReadingsPage() {
   const [showForm, setShowForm] = useState(false)
   const [editingReading, setEditingReading] = useState<PumpReading | null>(null)
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
+  const [showUploadDialog, setShowUploadDialog] = useState(false)
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 })
+  const [isUploading, setIsUploading] = useState(false)
 
   const stationCode = params.code as string
   const fuelType = params.fuel as string
@@ -163,7 +171,7 @@ export default function PumpReadingsPage() {
     const data = {
       pump: parseInt(formData.get('pump') as string),
       date: formData.get('date') as string,
-      shift: formData.get('shift') as string,
+      shift: formData.get('shift') as 'morning' | 'afternoon' | 'night',
       opening_meter: formData.get('opening_meter') as string,
       closing_meter: formData.get('closing_meter') as string,
       unit_price: formData.get('unit_price') as string,
@@ -187,6 +195,117 @@ export default function PumpReadingsPage() {
     if (confirm('Are you sure you want to delete this reading?')) {
       deleteMutation.mutate(id)
     }
+  }
+
+  // Download CSV template
+  const downloadTemplate = () => {
+    const template = `date,shift,pump_number,opening_meter,closing_meter,unit_price,attendant_name
+${new Date().toISOString().split('T')[0]},morning,Pump 1,1000.00,1500.00,1250.00,John Doe
+${new Date().toISOString().split('T')[0]},afternoon,Pump 1,1500.00,2000.00,1250.00,Jane Smith`
+
+    const blob = new Blob([template], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `pump-readings-template-${stationCode}-${fuelType}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('Template downloaded')
+  }
+
+  // Handle CSV file upload
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      setUploadFile(file)
+    }
+  }
+
+  // Process and upload CSV
+  const handleUploadCSV = async () => {
+    if (!uploadFile || !stationId) {
+      toast.error('Please select a file')
+      return
+    }
+
+    setIsUploading(true)
+    setUploadProgress({ current: 0, total: 0 })
+
+    Papa.parse(uploadFile, {
+      header: true,
+      skipEmptyLines: true,
+      complete: async (results: any) => {
+        const rows = results.data
+
+        if (rows.length === 0) {
+          toast.error('CSV file is empty')
+          setIsUploading(false)
+          return
+        }
+
+        setUploadProgress({ current: 0, total: rows.length })
+
+        // Find pumps by pump_number
+        const pumpMap = new Map()
+        pumps.forEach(pump => {
+          pumpMap.set(pump.pump_number.toLowerCase(), pump.id)
+        })
+
+        let successCount = 0
+        let errorCount = 0
+        const errors: string[] = []
+
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i]
+
+          try {
+            // Find pump ID
+            const pumpId = pumpMap.get(row.pump_number?.toLowerCase())
+
+            if (!pumpId) {
+              errors.push(`Row ${i + 1}: Pump "${row.pump_number}" not found`)
+              errorCount++
+              continue
+            }
+
+            const data = {
+              pump: pumpId,
+              date: row.date,
+              shift: row.shift?.toLowerCase(),
+              opening_meter: row.opening_meter,
+              closing_meter: row.closing_meter,
+              unit_price: row.unit_price,
+              attendant_name: row.attendant_name || 'Unknown',
+              recorded_by: 1, // TODO: Get from auth context
+            }
+
+            await stationApi.createPumpReading(data)
+            successCount++
+          } catch (error: any) {
+            errors.push(`Row ${i + 1}: ${error.detail || error.message || 'Failed to create reading'}`)
+            errorCount++
+          }
+
+          setUploadProgress({ current: i + 1, total: rows.length })
+        }
+
+        setIsUploading(false)
+        queryClient.invalidateQueries({ queryKey: ['pump-readings'] })
+
+        if (errorCount === 0) {
+          toast.success(`Successfully uploaded ${successCount} pump readings`)
+          setShowUploadDialog(false)
+          setUploadFile(null)
+        } else {
+          toast.error(`Uploaded ${successCount} readings with ${errorCount} errors. Check console for details.`)
+          console.error('Upload errors:', errors)
+        }
+      },
+      error: (error: any) => {
+        toast.error(`Failed to parse CSV: ${error.message}`)
+        setIsUploading(false)
+      }
+    })
   }
 
   if (!station) {
@@ -229,13 +348,22 @@ export default function PumpReadingsPage() {
               </p>
             </div>
           </div>
-          <Button onClick={() => {
-            setEditingReading(null)
-            setShowForm(!showForm)
-          }}>
-            <Plus className="w-4 h-4 mr-2" />
-            New Reading
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setShowUploadDialog(true)}
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Bulk Upload
+            </Button>
+            <Button onClick={() => {
+              setEditingReading(null)
+              setShowForm(!showForm)
+            }}>
+              <Plus className="w-4 h-4 mr-2" />
+              New Reading
+            </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
@@ -288,6 +416,115 @@ export default function PumpReadingsPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Bulk Upload Dialog */}
+        {showUploadDialog && (
+          <Card className="border-blue-200 bg-blue-50/50">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Bulk Upload Pump Readings</CardTitle>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setShowUploadDialog(false)
+                  setUploadFile(null)
+                  setUploadProgress({ current: 0, total: 0 })
+                }}
+                disabled={isUploading}
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="bg-white rounded-lg p-4 border border-gray-200">
+                <h3 className="font-semibold text-gray-900 mb-2">Instructions:</h3>
+                <ol className="list-decimal list-inside space-y-1 text-sm text-gray-600">
+                  <li>Download the CSV template below</li>
+                  <li>Fill in your pump reading data (one row per reading)</li>
+                  <li>Ensure pump_number matches exactly (e.g., "Pump 1", "Pump 2")</li>
+                  <li>Use valid shift values: morning, afternoon, or night</li>
+                  <li>Upload the completed CSV file</li>
+                </ol>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="outline"
+                  onClick={downloadTemplate}
+                  disabled={isUploading}
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Download Template
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-gray-700">
+                  Select CSV File
+                </label>
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleFileChange}
+                  disabled={isUploading}
+                  className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                />
+                {uploadFile && (
+                  <p className="text-sm text-gray-600">
+                    Selected: {uploadFile.name}
+                  </p>
+                )}
+              </div>
+
+              {isUploading && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm text-gray-600">
+                    <span>Uploading...</span>
+                    <span>{uploadProgress.current} / {uploadProgress.total}</span>
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div
+                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                      style={{
+                        width: `${uploadProgress.total > 0 ? (uploadProgress.current / uploadProgress.total) * 100 : 0}%`
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setShowUploadDialog(false)
+                    setUploadFile(null)
+                    setUploadProgress({ current: 0, total: 0 })
+                  }}
+                  disabled={isUploading}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleUploadCSV}
+                  disabled={!uploadFile || isUploading}
+                >
+                  {isUploading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4 mr-2" />
+                      Upload CSV
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* New Reading Form */}
         {showForm && (

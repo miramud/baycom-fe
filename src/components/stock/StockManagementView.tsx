@@ -15,11 +15,12 @@ import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
+import stationApi from '@/lib/station-api'
 import { ImportDialog } from '@/components/ui/ImportDialog'
 import { useQuery } from '@tanstack/react-query'
 import {
   Package, Plus, Search, Loader2, AlertTriangle, CheckCircle,
-  Truck, UserRound, Warehouse, Link2, Upload, FileText, Calendar,
+  Truck, UserRound, Warehouse, Link2, Upload, FileText, Calendar, Droplet,
 } from 'lucide-react'
 
 const PAGE_SIZE = 20
@@ -103,12 +104,30 @@ interface Driver {
   is_active: boolean
 }
 
+interface Tank {
+  id: number
+  station: number
+  product: number
+  product_name: string
+  tank_number: string
+  capacity: string
+  current_level: string
+  min_level: string
+  status: string
+}
+
 type TabKey = 'stock' | 'receipts' | 'trucks' | 'drivers'
 
 interface Props {
-  /** 'peddling' or 'trading' — filters which BUs/vehicles show. */
-  scope: 'peddling' | 'trading'
+  /** 'peddling', 'trading', or 'station' — filters which BUs/vehicles show. */
+  scope: 'peddling' | 'trading' | 'station'
   title: string
+  /** Station code (for station scope only) */
+  stationCode?: string
+  /** Fuel code (for station scope only) */
+  fuelCode?: string
+  /** Specific activity type for exact filtering (e.g., 'ago_peddling', 'pms_trading') */
+  activityType?: string
 }
 
 const UOM_CHOICES = [
@@ -132,8 +151,8 @@ const DRIVER_STATUSES = [
 
 // ── Component ────────────────────────────────────────────────────────────────
 
-export function StockManagementView({ scope, title }: Props) {
-  const accent = scope === 'peddling' ? '#D6892E' : '#780E20'
+export function StockManagementView({ scope, title, stationCode, fuelCode, activityType }: Props) {
+  const accent = scope === 'peddling' ? '#D6892E' : scope === 'trading' ? '#780E20' : '#164E20'
   const activitySuffix = `_${scope}`
 
   const [activeTab, setActiveTab] = useState<TabKey>('stock')
@@ -183,9 +202,9 @@ export function StockManagementView({ scope, title }: Props) {
           </div>
         </div>
 
-        {activeTab === 'stock' && <StockTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
-        {activeTab === 'receipts' && <ReceiptsTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
-        {activeTab === 'trucks' && <TrucksTab scope={scope} accent={accent} activitySuffix={activitySuffix} />}
+        {activeTab === 'stock' && <StockTab scope={scope} accent={accent} activitySuffix={activitySuffix} activityType={activityType} stationCode={stationCode} fuelCode={fuelCode} />}
+        {activeTab === 'receipts' && <ReceiptsTab scope={scope} accent={accent} activitySuffix={activitySuffix} activityType={activityType} stationCode={stationCode} />}
+        {activeTab === 'trucks' && <TrucksTab scope={scope} accent={accent} activitySuffix={activitySuffix} activityType={activityType} stationCode={stationCode} />}
         {activeTab === 'drivers' && <DriversTab accent={accent} />}
       </div>
     </AppLayout>
@@ -220,11 +239,14 @@ function TabButton({
 // ── Stock tab ────────────────────────────────────────────────────────────────
 
 function StockTab({
-  scope, accent, activitySuffix,
+  scope, accent, activitySuffix, activityType, stationCode, fuelCode,
 }: {
-  scope: 'peddling' | 'trading'
+  scope: 'peddling' | 'trading' | 'station'
   accent: string
   activitySuffix: string
+  activityType?: string
+  stationCode?: string
+  fuelCode?: string
 }) {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -233,13 +255,44 @@ function StockTab({
   const [showImport, setShowImport] = useState(false)
   const [viewingReceipts, setViewingReceipts] = useState<ProductStockRow | null>(null)
 
+  // Fetch station by code (for station scope only)
+  const { data: stationByCodeData } = useQuery({
+    queryKey: ['station-by-code-stock', stationCode],
+    queryFn: () => stationApi.getStations({ station_code: stationCode }),
+    enabled: scope === 'station' && !!stationCode,
+  })
+  const currentStation = stationByCodeData?.results?.[0]
+
   // Load BUs of this scope
   const { data: buData } = useApiList<BusinessUnit>(
     `bus-${scope}`,
     'business-units/',
     { page_size: 50, is_active: true },
   )
-  const scopedBus = (buData?.results ?? []).filter(b => b.activity_type?.endsWith(activitySuffix))
+
+  // Filter by exact activity_type if provided, otherwise by suffix
+  // For station scope with stationCode, filter to ONLY that station's BU
+  const scopedBus = (buData?.results ?? []).filter(b => {
+    if (scope === 'station' && currentStation?.business_unit) {
+      // Only show the specific station's BU
+      return b.id === currentStation.business_unit
+    }
+    return activityType
+      ? b.activity_type === activityType
+      : b.activity_type?.endsWith(activitySuffix)
+  })
+
+  // Auto-populate filterBu:
+  // 1. For station scope - use the station's BU
+  // 2. For peddling/trading with activityType - auto-select if only ONE BU exists
+  if (!filterBu && scopedBus.length > 0) {
+    if (scope === 'station' && currentStation?.business_unit) {
+      setFilterBu(String(currentStation.business_unit))
+    } else if (activityType && scopedBus.length === 1) {
+      // Auto-select the only BU for this specific activity type
+      setFilterBu(String(scopedBus[0].id))
+    }
+  }
 
   // Load product stocks
   const listParams = useMemo(() => {
@@ -314,24 +367,27 @@ function StockTab({
                   className="pl-9 h-9 text-sm"
                 />
               </div>
-              <div className="w-48">
-                <Select value={filterBu} onValueChange={(v) => { setFilterBu(v); setPage(1) }}>
-                  <SelectTrigger className="h-9 text-sm">
-                    <SelectValue placeholder="All BUs" />
-                    <SelectContent>
-                      <SelectItem value="">All BUs</SelectItem>
-                      {scopedBus.map(bu => (
-                        <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </SelectTrigger>
-                </Select>
-              </div>
+              {/* Only show BU dropdown if there are multiple BUs to choose from */}
+              {scopedBus.length > 1 && (
+                <div className="w-48">
+                  <Select value={filterBu} onValueChange={(v) => { setFilterBu(v); setPage(1) }}>
+                    <SelectTrigger className="h-9 text-sm">
+                      <SelectValue placeholder="All BUs" />
+                      <SelectContent>
+                        <SelectItem value="">All BUs</SelectItem>
+                        {scopedBus.map(bu => (
+                          <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </SelectTrigger>
+                  </Select>
+                </div>
+              )}
               <Button
                 variant="outline"
                 onClick={() => setShowImport(true)}
-                disabled={!filterBu && scopedBus.length === 0}
-                title={!filterBu ? 'Pick a specific BU first, then import' : undefined}
+                disabled={!filterBu}
+                title={!filterBu ? 'Select a business unit to import receipts' : undefined}
               >
                 <Upload className="w-4 h-4 mr-1" />
                 Import
@@ -451,7 +507,10 @@ function StockTab({
           open={showAdd}
           onOpenChange={setShowAdd}
           scopedBus={scopedBus}
+          scope={scope}
           accent={accent}
+          stationCode={stationCode}
+          fuelCode={fuelCode}
           onSuccess={() => { setShowAdd(false); refetch() }}
         />
       )}
@@ -460,15 +519,17 @@ function StockTab({
         <ImportDialog
           open={showImport}
           onOpenChange={setShowImport}
-          title="Import Product Stock"
+          title={scope === 'station' ? 'Import Past Receipts' : 'Import Product Stock'}
           description={
             filterBu
-              ? `CSV columns: date, product_code, product_name, unit_of_measure, quantity_ordered, quantity_received, unit_cost, total_cost, supplier_name, supplier_contact. Each row records a stock receipt into the selected BU. Transit loss is auto-calculated from (ordered − received). New suppliers are auto-created when (name, contact) doesn't match an existing one.`
+              ? scope === 'station'
+                ? `Upload past stock receipts for ${currentStation?.business_unit_name || 'this station'}. CSV columns: date, product_code, product_name, unit_of_measure, quantity_ordered, quantity_received, unit_cost, total_cost, supplier_name, supplier_contact. Each row creates a stock receipt. Transit loss is auto-calculated from (ordered − received). Note: This import updates accounting records but does NOT automatically update tank levels. Update tank levels separately in Tank Management.`
+                : `CSV columns: date, product_code, product_name, unit_of_measure, quantity_ordered, quantity_received, unit_cost, total_cost, supplier_name, supplier_contact. Each row records a stock receipt into the selected BU. Transit loss is auto-calculated from (ordered − received). New suppliers are auto-created when (name, contact) doesn't match an existing one.`
               : `Pick a business unit from the filter above first — stock is imported into one BU at a time.`
           }
           templatePath="inventory/product-stocks/import-template/"
           uploadPath="inventory/product-stocks/bulk-import/"
-          templateFileName={`stock_template_${filterBu || 'bu'}`}
+          templateFileName={scope === 'station' && currentStation ? `${currentStation.station_code}_receipts_template` : `stock_template_${filterBu || 'bu'}`}
           extraFields={{ business_unit: filterBu }}
           accent={accent}
           onSuccess={() => { setShowImport(false); refetch() }}
@@ -490,16 +551,26 @@ function StockTab({
 // ── Receipts tab ─────────────────────────────────────────────────────────────
 
 function ReceiptsTab({
-  scope, accent, activitySuffix,
+  scope, accent, activitySuffix, activityType, stationCode,
 }: {
-  scope: 'peddling' | 'trading'
+  scope: 'peddling' | 'trading' | 'station'
   accent: string
   activitySuffix: string
+  activityType?: string
+  stationCode?: string
 }) {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [filterBu, setFilterBu] = useState('')
   const pageSize = 20
+
+  // Fetch station by code (for station scope only)
+  const { data: stationByCodeData } = useQuery({
+    queryKey: ['station-by-code-receipts', stationCode],
+    queryFn: () => stationApi.getStations({ station_code: stationCode }),
+    enabled: scope === 'station' && !!stationCode,
+  })
+  const currentStation = stationByCodeData?.results?.[0]
 
   // Load BUs of this scope
   const { data: buData } = useApiList<BusinessUnit>(
@@ -507,7 +578,18 @@ function ReceiptsTab({
     'business-units/',
     { page_size: 50, is_active: true },
   )
-  const scopedBus = (buData?.results ?? []).filter(b => b.activity_type?.endsWith(activitySuffix))
+
+  // Filter by exact activity_type if provided, otherwise by suffix
+  // For station scope with stationCode, filter to ONLY that station's BU
+  const scopedBus = (buData?.results ?? []).filter(b => {
+    if (scope === 'station' && currentStation?.business_unit) {
+      // Only show the specific station's BU
+      return b.id === currentStation.business_unit
+    }
+    return activityType
+      ? b.activity_type === activityType
+      : b.activity_type?.endsWith(activitySuffix)
+  })
 
   // Build query params — pull from inventory/batches/ so each row
   // carries per-receipt unit price, total price, and supplier info
@@ -561,19 +643,22 @@ function ReceiptsTab({
                   className="pl-9 h-9 text-sm"
                 />
               </div>
-              <div className="w-48">
-                <Select value={filterBu} onValueChange={(v) => { setFilterBu(v); setPage(1) }}>
-                  <SelectTrigger className="h-9 text-sm">
-                    <SelectValue placeholder="All BUs" />
-                    <SelectContent>
-                      <SelectItem value="">All BUs</SelectItem>
-                      {scopedBus.map(bu => (
-                        <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </SelectTrigger>
-                </Select>
-              </div>
+              {/* Only show BU dropdown if there are multiple BUs to choose from */}
+              {scopedBus.length > 1 && (
+                <div className="w-48">
+                  <Select value={filterBu} onValueChange={(v) => { setFilterBu(v); setPage(1) }}>
+                    <SelectTrigger className="h-9 text-sm">
+                      <SelectValue placeholder="All BUs" />
+                      <SelectContent>
+                        <SelectItem value="">All BUs</SelectItem>
+                        {scopedBus.map(bu => (
+                          <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </SelectTrigger>
+                  </Select>
+                </div>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -797,12 +882,15 @@ function ReceiptsDialog({
 // ── Add Stock dialog (link existing or create new product) ───────────────────
 
 function AddStockDialog({
-  open, onOpenChange, scopedBus, accent, onSuccess,
+  open, onOpenChange, scopedBus, scope, accent, stationCode, fuelCode, onSuccess,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   scopedBus: BusinessUnit[]
+  scope: 'peddling' | 'trading' | 'station'
   accent: string
+  stationCode?: string
+  fuelCode?: string
   onSuccess: () => void
 }) {
   const { addToast } = useToast()
@@ -822,16 +910,78 @@ function AddStockDialog({
   const [selling, setSelling] = useState('')
   const [createOpening, setCreateOpening] = useState('')
 
+  // Tank integration state (for stations only)
+  const [selectedTankId, setSelectedTankId] = useState<number | null>(null)
+  const [tankQuantity, setTankQuantity] = useState('')
+
   const { data: productsData } = useApiList<GlobalProduct>(
     'global-products-link',
     'products/',
     { page_size: 200, is_active: true, search: productSearch },
   )
-  const products = productsData?.results ?? []
+  let products = productsData?.results ?? []
+
+  // Filter products by fuel type for station scope
+  if (scope === 'station' && fuelCode) {
+    const fuelCodeUpper = fuelCode.toUpperCase()
+    products = products.filter(p => p.code === fuelCodeUpper)
+  }
+
+  // Fetch station by code (for station scope)
+  const { data: stationByCodeData } = useQuery({
+    queryKey: ['station-by-code', stationCode],
+    queryFn: () => stationApi.getStations({ station_code: stationCode }),
+    enabled: scope === 'station' && !!stationCode,
+  })
+  const currentStation = stationByCodeData?.results?.[0]
+
+  // Auto-populate business unit when station is loaded
+  if (scope === 'station' && currentStation?.business_unit && !buId && open) {
+    setBuId(String(currentStation.business_unit))
+  }
+
+  // Fetch station info for selected BU (for tank integration) - either from BU selection or from station code
+  const { data: stationsData } = useQuery({
+    queryKey: ['stations-for-bu', buId],
+    queryFn: () => stationApi.getStations({ business_unit: buId }),
+    enabled: scope === 'station' && !!buId,
+  })
+  const selectedStation = currentStation || stationsData?.results?.[0]
+
+  // Fetch tanks for the selected station and product
+  const { data: tanksData, isLoading: tanksLoading } = useQuery({
+    queryKey: ['tanks-for-receipt', selectedStation?.id, productId],
+    queryFn: () => stationApi.getTanks({
+      station: selectedStation?.id,
+      product: productId,
+      status: 'active',
+    }),
+    enabled: scope === 'station' && !!selectedStation?.id && !!productId && mode === 'link',
+  })
+  const availableTanks = tanksData?.results ?? []
+
+  // Debug logging
+  if (typeof window !== 'undefined' && scope === 'station') {
+    console.log('Tank Integration Debug:', {
+      scope,
+      stationCode,
+      currentStation: currentStation?.id,
+      currentStationBU: currentStation?.business_unit,
+      buId,
+      productId,
+      mode,
+      selectedStation: selectedStation?.id,
+      tanksDataCount: tanksData?.results?.length,
+      availableTanksCount: availableTanks.length,
+      tanksLoading,
+      queryEnabled: scope === 'station' && !!selectedStation?.id && !!productId && mode === 'link',
+    })
+  }
 
   const reset = () => {
     setMode('link'); setBuId(''); setProductId(null); setProductSearch(''); setLinkOpening('')
     setName(''); setUom('liters'); setCost(''); setSelling(''); setCreateOpening('')
+    setSelectedTankId(null); setTankQuantity('')
   }
   const close = () => { onOpenChange(false); reset() }
 
@@ -853,6 +1003,17 @@ function AddStockDialog({
           business_unit: Number(buId),
           opening_quantity: linkOpening || 0,
         })
+
+        // Update tank level if station scope and tank selected
+        if (scope === 'station' && selectedTankId && tankQuantity) {
+          const selectedTank = availableTanks.find(t => t.id === selectedTankId)
+          if (selectedTank) {
+            const newLevel = Number(selectedTank.current_level) + Number(tankQuantity)
+            await stationApi.updateTank(selectedTankId, {
+              current_level: String(newLevel),
+            })
+          }
+        }
       } else {
         if (!name.trim()) {
           addToast({ type: 'error', title: 'Required', message: 'Product name is required.' })
@@ -868,7 +1029,7 @@ function AddStockDialog({
           opening_quantity: createOpening || 0,
         })
       }
-      addToast({ type: 'success', title: 'Stock Added' })
+      addToast({ type: 'success', title: scope === 'station' && selectedTankId ? 'Stock Added & Tank Updated' : 'Stock Added' })
       reset()
       onSuccess()
     } catch (e) {
@@ -889,21 +1050,33 @@ function AddStockDialog({
           <DialogTitle>Add Stock</DialogTitle>
         </DialogHeader>
         <div className="px-6 pb-2 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Business Unit <span className="text-red-400">*</span>
-            </label>
-            <Select value={buId} onValueChange={setBuId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a business unit" />
-                <SelectContent>
-                  {scopedBus.map(bu => (
-                    <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </SelectTrigger>
-            </Select>
-          </div>
+          {scope === 'station' && currentStation ? (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Station
+              </label>
+              <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
+                <p className="font-medium text-gray-900">{currentStation.business_unit_name}</p>
+                <p className="text-xs text-gray-500 mt-0.5">Station Code: {stationCode?.toUpperCase()}</p>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Business Unit <span className="text-red-400">*</span>
+              </label>
+              <Select value={buId} onValueChange={setBuId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a business unit" />
+                  <SelectContent>
+                    {scopedBus.map(bu => (
+                      <SelectItem key={bu.id} value={String(bu.id)}>{bu.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </SelectTrigger>
+              </Select>
+            </div>
+          )}
 
           {/* Mode tabs */}
           <div className="flex bg-gray-100 rounded-lg p-1">
@@ -964,6 +1137,60 @@ function AddStockDialog({
                 </label>
                 <Input type="number" value={linkOpening} onChange={(e) => setLinkOpening(e.target.value)} placeholder="0" />
               </div>
+
+              {/* Tank Integration for Stations */}
+              {scope === 'station' && productId && (
+                <>
+                  <div className="col-span-full pt-3 border-t">
+                    <p className="text-sm font-medium text-gray-700 mb-3 flex items-center gap-2">
+                      <Droplet className="w-4 h-4" />
+                      Update Tank Level <span className="text-gray-400 text-xs font-normal">(optional)</span>
+                    </p>
+                  </div>
+                  {tanksLoading ? (
+                    <div className="col-span-full p-3 flex items-center gap-2 text-sm text-gray-600">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Loading tanks...
+                    </div>
+                  ) : availableTanks.length > 0 ? (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Select Tank</label>
+                        <Select value={selectedTankId ? String(selectedTankId) : ''} onValueChange={(v) => setSelectedTankId(v ? Number(v) : null)}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a tank to update" />
+                            <SelectContent>
+                              <SelectItem value="">No tank update</SelectItem>
+                              {availableTanks.map(tank => (
+                                <SelectItem key={tank.id} value={String(tank.id)}>
+                                  {tank.tank_number} - Current: {formatNumber(Number(tank.current_level))} / {formatNumber(Number(tank.capacity))}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </SelectTrigger>
+                        </Select>
+                      </div>
+                      {selectedTankId && (
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Quantity to Add</label>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            value={tankQuantity}
+                            onChange={(e) => setTankQuantity(e.target.value)}
+                            placeholder="Enter quantity received"
+                          />
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="col-span-full p-3 bg-amber-50 border border-amber-200 rounded text-sm text-amber-800">
+                      <p className="font-medium mb-1">No active tanks found for this product</p>
+                      <p className="text-xs">You can still record the receipt, but tank levels won't be updated. Create tanks in Tank Management first.</p>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1018,11 +1245,13 @@ function AddStockDialog({
 // ── Trucks tab ───────────────────────────────────────────────────────────────
 
 function TrucksTab({
-  scope, accent, activitySuffix,
+  scope, accent, activitySuffix, activityType, stationCode,
 }: {
-  scope: 'peddling' | 'trading'
+  scope: 'peddling' | 'trading' | 'station'
   accent: string
   activitySuffix: string
+  activityType?: string
+  stationCode?: string
 }) {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Vehicle | null>(null)
@@ -1033,8 +1262,12 @@ function TrucksTab({
     { page_size: 200 },
   )
   let vehicles = data?.results ?? []
-  // Filter to trucks whose activity falls under this scope, OR have no activity set yet.
-  vehicles = vehicles.filter(v => !v.activity || v.activity.endsWith(activitySuffix))
+  // Filter by exact activity if provided, otherwise by suffix or no activity
+  vehicles = vehicles.filter(v =>
+    activityType
+      ? v.activity === activityType || !v.activity
+      : !v.activity || v.activity.endsWith(activitySuffix)
+  )
 
   return (
     <>

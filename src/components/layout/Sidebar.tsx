@@ -58,11 +58,42 @@ interface FillingStation {
   code: string
   products: string[] // ['PMS', 'AGO', 'LPG', 'DPK']
   is_active: boolean
+  station_type: 'retail' | 'mega'
 }
 
 // Helper function to generate a single station menu with all its fuel types
 const generateStationMenu = (station: FillingStation): NavItem => {
   const fuelMenus: NavItem[] = []
+
+  // Helper to filter menu items based on station type
+  const getMenuItems = (fuelCode: string): NavItem[] => {
+    const baseItems = [
+      { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
+      { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
+      { label: 'Stock Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-management`, icon: Warehouse },
+    ]
+
+    // Add Accessories Inventory for LPG
+    if (fuelCode === 'lpg') {
+      baseItems.push({ label: 'Accessories Inventory', href: `/station/${station.code.toLowerCase()}/${fuelCode}/accessories`, icon: Package })
+    }
+
+    // Only add Customer Sales for mega stations (not retail)
+    if (station.station_type === 'mega') {
+      baseItems.push({ label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}/customer-sales`, icon: Users })
+    }
+
+    // Add remaining items
+    baseItems.push(
+      { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/${fuelCode}/lodgements`, icon: CreditCard },
+      { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-ledger`, icon: BookOpen },
+      { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/${fuelCode}/daily-stock`, icon: ClipboardList },
+      { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/${fuelCode}/expenses`, icon: DollarSign },
+      { label: 'Payments', href: `/station/${station.code.toLowerCase()}/${fuelCode}/payments`, icon: Banknote },
+    )
+
+    return baseItems
+  }
 
   if (station.products.includes('PMS')) {
     fuelMenus.push({
@@ -70,16 +101,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       href: `/station/${station.code.toLowerCase()}/pms`,
       icon: Fuel,
       color: 'from-[#164E20] to-[#1a5f28]',
-      children: [
-        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/pms/pump-readings`, icon: Activity },
-        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/pms/tanks`, icon: Droplets },
-        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/pms/customer-sales`, icon: Users },
-        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/pms/lodgements`, icon: CreditCard },
-        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/pms/stock-ledger`, icon: BookOpen },
-        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/pms/daily-stock`, icon: ClipboardList },
-        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/pms/expenses`, icon: DollarSign },
-        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/pms/payments`, icon: Banknote },
-      ],
+      children: getMenuItems('pms'),
     })
   }
 
@@ -89,16 +111,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       href: `/station/${station.code.toLowerCase()}/ago`,
       icon: Fuel,
       color: 'from-[#D6892E] to-[#c47a24]',
-      children: [
-        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/ago/pump-readings`, icon: Activity },
-        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/ago/tanks`, icon: Droplets },
-        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/ago/customer-sales`, icon: Users },
-        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/ago/lodgements`, icon: CreditCard },
-        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/ago/stock-ledger`, icon: BookOpen },
-        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/ago/daily-stock`, icon: ClipboardList },
-        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/ago/expenses`, icon: DollarSign },
-        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/ago/payments`, icon: Banknote },
-      ],
+      children: getMenuItems('ago'),
     })
   }
 
@@ -108,17 +121,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       href: `/station/${station.code.toLowerCase()}/lpg`,
       icon: Flame,
       color: 'from-[#3b82f6] to-[#2563eb]',
-      children: [
-        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/lpg/pump-readings`, icon: Activity },
-        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/lpg/tanks`, icon: Droplets },
-        { label: 'Accessories Inventory', href: `/station/${station.code.toLowerCase()}/lpg/accessories`, icon: Package },
-        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/lpg/customer-sales`, icon: Users },
-        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/lpg/lodgements`, icon: CreditCard },
-        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/lpg/stock-ledger`, icon: BookOpen },
-        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/lpg/daily-stock`, icon: ClipboardList },
-        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/lpg/expenses`, icon: DollarSign },
-        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/lpg/payments`, icon: Banknote },
-      ],
+      children: getMenuItems('lpg'),
     })
   }
 
@@ -128,16 +131,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       href: `/station/${station.code.toLowerCase()}/dpk`,
       icon: Droplets,
       color: 'from-[#780E20] to-[#9a1a30]',
-      children: [
-        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/dpk/pump-readings`, icon: Activity },
-        { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/dpk/tanks`, icon: Droplets },
-        { label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/dpk/customer-sales`, icon: Users },
-        { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/dpk/lodgements`, icon: CreditCard },
-        { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/dpk/stock-ledger`, icon: BookOpen },
-        { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/dpk/daily-stock`, icon: ClipboardList },
-        { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/dpk/expenses`, icon: DollarSign },
-        { label: 'Payments', href: `/station/${station.code.toLowerCase()}/dpk/payments`, icon: Banknote },
-      ],
+      children: getMenuItems('dpk'),
     })
   }
 

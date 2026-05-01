@@ -117,6 +117,9 @@ export default function CustomerSalesPage() {
   const fuelName = FUEL_NAMES[fuelType.toLowerCase()] || fuelType.toUpperCase()
   const fuelColor = FUEL_COLORS[fuelType.toLowerCase()] || 'from-gray-600 to-gray-700'
 
+  // Determine unit based on fuel type (LPG uses kg, others use liters)
+  const unit = fuelType.toLowerCase() === 'lpg' ? 'kg' : 'L'
+
   if (!station) {
     return (
       <AppLayout>
@@ -225,7 +228,7 @@ export default function CustomerSalesPage() {
                 <div>
                   <p className="text-sm text-gray-600">Volume Sold</p>
                   <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {totalQuantity.toLocaleString()} L
+                    {totalQuantity.toLocaleString()} {unit}
                   </p>
                 </div>
                 <div className="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center">
@@ -300,7 +303,7 @@ export default function CustomerSalesPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Quantity (Liters)
+                    Quantity ({unit})
                   </label>
                   <input
                     type="number"
@@ -375,7 +378,7 @@ export default function CustomerSalesPage() {
                     <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Date</th>
                     <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Customer</th>
                     <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Type</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Quantity (L)</th>
+                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Quantity ({unit})</th>
                     <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
                     <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Total Amount</th>
                     <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Status</th>

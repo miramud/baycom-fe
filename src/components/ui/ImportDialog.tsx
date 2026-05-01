@@ -606,7 +606,7 @@ export function ImportDialog({
             {result ? 'Close' : 'Cancel'}
           </Button>
           <Button
-            onClick={handleUpload}
+            onClick={() => handleUpload()}
             loading={uploading}
             disabled={!file || uploading}
             style={{ backgroundColor: accent }}

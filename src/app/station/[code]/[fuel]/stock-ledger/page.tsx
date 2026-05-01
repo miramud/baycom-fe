@@ -143,6 +143,9 @@ export default function StockLedgerPage() {
   const fuelName = FUEL_NAMES[fuelType.toLowerCase()] || fuelType.toUpperCase()
   const fuelColor = FUEL_COLORS[fuelType.toLowerCase()] || 'from-gray-600 to-gray-700'
 
+  // Determine unit based on fuel type (LPG uses kg, others use liters)
+  const unit = fuelType.toLowerCase() === 'lpg' ? 'kg' : 'L'
+
   if (!station) {
     return (
       <AppLayout>
@@ -215,7 +218,7 @@ export default function StockLedgerPage() {
                 <div>
                   <p className="text-sm text-gray-600">Current Stock</p>
                   <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {currentStock.toLocaleString()} L
+                    {currentStock.toLocaleString()} {unit}
                   </p>
                 </div>
                 <div className="w-12 h-12 rounded-lg bg-blue-100 flex items-center justify-center">
@@ -231,7 +234,7 @@ export default function StockLedgerPage() {
                 <div>
                   <p className="text-sm text-gray-600">Total Received</p>
                   <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {totalReceived.toLocaleString()} L
+                    {totalReceived.toLocaleString()} {unit}
                   </p>
                 </div>
                 <div className="w-12 h-12 rounded-lg bg-green-100 flex items-center justify-center">
@@ -247,7 +250,7 @@ export default function StockLedgerPage() {
                 <div>
                   <p className="text-sm text-gray-600">Total Sold</p>
                   <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {totalSold.toLocaleString()} L
+                    {totalSold.toLocaleString()} {unit}
                   </p>
                 </div>
                 <div className="w-12 h-12 rounded-lg bg-red-100 flex items-center justify-center">
@@ -263,7 +266,7 @@ export default function StockLedgerPage() {
                 <div>
                   <p className="text-sm text-gray-600">Adjustments</p>
                   <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {totalAdjustments.toLocaleString()} L
+                    {totalAdjustments.toLocaleString()} {unit}
                   </p>
                 </div>
                 <div className="w-12 h-12 rounded-lg bg-orange-100 flex items-center justify-center">
@@ -320,7 +323,7 @@ export default function StockLedgerPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Quantity (L)
+                    Quantity ({unit})
                   </label>
                   <input
                     type="number"
@@ -468,10 +471,10 @@ export default function StockLedgerPage() {
                           <td className={`py-3 px-4 text-sm font-medium text-right ${
                             transaction.quantity > 0 ? 'text-green-600' : 'text-red-600'
                           }`}>
-                            {transaction.quantity > 0 ? '+' : ''}{transaction.quantity.toLocaleString()} L
+                            {transaction.quantity > 0 ? '+' : ''}{transaction.quantity.toLocaleString()} {unit}
                           </td>
                           <td className="py-3 px-4 text-sm font-bold text-gray-900 text-right">
-                            {transaction.runningBalance.toLocaleString()} L
+                            {transaction.runningBalance.toLocaleString()} {unit}
                           </td>
                           <td className="py-3 px-4 text-sm text-gray-900">
                             {transaction.recordedBy}

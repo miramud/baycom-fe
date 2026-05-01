@@ -161,6 +161,19 @@ export interface StationExpense {
   updated_at: string
 }
 
+export interface Product {
+  id: number
+  name: string
+  code: string
+  category: string
+  unit: string
+  current_price: string
+  tax_rate: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
 export interface DailyStockControl {
   id: number
   station: number
@@ -195,6 +208,11 @@ export interface PaginatedResponse<T> {
 
 // Station Operations API
 export const stationApi = {
+  // Products
+  getProducts: async (params?: Record<string, any>): Promise<PaginatedResponse<Product>> => {
+    return apiClient.get('/products/', { params })
+  },
+
   // Stations
   getStations: async (params?: Record<string, any>): Promise<PaginatedResponse<Station>> => {
     return apiClient.get('/stations/', { params })
