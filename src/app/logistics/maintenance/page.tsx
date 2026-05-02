@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from '@/components/ui/Label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
-import { useToastStore } from '@/store/toastStore'
+import { useToast } from '@/components/ui/Toast'
 import { Plus, Wrench, Loader2, Search, Pencil, Trash2 } from 'lucide-react'
 import { format } from 'date-fns'
 
@@ -41,7 +41,7 @@ export default function VehicleMaintenancePage() {
   })
 
   const queryClient = useQueryClient()
-  const { addToast } = useToastStore()
+  const { addToast } = useToast()
 
   // Fetch maintenance records
   const { data: maintenanceData, isLoading } = useQuery({

@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from '@/components/ui/Label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
-import { useToastStore } from '@/store/toastStore'
+import { useToast } from '@/components/ui/Toast'
 import { Plus, Receipt, Loader2, Search, Pencil, Trash2 } from 'lucide-react'
 import { format } from 'date-fns'
 
@@ -39,7 +39,7 @@ export default function TripExpensesPage() {
   })
 
   const queryClient = useQueryClient()
-  const { addToast } = useToastStore()
+  const { addToast } = useToast()
 
   // Fetch expenses
   const { data: expensesData, isLoading } = useQuery({
