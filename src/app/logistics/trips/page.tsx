@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { logisticsApi, Trip } from '@/lib/logistics-api'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -28,76 +30,9 @@ import {
   Calendar,
   Package,
   AlertCircle,
+  Loader2,
+  Activity,
 } from 'lucide-react'
-
-interface Trip {
-  id: number
-  trip_number: string
-  truck_registration: string
-  product_type: string
-  origin_state: string
-  destination_state: string
-  volume_liters: number
-  rate_per_liter: number
-  total_revenue: number
-  total_expenses: number
-  net_profit: number
-  trip_date: string
-  driver_name: string
-  status: 'draft' | 'in-transit' | 'completed'
-}
-
-// Mock data
-const mockTrips: Trip[] = [
-  {
-    id: 1,
-    trip_number: 'TRP-2024-001',
-    truck_registration: 'ABC-123-XY',
-    product_type: 'AGO',
-    origin_state: 'Lagos',
-    destination_state: 'Taraba',
-    volume_liters: 45000,
-    rate_per_liter: 19,
-    total_revenue: 855000,
-    total_expenses: 320000,
-    net_profit: 535000,
-    trip_date: '2024-04-15',
-    driver_name: 'John Okafor',
-    status: 'completed',
-  },
-  {
-    id: 2,
-    trip_number: 'TRP-2024-002',
-    truck_registration: 'DEF-456-ZA',
-    product_type: 'PMS',
-    origin_state: 'Warri',
-    destination_state: 'Niger',
-    volume_liters: 33000,
-    rate_per_liter: 21,
-    total_revenue: 693000,
-    total_expenses: 280000,
-    net_profit: 413000,
-    trip_date: '2024-04-18',
-    driver_name: 'Ahmed Bello',
-    status: 'completed',
-  },
-  {
-    id: 3,
-    trip_number: 'TRP-2024-003',
-    truck_registration: 'ABC-123-XY',
-    product_type: 'LPG',
-    origin_state: 'Port Harcourt',
-    destination_state: 'Kano',
-    volume_liters: 45000,
-    rate_per_liter: 18,
-    total_revenue: 810000,
-    total_expenses: 0,
-    net_profit: 0,
-    trip_date: '2024-04-22',
-    driver_name: 'James Okoro',
-    status: 'in-transit',
-  },
-]
 
 const nigerianStates = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
@@ -108,18 +43,20 @@ const nigerianStates = [
 ]
 
 const emptyForm = {
-  truck_id: '',
-  product_type: '',
+  vehicle: '',
+  product: '',
   origin_state: '',
   destination_state: '',
   volume_liters: 0,
   driver_name: '',
+  driver_phone: '',
   trip_date: '',
 }
 
 export default function TripManagementPage() {
   const router = useRouter()
   const { addToast } = useToast()
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -129,16 +66,104 @@ export default function TripManagementPage() {
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null)
   const [deletingTrip, setDeletingTrip] = useState<Trip | null>(null)
   const [form, setForm] = useState(emptyForm)
-  const [tripsList, setTripsList] = useState<Trip[]>(mockTrips)
   const [importPreview, setImportPreview] = useState<any[]>([])
   const [importFile, setImportFile] = useState<File | null>(null)
   const [expensesPreview, setExpensesPreview] = useState<any[]>([])
   const [expensesFile, setExpensesFile] = useState<File | null>(null)
 
+  // Fetch trips
+  const { data: tripsData, isLoading, isError, error } = useQuery({
+    queryKey: ['trips'],
+    queryFn: () => logisticsApi.getTrips(),
+  })
+
+  // Fetch vehicles for the dropdown
+  const { data: vehiclesData } = useQuery({
+    queryKey: ['vehicles'],
+    queryFn: () => logisticsApi.getVehicles(),
+  })
+
+  // Create mutation
+  const createMutation = useMutation({
+    mutationFn: (data: Partial<Trip>) => logisticsApi.createTrip(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['trips'] })
+      addToast({ type: 'success', title: 'Success', message: 'Trip created successfully!' })
+      setDialogOpen(false)
+      setForm(emptyForm)
+      setEditingTrip(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to create trip. Please try again.',
+      })
+    },
+  })
+
+  // Update mutation
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: Partial<Trip> }) =>
+      logisticsApi.updateTrip(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['trips'] })
+      addToast({ type: 'success', title: 'Success', message: 'Trip updated successfully!' })
+      setDialogOpen(false)
+      setForm(emptyForm)
+      setEditingTrip(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to update trip. Please try again.',
+      })
+    },
+  })
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => logisticsApi.deleteTrip(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['trips'] })
+      addToast({ type: 'success', title: 'Success', message: 'Trip deleted successfully!' })
+      setDeleteDialogOpen(false)
+      setDeletingTrip(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to delete trip. Please try again.',
+      })
+    },
+  })
+
+  // Status update mutation
+  const updateStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: string }) =>
+      logisticsApi.updateTripStatus(id, status),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['trips'] })
+      addToast({ type: 'success', title: 'Success', message: 'Trip status updated successfully!' })
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to update trip status. Please try again.',
+      })
+    },
+  })
+
+  const tripsList = tripsData?.results || []
+  const vehiclesList = vehiclesData?.results || []
+
   // Filtered data
   const trips = tripsList.filter(t => {
     const matchesSearch = t.trip_number.toLowerCase().includes(search.toLowerCase()) ||
-      t.truck_registration.toLowerCase().includes(search.toLowerCase()) ||
+      t.vehicle_registration.toLowerCase().includes(search.toLowerCase()) ||
       t.origin_state.toLowerCase().includes(search.toLowerCase()) ||
       t.destination_state.toLowerCase().includes(search.toLowerCase())
 
@@ -147,8 +172,8 @@ export default function TripManagementPage() {
     return matchesSearch && matchesStatus
   })
 
-  const totalRevenue = trips.reduce((sum, t) => sum + t.total_revenue, 0)
-  const totalExpenses = trips.reduce((sum, t) => sum + t.total_expenses, 0)
+  const totalRevenue = trips.reduce((sum, t) => sum + parseFloat(t.total_revenue), 0)
+  const totalExpenses = trips.reduce((sum, t) => sum + parseFloat(t.total_expenses), 0)
   const totalProfit = totalRevenue - totalExpenses
   const completedTrips = trips.filter(t => t.status === 'completed').length
 
@@ -161,64 +186,35 @@ export default function TripManagementPage() {
   const handleEdit = (trip: Trip) => {
     setEditingTrip(trip)
     setForm({
-      truck_id: trip.truck_registration,
-      product_type: trip.product_type,
+      vehicle: trip.vehicle.toString(),
+      product: trip.product.toString(),
       origin_state: trip.origin_state,
       destination_state: trip.destination_state,
-      volume_liters: trip.volume_liters,
+      volume_liters: parseFloat(trip.volume_liters),
       driver_name: trip.driver_name,
+      driver_phone: trip.driver_phone,
       trip_date: trip.trip_date,
     })
     setDialogOpen(true)
   }
 
   const handleSubmit = () => {
-    const rate = 19 // Mock rate
-    const revenue = form.volume_liters * rate
+    const tripData = {
+      vehicle: parseInt(form.vehicle),
+      product: parseInt(form.product),
+      origin_state: form.origin_state,
+      destination_state: form.destination_state,
+      volume_liters: form.volume_liters.toString(),
+      driver_name: form.driver_name,
+      driver_phone: form.driver_phone,
+      trip_date: form.trip_date,
+    }
 
     if (editingTrip) {
-      // Update existing trip
-      setTripsList(prev => prev.map(t =>
-        t.id === editingTrip.id
-          ? {
-              ...t,
-              truck_registration: form.truck_id,
-              product_type: form.product_type,
-              origin_state: form.origin_state,
-              destination_state: form.destination_state,
-              volume_liters: form.volume_liters,
-              driver_name: form.driver_name,
-              trip_date: form.trip_date,
-              rate_per_liter: rate,
-              total_revenue: revenue,
-            }
-          : t
-      ))
-      addToast({ type: 'success', title: 'Success', message: 'Trip updated successfully!' })
+      updateMutation.mutate({ id: editingTrip.id, data: tripData })
     } else {
-      // Create new trip
-      const newTrip: Trip = {
-        id: Math.max(...tripsList.map(t => t.id)) + 1,
-        trip_number: `TRP-2024-${String(tripsList.length + 1).padStart(3, '0')}`,
-        truck_registration: form.truck_id,
-        product_type: form.product_type,
-        origin_state: form.origin_state,
-        destination_state: form.destination_state,
-        volume_liters: form.volume_liters,
-        driver_name: form.driver_name,
-        trip_date: form.trip_date,
-        rate_per_liter: rate,
-        total_revenue: revenue,
-        total_expenses: 0,
-        net_profit: revenue,
-        status: 'draft',
-      }
-      setTripsList(prev => [...prev, newTrip])
-      addToast({ type: 'success', title: 'Success', message: 'Trip created successfully!' })
+      createMutation.mutate(tripData)
     }
-    setDialogOpen(false)
-    setForm(emptyForm)
-    setEditingTrip(null)
   }
 
   const handleDeleteClick = (trip: Trip) => {
@@ -228,10 +224,7 @@ export default function TripManagementPage() {
 
   const handleDeleteConfirm = () => {
     if (deletingTrip) {
-      setTripsList(prev => prev.filter(t => t.id !== deletingTrip.id))
-      addToast({ type: 'success', title: 'Success', message: 'Trip deleted successfully!' })
-      setDeleteDialogOpen(false)
-      setDeletingTrip(null)
+      deleteMutation.mutate(deletingTrip.id)
     }
   }
 
@@ -289,35 +282,41 @@ export default function TripManagementPage() {
     reader.readAsText(file)
   }
 
-  const handleConfirmImport = () => {
-    const maxId = tripsList.length > 0 ? Math.max(...tripsList.map(t => t.id)) : 0
+  const handleConfirmImport = async () => {
+    try {
+      // Import each trip using the API
+      for (const row of importPreview) {
+        const tripData = {
+          trip_number: row.trip_number,
+          vehicle: row.vehicle,
+          product: row.product,
+          origin_state: row.origin_state,
+          destination_state: row.destination_state,
+          volume_liters: row.volume_liters.toString(),
+          rate_per_liter: row.rate_per_liter.toString(),
+          trip_date: row.trip_date,
+          driver_name: row.driver_name,
+          driver_phone: row.driver_phone || '',
+          status: row.status || 'draft',
+        }
+        await createMutation.mutateAsync(tripData)
+      }
 
-    const newTrips: Trip[] = importPreview.map((row, index) => ({
-      id: maxId + index + 1,
-      trip_number: row.trip_number,
-      truck_registration: row.truck_registration,
-      product_type: row.product_type,
-      origin_state: row.origin_state,
-      destination_state: row.destination_state,
-      driver_name: row.driver_name,
-      volume_liters: row.volume_liters,
-      rate_per_liter: row.rate_per_liter,
-      total_revenue: row.total_revenue,
-      total_expenses: row.total_expenses,
-      net_profit: row.net_profit,
-      trip_date: row.trip_date,
-      status: row.status,
-    }))
-
-    setTripsList(prev => [...prev, ...newTrips])
-    addToast({
-      type: 'success',
-      title: 'Success',
-      message: `Successfully imported ${newTrips.length} trip(s)!`
-    })
-    setImportDialogOpen(false)
-    setImportPreview([])
-    setImportFile(null)
+      addToast({
+        type: 'success',
+        title: 'Success',
+        message: `Successfully imported ${importPreview.length} trip(s)!`
+      })
+      setImportDialogOpen(false)
+      setImportPreview([])
+      setImportFile(null)
+    } catch (error: any) {
+      addToast({
+        type: 'error',
+        title: 'Import Failed',
+        message: error.message || 'Failed to import some trips. Please try again.'
+      })
+    }
   }
 
   const handleDownloadTemplate = () => {
@@ -377,41 +376,39 @@ TRP-2024-003,GHI-789-BC,LPG,Port Harcourt,Kano,Mike Johnson,45000,18,350000,2024
     reader.readAsText(file)
   }
 
-  const handleConfirmExpensesImport = () => {
-    // Group expenses by trip number
-    const expensesByTrip = expensesPreview.reduce((acc, expense) => {
-      if (!acc[expense.trip_number]) {
-        acc[expense.trip_number] = []
-      }
-      acc[expense.trip_number].push(expense)
-      return acc
-    }, {} as Record<string, any[]>)
-
-    // Update trips with new expense totals
-    setTripsList(prev => prev.map(trip => {
-      const tripExpenses = expensesByTrip[trip.trip_number]
-      if (tripExpenses) {
-        const additionalExpenses = tripExpenses.reduce((sum: number, e: any) => sum + e.amount, 0)
-        const newTotalExpenses = trip.total_expenses + additionalExpenses
-        const newNetProfit = trip.total_revenue - newTotalExpenses
-
-        return {
-          ...trip,
-          total_expenses: newTotalExpenses,
-          net_profit: newNetProfit,
+  const handleConfirmExpensesImport = async () => {
+    try {
+      // Import each expense using the API
+      for (const expense of expensesPreview) {
+        const expenseData = {
+          trip: expense.trip,
+          expense_type: expense.expense_type,
+          amount: expense.amount.toString(),
+          description: expense.description || '',
+          receipt_number: expense.receipt_number || '',
+          date: expense.date,
         }
+        await logisticsApi.createTripExpense(expenseData)
       }
-      return trip
-    }))
 
-    addToast({
-      type: 'success',
-      title: 'Success',
-      message: `Successfully imported ${expensesPreview.length} expense(s) across ${Object.keys(expensesByTrip).length} trip(s)!`
-    })
-    setImportExpensesDialogOpen(false)
-    setExpensesPreview([])
-    setExpensesFile(null)
+      // Refresh trips data to show updated totals
+      queryClient.invalidateQueries({ queryKey: ['trips'] })
+
+      addToast({
+        type: 'success',
+        title: 'Success',
+        message: `Successfully imported ${expensesPreview.length} expense(s)!`
+      })
+      setImportExpensesDialogOpen(false)
+      setExpensesPreview([])
+      setExpensesFile(null)
+    } catch (error: any) {
+      addToast({
+        type: 'error',
+        title: 'Import Failed',
+        message: error.message || 'Failed to import some expenses. Please try again.'
+      })
+    }
   }
 
   const handleDownloadExpensesTemplate = () => {
@@ -451,6 +448,47 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
       default:
         return 'bg-gray-500'
     }
+  }
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <AppLayout>
+        <div className="p-6 flex items-center justify-center h-96">
+          <div className="text-center">
+            <Loader2 className="w-8 h-8 animate-spin text-[#780E20] mx-auto" />
+            <p className="mt-4 text-slate-600">Loading trips data...</p>
+          </div>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  // Error state
+  if (isError) {
+    return (
+      <AppLayout>
+        <div className="p-6">
+          <Card>
+            <CardContent className="p-8 text-center">
+              <div className="text-red-600 mb-4">
+                <Activity className="w-12 h-12 mx-auto" />
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Failed to load trips data</h3>
+              <p className="text-sm text-slate-600 mb-4">
+                {(error as any)?.message || 'An error occurred while fetching trips data'}
+              </p>
+              <Button
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['trips'] })}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                Try Again
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    )
   }
 
   return (
@@ -591,88 +629,100 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {trips.map((trip) => (
-                  <TableRow
-                    key={trip.id}
-                    className="cursor-pointer hover:bg-slate-50"
-                    onClick={() => router.push(`/logistics/trips/${trip.id}`)}
-                  >
-                    <TableCell className="font-medium">{trip.trip_number}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Truck className="w-3 h-3 text-slate-400" />
-                        {trip.truck_registration}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs">{trip.origin_state}</span>
-                        <ArrowRight className="w-3 h-3 text-slate-400" />
-                        <span className="text-xs">{trip.destination_state}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary" className="bg-blue-100 text-blue-700">
-                        {trip.product_type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{trip.volume_liters.toLocaleString()}L</TableCell>
-                    <TableCell className="font-semibold text-slate-900">
-                      {formatCurrency(trip.total_revenue)}
-                    </TableCell>
-                    <TableCell className="text-red-600">
-                      {formatCurrency(trip.total_expenses)}
-                    </TableCell>
-                    <TableCell className="font-semibold text-green-600">
-                      {formatCurrency(trip.net_profit)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1 text-xs text-slate-600">
-                        <Calendar className="w-3 h-3" />
-                        {new Date(trip.trip_date).toLocaleDateString('en-GB')}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="default" className={getStatusColor(trip.status)}>
-                        {trip.status.replace('-', ' ').toUpperCase()}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            router.push(`/logistics/trips/${trip.id}`)
-                          }}
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleEdit(trip)
-                          }}
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleDeleteClick(trip)
-                          }}
-                        >
-                          <Trash2 className="w-4 h-4 text-red-500" />
-                        </Button>
+                {trips.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={11} className="text-center py-8">
+                      <div className="text-slate-400">
+                        <Route className="w-12 h-12 mx-auto mb-2" />
+                        <p className="text-sm">No trips found</p>
+                        <p className="text-xs mt-1">Create your first trip to get started</p>
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  trips.map((trip) => (
+                    <TableRow
+                      key={trip.id}
+                      className="cursor-pointer hover:bg-slate-50"
+                      onClick={() => router.push(`/logistics/trips/${trip.id}`)}
+                    >
+                      <TableCell className="font-medium">{trip.trip_number}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <Truck className="w-3 h-3 text-slate-400" />
+                          {trip.vehicle_registration}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs">{trip.origin_state}</span>
+                          <ArrowRight className="w-3 h-3 text-slate-400" />
+                          <span className="text-xs">{trip.destination_state}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="bg-blue-100 text-blue-700">
+                          {trip.product_code}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>{parseFloat(trip.volume_liters).toLocaleString()}L</TableCell>
+                      <TableCell className="font-semibold text-slate-900">
+                        {formatCurrency(parseFloat(trip.total_revenue))}
+                      </TableCell>
+                      <TableCell className="text-red-600">
+                        {formatCurrency(parseFloat(trip.total_expenses))}
+                      </TableCell>
+                      <TableCell className="font-semibold text-green-600">
+                        {formatCurrency(parseFloat(trip.net_profit))}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1 text-xs text-slate-600">
+                          <Calendar className="w-3 h-3" />
+                          {new Date(trip.trip_date).toLocaleDateString('en-GB')}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="default" className={getStatusColor(trip.status)}>
+                          {trip.status.replace('-', ' ').toUpperCase()}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              router.push(`/logistics/trips/${trip.id}`)
+                            }}
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleEdit(trip)
+                            }}
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleDeleteClick(trip)
+                            }}
+                          >
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -690,14 +740,16 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Select Truck <span className="text-red-500">*</span>
                   </label>
-                  <Select value={form.truck_id} onValueChange={(v) => setForm({ ...form, truck_id: v })}>
+                  <Select value={form.vehicle} onValueChange={(v) => setForm({ ...form, vehicle: v })}>
                     <SelectTrigger>
                       <SelectValue placeholder="Choose truck" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="1">ABC-123-XY (Tanker 45KL)</SelectItem>
-                      <SelectItem value="2">DEF-456-ZA (Tanker 33KL)</SelectItem>
-                      <SelectItem value="3">GHI-789-BC (Tanker 45KL)</SelectItem>
+                      {vehiclesList.map((vehicle) => (
+                        <SelectItem key={vehicle.id} value={vehicle.id.toString()}>
+                          {vehicle.registration_number} ({vehicle.truck_type})
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -706,14 +758,14 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Product Type <span className="text-red-500">*</span>
                   </label>
-                  <Select value={form.product_type} onValueChange={(v) => setForm({ ...form, product_type: v })}>
+                  <Select value={form.product} onValueChange={(v) => setForm({ ...form, product: v })}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select product" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="AGO">AGO (Automotive Gas Oil)</SelectItem>
-                      <SelectItem value="PMS">PMS (Premium Motor Spirit)</SelectItem>
-                      <SelectItem value="LPG">LPG (Liquefied Petroleum Gas)</SelectItem>
+                      <SelectItem value="1">AGO (Automotive Gas Oil)</SelectItem>
+                      <SelectItem value="2">PMS (Premium Motor Spirit)</SelectItem>
+                      <SelectItem value="3">LPG (Liquefied Petroleum Gas)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -779,38 +831,42 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Driver Name <span className="text-red-500">*</span>
-                </label>
-                <Input
-                  placeholder="Enter driver name"
-                  value={form.driver_name}
-                  onChange={(e) => setForm({ ...form, driver_name: e.target.value })}
-                />
-              </div>
-
-              {form.origin_state && form.destination_state && form.volume_liters > 0 && (
-                <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-slate-700">Estimated Revenue</p>
-                      <p className="text-xs text-slate-600 mt-0.5">
-                        {form.volume_liters.toLocaleString()}L × ₦19/L (example rate)
-                      </p>
-                    </div>
-                    <p className="text-2xl font-bold text-green-600">
-                      {formatCurrency(form.volume_liters * 19)}
-                    </p>
-                  </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Driver Name <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    placeholder="Enter driver name"
+                    value={form.driver_name}
+                    onChange={(e) => setForm({ ...form, driver_name: e.target.value })}
+                  />
                 </div>
-              )}
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Driver Phone
+                  </label>
+                  <Input
+                    placeholder="Enter driver phone"
+                    value={form.driver_phone}
+                    onChange={(e) => setForm({ ...form, driver_phone: e.target.value })}
+                  />
+                </div>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleSubmit} className="bg-[#780E20] hover:bg-[#9a1a30]">
+              <Button
+                onClick={handleSubmit}
+                disabled={createMutation.isPending || updateMutation.isPending}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                {(createMutation.isPending || updateMutation.isPending) && (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                )}
                 {editingTrip ? 'Update Trip' : 'Create Trip'}
               </Button>
             </DialogFooter>
@@ -833,7 +889,12 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
               <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
+              <Button
+                onClick={handleDeleteConfirm}
+                disabled={deleteMutation.isPending}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {deleteMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 Delete
               </Button>
             </DialogFooter>

@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { logisticsApi, Vehicle } from '@/lib/logistics-api'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -25,68 +27,8 @@ import {
   Package,
   Activity,
   MapPin,
+  Loader2,
 } from 'lucide-react'
-
-interface Vehicle {
-  id: number
-  registration_number: string
-  truck_type: string
-  capacity_liters: number
-  purchase_price: number
-  purchase_date: string
-  total_trips: number
-  total_earnings: number
-  total_revenue: number
-  total_expenses: number
-  roi_percentage: number
-  is_active: boolean
-}
-
-// Mock data - will be replaced with API calls
-const mockVehicles: Vehicle[] = [
-  {
-    id: 1,
-    registration_number: 'ABC-123-XY',
-    truck_type: 'Tanker 45KL',
-    capacity_liters: 45000,
-    purchase_price: 25000000,
-    purchase_date: '2023-01-15',
-    total_trips: 48,
-    total_earnings: 8500000,
-    total_revenue: 15200000,
-    total_expenses: 6700000,
-    roi_percentage: 34.0,
-    is_active: true,
-  },
-  {
-    id: 2,
-    registration_number: 'DEF-456-ZA',
-    truck_type: 'Tanker 33KL',
-    capacity_liters: 33000,
-    purchase_price: 18000000,
-    purchase_date: '2023-03-20',
-    total_trips: 35,
-    total_earnings: 5200000,
-    total_revenue: 9800000,
-    total_expenses: 4600000,
-    roi_percentage: 28.9,
-    is_active: true,
-  },
-  {
-    id: 3,
-    registration_number: 'GHI-789-BC',
-    truck_type: 'Tanker 45KL',
-    capacity_liters: 45000,
-    purchase_price: 26000000,
-    purchase_date: '2022-11-10',
-    total_trips: 72,
-    total_earnings: 12800000,
-    total_revenue: 22400000,
-    total_expenses: 9600000,
-    roi_percentage: 49.2,
-    is_active: true,
-  },
-]
 
 const emptyForm = {
   registration_number: '',
@@ -99,6 +41,7 @@ const emptyForm = {
 export default function FleetManagementPage() {
   const router = useRouter()
   const { addToast } = useToast()
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -106,9 +49,73 @@ export default function FleetManagementPage() {
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null)
   const [deletingVehicle, setDeletingVehicle] = useState<Vehicle | null>(null)
   const [form, setForm] = useState(emptyForm)
-  const [vehiclesList, setVehiclesList] = useState<Vehicle[]>(mockVehicles)
   const [importPreview, setImportPreview] = useState<any[]>([])
   const [importFile, setImportFile] = useState<File | null>(null)
+
+  // Fetch vehicles
+  const { data: vehiclesData, isLoading, isError, error } = useQuery({
+    queryKey: ['vehicles'],
+    queryFn: () => logisticsApi.getVehicles(),
+  })
+
+  // Create mutation
+  const createMutation = useMutation({
+    mutationFn: (data: Partial<Vehicle>) => logisticsApi.createVehicle(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vehicles'] })
+      addToast({ type: 'success', title: 'Success', message: 'Truck added successfully!' })
+      setDialogOpen(false)
+      setForm(emptyForm)
+      setEditingVehicle(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to add truck. Please try again.',
+      })
+    },
+  })
+
+  // Update mutation
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: Partial<Vehicle> }) =>
+      logisticsApi.updateVehicle(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vehicles'] })
+      addToast({ type: 'success', title: 'Success', message: 'Truck updated successfully!' })
+      setDialogOpen(false)
+      setForm(emptyForm)
+      setEditingVehicle(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to update truck. Please try again.',
+      })
+    },
+  })
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => logisticsApi.deleteVehicle(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vehicles'] })
+      addToast({ type: 'success', title: 'Success', message: 'Truck deleted successfully!' })
+      setDeleteDialogOpen(false)
+      setDeletingVehicle(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to delete truck. Please try again.',
+      })
+    },
+  })
+
+  const vehiclesList = vehiclesData?.results || []
 
   // Filtered data
   const vehicles = vehiclesList.filter(v =>
@@ -116,8 +123,8 @@ export default function FleetManagementPage() {
     v.truck_type.toLowerCase().includes(search.toLowerCase())
   )
 
-  const totalFleetValue = vehicles.reduce((sum, v) => sum + v.purchase_price, 0)
-  const totalEarnings = vehicles.reduce((sum, v) => sum + v.total_earnings, 0)
+  const totalFleetValue = vehicles.reduce((sum, v) => sum + parseFloat(v.purchase_price), 0)
+  const totalEarnings = vehicles.reduce((sum, v) => sum + parseFloat(v.total_earnings), 0)
   const avgROI = vehicles.length > 0
     ? vehicles.reduce((sum, v) => sum + v.roi_percentage, 0) / vehicles.length
     : 0
@@ -134,50 +141,26 @@ export default function FleetManagementPage() {
       registration_number: vehicle.registration_number,
       truck_type: vehicle.truck_type,
       capacity_liters: vehicle.capacity_liters,
-      purchase_price: vehicle.purchase_price,
+      purchase_price: parseFloat(vehicle.purchase_price),
       purchase_date: vehicle.purchase_date,
     })
     setDialogOpen(true)
   }
 
   const handleSubmit = () => {
-    if (editingVehicle) {
-      // Update existing vehicle
-      setVehiclesList(prev => prev.map(v =>
-        v.id === editingVehicle.id
-          ? {
-              ...v,
-              registration_number: form.registration_number,
-              truck_type: form.truck_type,
-              capacity_liters: form.capacity_liters,
-              purchase_price: form.purchase_price,
-              purchase_date: form.purchase_date,
-            }
-          : v
-      ))
-      addToast({ type: 'success', title: 'Success', message: 'Truck updated successfully!' })
-    } else {
-      // Create new vehicle
-      const newVehicle: Vehicle = {
-        id: Math.max(...vehiclesList.map(v => v.id)) + 1,
-        registration_number: form.registration_number,
-        truck_type: form.truck_type,
-        capacity_liters: form.capacity_liters,
-        purchase_price: form.purchase_price,
-        purchase_date: form.purchase_date,
-        total_trips: 0,
-        total_earnings: 0,
-        total_revenue: 0,
-        total_expenses: 0,
-        roi_percentage: 0,
-        is_active: true,
-      }
-      setVehiclesList(prev => [...prev, newVehicle])
-      addToast({ type: 'success', title: 'Success', message: 'Truck added successfully!' })
+    const vehicleData = {
+      registration_number: form.registration_number,
+      truck_type: form.truck_type,
+      capacity_liters: form.capacity_liters,
+      purchase_price: form.purchase_price.toString(),
+      purchase_date: form.purchase_date,
     }
-    setDialogOpen(false)
-    setForm(emptyForm)
-    setEditingVehicle(null)
+
+    if (editingVehicle) {
+      updateMutation.mutate({ id: editingVehicle.id, data: vehicleData })
+    } else {
+      createMutation.mutate(vehicleData)
+    }
   }
 
   const handleDeleteClick = (vehicle: Vehicle) => {
@@ -187,10 +170,7 @@ export default function FleetManagementPage() {
 
   const handleDeleteConfirm = () => {
     if (deletingVehicle) {
-      setVehiclesList(prev => prev.filter(v => v.id !== deletingVehicle.id))
-      addToast({ type: 'success', title: 'Success', message: 'Truck deleted successfully!' })
-      setDeleteDialogOpen(false)
-      setDeletingVehicle(null)
+      deleteMutation.mutate(deletingVehicle.id)
     }
   }
 
@@ -236,33 +216,35 @@ export default function FleetManagementPage() {
     reader.readAsText(file)
   }
 
-  const handleConfirmImport = () => {
-    const maxId = vehiclesList.length > 0 ? Math.max(...vehiclesList.map(v => v.id)) : 0
+  const handleConfirmImport = async () => {
+    try {
+      // Import each vehicle using the API
+      for (const row of importPreview) {
+        const vehicleData = {
+          registration_number: row.registration_number,
+          truck_type: row.truck_type,
+          capacity_liters: row.capacity_liters,
+          purchase_price: row.purchase_price.toString(),
+          purchase_date: row.purchase_date,
+        }
+        await createMutation.mutateAsync(vehicleData)
+      }
 
-    const newVehicles: Vehicle[] = importPreview.map((row, index) => ({
-      id: maxId + index + 1,
-      registration_number: row.registration_number,
-      truck_type: row.truck_type,
-      capacity_liters: row.capacity_liters,
-      purchase_price: row.purchase_price,
-      purchase_date: row.purchase_date,
-      total_trips: 0,
-      total_earnings: 0,
-      total_revenue: 0,
-      total_expenses: 0,
-      roi_percentage: 0,
-      is_active: true,
-    }))
-
-    setVehiclesList(prev => [...prev, ...newVehicles])
-    addToast({
-      type: 'success',
-      title: 'Success',
-      message: `Successfully imported ${newVehicles.length} truck(s)!`
-    })
-    setImportDialogOpen(false)
-    setImportPreview([])
-    setImportFile(null)
+      addToast({
+        type: 'success',
+        title: 'Success',
+        message: `Successfully imported ${importPreview.length} truck(s)!`
+      })
+      setImportDialogOpen(false)
+      setImportPreview([])
+      setImportFile(null)
+    } catch (error: any) {
+      addToast({
+        type: 'error',
+        title: 'Import Failed',
+        message: error.message || 'Failed to import some vehicles. Please try again.'
+      })
+    }
   }
 
   const handleDownloadTemplate = () => {
@@ -286,6 +268,47 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
       currency: 'NGN',
       minimumFractionDigits: 0,
     }).format(amount)
+  }
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <AppLayout>
+        <div className="p-6 flex items-center justify-center h-96">
+          <div className="text-center">
+            <Loader2 className="w-8 h-8 animate-spin text-[#780E20] mx-auto" />
+            <p className="mt-4 text-slate-600">Loading fleet data...</p>
+          </div>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  // Error state
+  if (isError) {
+    return (
+      <AppLayout>
+        <div className="p-6">
+          <Card>
+            <CardContent className="p-8 text-center">
+              <div className="text-red-600 mb-4">
+                <Activity className="w-12 h-12 mx-auto" />
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Failed to load fleet data</h3>
+              <p className="text-sm text-slate-600 mb-4">
+                {(error as any)?.message || 'An error occurred while fetching fleet data'}
+              </p>
+              <Button
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['vehicles'] })}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                Try Again
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    )
   }
 
   return (
@@ -404,74 +427,86 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {vehicles.map((vehicle) => (
-                  <TableRow
-                    key={vehicle.id}
-                    className="cursor-pointer hover:bg-slate-50"
-                    onClick={() => router.push(`/logistics/fleet/${vehicle.id}`)}
-                  >
-                    <TableCell className="font-medium">{vehicle.registration_number}</TableCell>
-                    <TableCell>{vehicle.truck_type}</TableCell>
-                    <TableCell>{vehicle.capacity_liters.toLocaleString()}L</TableCell>
-                    <TableCell>{formatCurrency(vehicle.purchase_price)}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-slate-400" />
-                        {vehicle.total_trips}
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-semibold text-green-600">
-                      {formatCurrency(vehicle.total_earnings)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={vehicle.roi_percentage >= 50 ? 'default' : 'secondary'}
-                        className={vehicle.roi_percentage >= 50 ? 'bg-green-600' : 'bg-amber-600'}
-                      >
-                        {vehicle.roi_percentage.toFixed(1)}%
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={vehicle.is_active ? 'default' : 'secondary'} className="bg-[#164E20]">
-                        {vehicle.is_active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            router.push(`/logistics/fleet/${vehicle.id}`)
-                          }}
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleEdit(vehicle)
-                          }}
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleDeleteClick(vehicle)
-                          }}
-                        >
-                          <Trash2 className="w-4 h-4 text-red-500" />
-                        </Button>
+                {vehicles.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="text-center py-8">
+                      <div className="text-slate-400">
+                        <Truck className="w-12 h-12 mx-auto mb-2" />
+                        <p className="text-sm">No trucks found</p>
+                        <p className="text-xs mt-1">Add your first truck to get started</p>
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  vehicles.map((vehicle) => (
+                    <TableRow
+                      key={vehicle.id}
+                      className="cursor-pointer hover:bg-slate-50"
+                      onClick={() => router.push(`/logistics/fleet/${vehicle.id}`)}
+                    >
+                      <TableCell className="font-medium">{vehicle.registration_number}</TableCell>
+                      <TableCell>{vehicle.truck_type}</TableCell>
+                      <TableCell>{vehicle.capacity_liters.toLocaleString()}L</TableCell>
+                      <TableCell>{formatCurrency(parseFloat(vehicle.purchase_price))}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-slate-400" />
+                          {vehicle.total_trips}
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-semibold text-green-600">
+                        {formatCurrency(parseFloat(vehicle.total_earnings))}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={vehicle.roi_percentage >= 50 ? 'default' : 'secondary'}
+                          className={vehicle.roi_percentage >= 50 ? 'bg-green-600' : 'bg-amber-600'}
+                        >
+                          {vehicle.roi_percentage.toFixed(1)}%
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={vehicle.is_active ? 'default' : 'secondary'} className="bg-[#164E20]">
+                          {vehicle.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              router.push(`/logistics/fleet/${vehicle.id}`)
+                            }}
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleEdit(vehicle)
+                            }}
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleDeleteClick(vehicle)
+                            }}
+                          >
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -545,7 +580,14 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
               <Button variant="outline" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleSubmit} className="bg-[#780E20] hover:bg-[#9a1a30]">
+              <Button
+                onClick={handleSubmit}
+                disabled={createMutation.isPending || updateMutation.isPending}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                {(createMutation.isPending || updateMutation.isPending) && (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                )}
                 {editingVehicle ? 'Update Truck' : 'Add Truck'}
               </Button>
             </DialogFooter>
@@ -568,7 +610,12 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
               <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
+              <Button
+                onClick={handleDeleteConfirm}
+                disabled={deleteMutation.isPending}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {deleteMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 Delete
               </Button>
             </DialogFooter>

@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { logisticsApi, TripRate } from '@/lib/logistics-api'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -23,67 +25,9 @@ import {
   DollarSign,
   Calendar,
   Package,
+  Loader2,
+  Activity,
 } from 'lucide-react'
-
-interface TripRate {
-  id: number
-  origin_state: string
-  destination_state: string
-  product_type: string
-  rate_per_liter: number
-  effective_from: string
-  effective_to: string | null
-  is_active: boolean
-  created_at: string
-}
-
-// Mock data
-const mockRates: TripRate[] = [
-  {
-    id: 1,
-    origin_state: 'Lagos',
-    destination_state: 'Taraba',
-    product_type: 'AGO',
-    rate_per_liter: 19,
-    effective_from: '2024-01-01',
-    effective_to: null,
-    is_active: true,
-    created_at: '2024-01-01',
-  },
-  {
-    id: 2,
-    origin_state: 'Warri',
-    destination_state: 'Niger',
-    product_type: 'PMS',
-    rate_per_liter: 21,
-    effective_from: '2024-01-01',
-    effective_to: null,
-    is_active: true,
-    created_at: '2024-01-01',
-  },
-  {
-    id: 3,
-    origin_state: 'Port Harcourt',
-    destination_state: 'Kano',
-    product_type: 'LPG',
-    rate_per_liter: 18,
-    effective_from: '2024-01-01',
-    effective_to: null,
-    is_active: true,
-    created_at: '2024-01-01',
-  },
-  {
-    id: 4,
-    origin_state: 'Lagos',
-    destination_state: 'Abuja',
-    product_type: 'AGO',
-    rate_per_liter: 16,
-    effective_from: '2024-01-01',
-    effective_to: null,
-    is_active: true,
-    created_at: '2024-01-01',
-  },
-]
 
 const nigerianStates = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
@@ -96,13 +40,14 @@ const nigerianStates = [
 const emptyForm = {
   origin_state: '',
   destination_state: '',
-  product_type: '',
+  product: '',
   rate_per_liter: 0,
   effective_from: '',
 }
 
 export default function TripRatesPage() {
   const { addToast } = useToast()
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -110,20 +55,84 @@ export default function TripRatesPage() {
   const [editingRate, setEditingRate] = useState<TripRate | null>(null)
   const [deletingRate, setDeletingRate] = useState<TripRate | null>(null)
   const [form, setForm] = useState(emptyForm)
-  const [ratesList, setRatesList] = useState<TripRate[]>(mockRates)
   const [importPreview, setImportPreview] = useState<any[]>([])
   const [importFile, setImportFile] = useState<File | null>(null)
+
+  // Fetch trip rates
+  const { data: ratesData, isLoading, isError, error } = useQuery({
+    queryKey: ['tripRates'],
+    queryFn: () => logisticsApi.getTripRates(),
+  })
+
+  // Create mutation
+  const createMutation = useMutation({
+    mutationFn: (data: Partial<TripRate>) => logisticsApi.createTripRate(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripRates'] })
+      addToast({ type: 'success', title: 'Success', message: 'Rate created successfully!' })
+      setDialogOpen(false)
+      setForm(emptyForm)
+      setEditingRate(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to create rate. Please try again.',
+      })
+    },
+  })
+
+  // Update mutation
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: Partial<TripRate> }) =>
+      logisticsApi.updateTripRate(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripRates'] })
+      addToast({ type: 'success', title: 'Success', message: 'Rate updated successfully!' })
+      setDialogOpen(false)
+      setForm(emptyForm)
+      setEditingRate(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to update rate. Please try again.',
+      })
+    },
+  })
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => logisticsApi.deleteTripRate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tripRates'] })
+      addToast({ type: 'success', title: 'Success', message: 'Rate deleted successfully!' })
+      setDeleteDialogOpen(false)
+      setDeletingRate(null)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: error.message || 'Failed to delete rate. Please try again.',
+      })
+    },
+  })
+
+  const ratesList = ratesData?.results || []
 
   // Filtered data
   const rates = ratesList.filter(r =>
     r.origin_state.toLowerCase().includes(search.toLowerCase()) ||
     r.destination_state.toLowerCase().includes(search.toLowerCase()) ||
-    r.product_type.toLowerCase().includes(search.toLowerCase())
+    r.product_code.toLowerCase().includes(search.toLowerCase())
   )
 
   const activeRates = rates.filter(r => r.is_active).length
   const avgRate = rates.length > 0
-    ? rates.reduce((sum, r) => sum + r.rate_per_liter, 0) / rates.length
+    ? rates.reduce((sum, r) => sum + parseFloat(r.rate_per_liter), 0) / rates.length
     : 0
 
   const handleCreate = () => {
@@ -137,48 +146,27 @@ export default function TripRatesPage() {
     setForm({
       origin_state: rate.origin_state,
       destination_state: rate.destination_state,
-      product_type: rate.product_type,
-      rate_per_liter: rate.rate_per_liter,
+      product: rate.product.toString(),
+      rate_per_liter: parseFloat(rate.rate_per_liter),
       effective_from: rate.effective_from,
     })
     setDialogOpen(true)
   }
 
   const handleSubmit = () => {
-    if (editingRate) {
-      // Update existing rate
-      setRatesList(prev => prev.map(r =>
-        r.id === editingRate.id
-          ? {
-              ...r,
-              origin_state: form.origin_state,
-              destination_state: form.destination_state,
-              product_type: form.product_type,
-              rate_per_liter: form.rate_per_liter,
-              effective_from: form.effective_from,
-            }
-          : r
-      ))
-      addToast({ type: 'success', title: 'Success', message: 'Rate updated successfully!' })
-    } else {
-      // Create new rate
-      const newRate: TripRate = {
-        id: Math.max(...ratesList.map(r => r.id)) + 1,
-        origin_state: form.origin_state,
-        destination_state: form.destination_state,
-        product_type: form.product_type,
-        rate_per_liter: form.rate_per_liter,
-        effective_from: form.effective_from,
-        effective_to: null,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      }
-      setRatesList(prev => [...prev, newRate])
-      addToast({ type: 'success', title: 'Success', message: 'Rate created successfully!' })
+    const rateData = {
+      origin_state: form.origin_state,
+      destination_state: form.destination_state,
+      product: parseInt(form.product),
+      rate_per_liter: form.rate_per_liter.toString(),
+      effective_from: form.effective_from,
     }
-    setDialogOpen(false)
-    setForm(emptyForm)
-    setEditingRate(null)
+
+    if (editingRate) {
+      updateMutation.mutate({ id: editingRate.id, data: rateData })
+    } else {
+      createMutation.mutate(rateData)
+    }
   }
 
   const handleDeleteClick = (rate: TripRate) => {
@@ -188,10 +176,7 @@ export default function TripRatesPage() {
 
   const handleDeleteConfirm = () => {
     if (deletingRate) {
-      setRatesList(prev => prev.filter(r => r.id !== deletingRate.id))
-      addToast({ type: 'success', title: 'Success', message: 'Rate deleted successfully!' })
-      setDeleteDialogOpen(false)
-      setDeletingRate(null)
+      deleteMutation.mutate(deletingRate.id)
     }
   }
 
@@ -229,7 +214,7 @@ export default function TripRatesPage() {
           row: index + 2,
           origin_state: values[0] || '',
           destination_state: values[1] || '',
-          product_type: values[2] || '',
+          product_code: values[2] || '',
           rate_per_liter: parseFloat(values[3]) || 0,
           effective_from: values[4] || new Date().toISOString().split('T')[0],
           effective_to: effectiveTo,
@@ -243,30 +228,37 @@ export default function TripRatesPage() {
     reader.readAsText(file)
   }
 
-  const handleConfirmImport = () => {
-    const maxId = ratesList.length > 0 ? Math.max(...ratesList.map(r => r.id)) : 0
+  const handleConfirmImport = async () => {
+    try {
+      // Import each rate using the API
+      for (const row of importPreview) {
+        const rateData = {
+          origin_state: row.origin_state,
+          destination_state: row.destination_state,
+          product: row.product,
+          rate_per_liter: row.rate_per_liter.toString(),
+          effective_from: row.effective_from,
+          effective_to: row.effective_to || null,
+          is_active: row.is_active !== false,
+        }
+        await createMutation.mutateAsync(rateData)
+      }
 
-    const newRates: TripRate[] = importPreview.map((row, index) => ({
-      id: maxId + index + 1,
-      origin_state: row.origin_state,
-      destination_state: row.destination_state,
-      product_type: row.product_type,
-      rate_per_liter: row.rate_per_liter,
-      effective_from: row.effective_from,
-      effective_to: row.effective_to,
-      is_active: row.is_active,
-      created_at: new Date().toISOString(),
-    }))
-
-    setRatesList(prev => [...prev, ...newRates])
-    addToast({
-      type: 'success',
-      title: 'Success',
-      message: `Successfully imported ${newRates.length} rate(s)!`
-    })
-    setImportDialogOpen(false)
-    setImportPreview([])
-    setImportFile(null)
+      addToast({
+        type: 'success',
+        title: 'Success',
+        message: `Successfully imported ${importPreview.length} rate(s)!`
+      })
+      setImportDialogOpen(false)
+      setImportPreview([])
+      setImportFile(null)
+    } catch (error: any) {
+      addToast({
+        type: 'error',
+        title: 'Import Failed',
+        message: error.message || 'Failed to import some rates. Please try again.'
+      })
+    }
   }
 
   const handleDownloadTemplate = () => {
@@ -294,6 +286,47 @@ Lagos,Abuja,AGO,16,2023-01-01,`
       currency: 'NGN',
       minimumFractionDigits: 2,
     }).format(amount)
+  }
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <AppLayout>
+        <div className="p-6 flex items-center justify-center h-96">
+          <div className="text-center">
+            <Loader2 className="w-8 h-8 animate-spin text-[#780E20] mx-auto" />
+            <p className="mt-4 text-slate-600">Loading trip rates...</p>
+          </div>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  // Error state
+  if (isError) {
+    return (
+      <AppLayout>
+        <div className="p-6">
+          <Card>
+            <CardContent className="p-8 text-center">
+              <div className="text-red-600 mb-4">
+                <Activity className="w-12 h-12 mx-auto" />
+              </div>
+              <h3 className="text-lg font-semibold text-slate-900 mb-2">Failed to load trip rates</h3>
+              <p className="text-sm text-slate-600 mb-4">
+                {(error as any)?.message || 'An error occurred while fetching trip rates'}
+              </p>
+              <Button
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['tripRates'] })}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                Try Again
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    )
   }
 
   return (
@@ -392,56 +425,68 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rates.map((rate) => (
-                  <TableRow key={rate.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{rate.origin_state}</span>
-                        <ArrowRight className="w-3 h-3 text-slate-400" />
-                        <span className="font-medium">{rate.destination_state}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary" className="bg-blue-100 text-blue-700">
-                        {rate.product_type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-bold text-[#780E20]">
-                      {formatCurrency(rate.rate_per_liter)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1 text-xs text-slate-600">
-                        <Calendar className="w-3 h-3" />
-                        {new Date(rate.effective_from).toLocaleDateString('en-GB')}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {rate.effective_to ? (
-                        <div className="flex items-center gap-1 text-xs text-slate-600">
-                          <Calendar className="w-3 h-3" />
-                          {new Date(rate.effective_to).toLocaleDateString('en-GB')}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-400">No end date</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={rate.is_active ? 'default' : 'secondary'} className="bg-[#164E20]">
-                        {rate.is_active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => handleEdit(rate)}>
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleDeleteClick(rate)}>
-                          <Trash2 className="w-4 h-4 text-red-500" />
-                        </Button>
+                {rates.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8">
+                      <div className="text-slate-400">
+                        <MapPin className="w-12 h-12 mx-auto mb-2" />
+                        <p className="text-sm">No trip rates found</p>
+                        <p className="text-xs mt-1">Add your first rate to get started</p>
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  rates.map((rate) => (
+                    <TableRow key={rate.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{rate.origin_state}</span>
+                          <ArrowRight className="w-3 h-3 text-slate-400" />
+                          <span className="font-medium">{rate.destination_state}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="bg-blue-100 text-blue-700">
+                          {rate.product_code}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-bold text-[#780E20]">
+                        {formatCurrency(parseFloat(rate.rate_per_liter))}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1 text-xs text-slate-600">
+                          <Calendar className="w-3 h-3" />
+                          {new Date(rate.effective_from).toLocaleDateString('en-GB')}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {rate.effective_to ? (
+                          <div className="flex items-center gap-1 text-xs text-slate-600">
+                            <Calendar className="w-3 h-3" />
+                            {new Date(rate.effective_to).toLocaleDateString('en-GB')}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">No end date</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={rate.is_active ? 'default' : 'secondary'} className="bg-[#164E20]">
+                          {rate.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => handleEdit(rate)}>
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => handleDeleteClick(rate)}>
+                            <Trash2 className="w-4 h-4 text-red-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -492,14 +537,14 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Product Type <span className="text-red-500">*</span>
                 </label>
-                <Select value={form.product_type} onValueChange={(v) => setForm({ ...form, product_type: v })}>
+                <Select value={form.product} onValueChange={(v) => setForm({ ...form, product: v })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select product" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="AGO">AGO (Automotive Gas Oil)</SelectItem>
-                    <SelectItem value="PMS">PMS (Premium Motor Spirit)</SelectItem>
-                    <SelectItem value="LPG">LPG (Liquefied Petroleum Gas)</SelectItem>
+                    <SelectItem value="1">AGO (Automotive Gas Oil)</SelectItem>
+                    <SelectItem value="2">PMS (Premium Motor Spirit)</SelectItem>
+                    <SelectItem value="3">LPG (Liquefied Petroleum Gas)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -532,7 +577,14 @@ Lagos,Abuja,AGO,16,2023-01-01,`
               <Button variant="outline" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleSubmit} className="bg-[#780E20] hover:bg-[#9a1a30]">
+              <Button
+                onClick={handleSubmit}
+                disabled={createMutation.isPending || updateMutation.isPending}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                {(createMutation.isPending || updateMutation.isPending) && (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                )}
                 {editingRate ? 'Update Rate' : 'Add Rate'}
               </Button>
             </DialogFooter>
@@ -551,7 +603,7 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                 <span className="font-semibold">
                   {deletingRate?.origin_state} → {deletingRate?.destination_state}
                 </span>{' '}
-                ({deletingRate?.product_type})?
+                ({deletingRate?.product_code})?
                 This action cannot be undone.
               </p>
             </div>
@@ -559,7 +611,12 @@ Lagos,Abuja,AGO,16,2023-01-01,`
               <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
+              <Button
+                onClick={handleDeleteConfirm}
+                disabled={deleteMutation.isPending}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {deleteMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 Delete
               </Button>
             </DialogFooter>
@@ -651,7 +708,7 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                               </td>
                               <td className="px-2 py-2">
                                 <Badge variant="secondary" className="bg-blue-100 text-blue-700 text-xs">
-                                  {row.product_type}
+                                  {row.product_code}
                                 </Badge>
                               </td>
                               <td className="px-2 py-2 font-bold text-[#780E20]">
