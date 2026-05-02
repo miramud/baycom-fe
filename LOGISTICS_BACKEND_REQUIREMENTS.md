@@ -60,11 +60,18 @@ Get vehicle performance metrics
 ### Model Fields
 ```python
 class Vehicle(models.Model):
+    ENTITY_CHOICES = [
+        ('BAYSCOM', 'Bayscom Energy Limited'),
+        ('AYM-SHAFA', 'AYM-Shafa Holdings'),
+    ]
+
     registration_number = models.CharField(max_length=20, unique=True)
     truck_type = models.CharField(max_length=50)
     capacity_liters = models.IntegerField()
     purchase_price = models.DecimalField(max_digits=15, decimal_places=2)
     purchase_date = models.DateField()
+    fleet_manager = models.CharField(max_length=100, default='')
+    business_entity = models.CharField(max_length=20, choices=ENTITY_CHOICES, default='BAYSCOM')
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -154,8 +161,10 @@ class Trip(models.Model):
     ]
 
     trip_number = models.CharField(max_length=20, unique=True)
+    waybill_number = models.CharField(max_length=50, unique=True)
     vehicle = models.ForeignKey(Vehicle, on_delete=models.PROTECT, related_name='trips')
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    loading_depot = models.CharField(max_length=100)
     origin_state = models.CharField(max_length=50)
     destination_state = models.CharField(max_length=50)
     volume_liters = models.DecimalField(max_digits=10, decimal_places=2)
@@ -305,7 +314,125 @@ class TripRate(models.Model):
 
 ---
 
-## 5. Reports
+## 5. Vehicle Maintenance
+
+### Endpoints
+
+#### `GET /logistics/vehicles/{id}/maintenance/`
+Get all maintenance records for a vehicle
+- **Query Params**: `start_date`, `end_date`, `maintenance_type`
+- **Response**: Paginated list of maintenance records
+
+#### `POST /logistics/vehicle-maintenance/`
+Create maintenance record
+- **Body**:
+```json
+{
+  "vehicle": 1,
+  "maintenance_type": "tire_replacement",
+  "description": "Replaced all 6 tires",
+  "amount": "150000.00",
+  "receipt_number": "RCP-2024-150",
+  "date": "2024-04-16"
+}
+```
+
+#### `PATCH /logistics/vehicle-maintenance/{id}/`
+Update maintenance record
+
+#### `DELETE /logistics/vehicle-maintenance/{id}/`
+Delete maintenance record
+
+### Model Fields
+```python
+class VehicleMaintenance(models.Model):
+    MAINTENANCE_TYPES = [
+        ('tire_replacement', 'Tire Replacement'),
+        ('servicing', 'Regular Servicing'),
+        ('insurance', 'Insurance'),
+        ('road_tax', 'Road Tax'),
+        ('accident_repair', 'Accident Repair'),
+        ('parts', 'Parts Replacement'),
+        ('other', 'Other'),
+    ]
+
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name='maintenance_records')
+    maintenance_type = models.CharField(max_length=20, choices=MAINTENANCE_TYPES)
+    description = models.TextField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    receipt_number = models.CharField(max_length=50, blank=True)
+    date = models.DateField()
+    recorded_by = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+```
+
+---
+
+## 6. Vehicle Ledger
+
+### Endpoints
+
+#### `GET /logistics/vehicles/{id}/ledger/`
+Get vehicle ledger (combined trips + maintenance with running balance)
+- **Query Params**: `start_date`, `end_date`
+- **Response**:
+```json
+[
+  {
+    "id": 1,
+    "date": "2024-04-15",
+    "waybill_number": "WAY-001",
+    "loading_depot": "Lagos Depot",
+    "destination": "Taraba",
+    "description": "Trip Revenue - AGO",
+    "qty_discharged": 45000,
+    "rate": 19.00,
+    "debit": "0.00",
+    "credit": "855000.00",
+    "balance": "855000.00",
+    "type": "trip",
+    "reference_id": 1
+  },
+  {
+    "id": 2,
+    "date": "2024-04-15",
+    "waybill_number": "WAY-001",
+    "loading_depot": null,
+    "destination": null,
+    "description": "Fuel Expense",
+    "qty_discharged": null,
+    "rate": null,
+    "debit": "320000.00",
+    "credit": "0.00",
+    "balance": "535000.00",
+    "type": "expense",
+    "reference_id": 1,
+    "expense_category": "fuel"
+  },
+  {
+    "id": 3,
+    "date": "2024-04-16",
+    "waybill_number": null,
+    "loading_depot": null,
+    "destination": null,
+    "description": "Tire Replacement",
+    "qty_discharged": null,
+    "rate": null,
+    "debit": "150000.00",
+    "credit": "0.00",
+    "balance": "385000.00",
+    "type": "maintenance",
+    "reference_id": 5
+  }
+]
+```
+
+**Note**: The backend should calculate the running balance starting from the vehicle's purchase_price (as initial debit), then adding credits (trip revenue) and subtracting debits (expenses + maintenance).
+
+---
+
+## 7. Reports
 
 ### Endpoints
 

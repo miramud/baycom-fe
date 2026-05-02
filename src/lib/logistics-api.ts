@@ -14,6 +14,8 @@ export interface Vehicle {
   total_expenses: string
   roi_percentage: number
   is_active: boolean
+  fleet_manager: string
+  business_entity: 'BAYSCOM' | 'AYM-SHAFA'
   created_at: string
   updated_at: string
 }
@@ -21,11 +23,13 @@ export interface Vehicle {
 export interface Trip {
   id: number
   trip_number: string
+  waybill_number: string
   vehicle: number
   vehicle_registration: string
   product: number
   product_name: string
   product_code: string
+  loading_depot: string
   origin_state: string
   destination_state: string
   volume_liters: string
@@ -128,6 +132,38 @@ export interface RouteAnalysis {
   revenue: string
   expenses: string
   profit: string
+}
+
+export interface VehicleMaintenance {
+  id: number
+  vehicle: number
+  vehicle_registration: string
+  maintenance_type: 'tire_replacement' | 'servicing' | 'insurance' | 'road_tax' | 'accident_repair' | 'parts' | 'other'
+  description: string
+  amount: string
+  receipt_number: string
+  date: string
+  recorded_by: number
+  recorded_by_name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface VehicleLedgerEntry {
+  id: number
+  date: string
+  waybill_number: string | null  // null for maintenance
+  loading_depot: string | null
+  destination: string | null
+  description: string
+  qty_discharged: number | null
+  rate: number | null
+  debit: string  // expenses/maintenance
+  credit: string  // trip revenue
+  balance: string  // running balance
+  type: 'trip' | 'maintenance' | 'expense'
+  reference_id: number  // trip_id or maintenance_id
+  expense_category?: string  // for expense type entries
 }
 
 export interface PaginatedResponse<T> {
@@ -282,6 +318,28 @@ export const logisticsApi = {
       params,
       responseType: 'blob'
     })
+  },
+
+  // Vehicle Maintenance
+  getVehicleMaintenance: async (vehicleId: number, params?: Record<string, any>): Promise<PaginatedResponse<VehicleMaintenance>> => {
+    return apiClient.get(`/logistics/vehicles/${vehicleId}/maintenance/`, { params })
+  },
+
+  createVehicleMaintenance: async (data: Partial<VehicleMaintenance>): Promise<VehicleMaintenance> => {
+    return apiClient.post('/logistics/vehicle-maintenance/', data)
+  },
+
+  updateVehicleMaintenance: async (id: number, data: Partial<VehicleMaintenance>): Promise<VehicleMaintenance> => {
+    return apiClient.patch(`/logistics/vehicle-maintenance/${id}/`, data)
+  },
+
+  deleteVehicleMaintenance: async (id: number): Promise<void> => {
+    return apiClient.delete(`/logistics/vehicle-maintenance/${id}/`)
+  },
+
+  // Vehicle Ledger
+  getVehicleLedger: async (vehicleId: number, params?: Record<string, any>): Promise<VehicleLedgerEntry[]> => {
+    return apiClient.get(`/logistics/vehicles/${vehicleId}/ledger/`, { params })
   },
 }
 

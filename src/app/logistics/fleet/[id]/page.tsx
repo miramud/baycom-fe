@@ -2,11 +2,14 @@
 
 import { useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Badge } from '@/components/ui/Badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
+import { Input } from '@/components/ui/Input'
 import {
   Truck,
   ArrowLeft,
@@ -18,7 +21,9 @@ import {
   Package,
   Activity,
   Download,
+  Plus,
 } from 'lucide-react'
+import { logisticsApi, VehicleLedgerEntry, VehicleMaintenance } from '@/lib/logistics-api'
 
 interface TruckDetails {
   id: number
@@ -129,10 +134,36 @@ const mockMonthlyData: MonthlyData[] = [
 export default function TruckBookPage() {
   const params = useParams()
   const router = useRouter()
-  const [tab, setTab] = useState<'trips' | 'monthly'>('trips')
+  const queryClient = useQueryClient()
+  const [tab, setTab] = useState<'ledger' | 'trips' | 'monthly'>('ledger')
+  const [maintenanceDialogOpen, setMaintenanceDialogOpen] = useState(false)
+  const [maintenanceForm, setMaintenanceForm] = useState({
+    maintenance_type: '',
+    description: '',
+    amount: '',
+    receipt_number: '',
+    date: new Date().toISOString().split('T')[0],
+  })
 
   // Mock truck data - would fetch based on params.id
   const truck = mockTruck
+
+  // Fetch ledger data
+  const { data: ledgerData, isLoading: isLoadingLedger } = useQuery({
+    queryKey: ['vehicle-ledger', params.id],
+    queryFn: () => logisticsApi.getVehicleLedger(Number(params.id)),
+  })
+
+  // Create maintenance mutation
+  const createMaintenanceMutation = useMutation({
+    mutationFn: (data: Partial<VehicleMaintenance>) =>
+      logisticsApi.createVehicleMaintenance(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vehicle-ledger', params.id] })
+      setMaintenanceDialogOpen(false)
+      resetMaintenanceForm()
+    },
+  })
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', {
@@ -140,6 +171,40 @@ export default function TruckBookPage() {
       currency: 'NGN',
       minimumFractionDigits: 0,
     }).format(amount)
+  }
+
+  const resetMaintenanceForm = () => {
+    setMaintenanceForm({
+      maintenance_type: '',
+      description: '',
+      amount: '',
+      receipt_number: '',
+      date: new Date().toISOString().split('T')[0],
+    })
+  }
+
+  const handleSubmitMaintenance = () => {
+    createMaintenanceMutation.mutate({
+      vehicle: Number(params.id),
+      maintenance_type: maintenanceForm.maintenance_type as any,
+      description: maintenanceForm.description,
+      amount: maintenanceForm.amount,
+      receipt_number: maintenanceForm.receipt_number,
+      date: maintenanceForm.date,
+    })
+  }
+
+  const getRowBackgroundColor = (type: string) => {
+    switch (type) {
+      case 'trip':
+        return 'bg-green-50'
+      case 'expense':
+        return 'bg-yellow-50'
+      case 'maintenance':
+        return 'bg-red-50'
+      default:
+        return ''
+    }
   }
 
   const recoveryPercentage = (truck.total_earnings / truck.purchase_price) * 100
@@ -247,6 +312,16 @@ export default function TruckBookPage() {
         {/* Tabs */}
         <div className="flex items-center gap-2 border-b border-slate-200">
           <button
+            onClick={() => setTab('ledger')}
+            className={`px-4 py-2 font-medium text-sm transition-colors ${
+              tab === 'ledger'
+                ? 'text-[#780E20] border-b-2 border-[#780E20]'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Ledger
+          </button>
+          <button
             onClick={() => setTab('trips')}
             className={`px-4 py-2 font-medium text-sm transition-colors ${
               tab === 'trips'
@@ -267,6 +342,88 @@ export default function TruckBookPage() {
             Monthly Breakdown
           </button>
         </div>
+
+        {/* Ledger Tab */}
+        {tab === 'ledger' && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Vehicle Ledger</CardTitle>
+              <Button
+                onClick={() => setMaintenanceDialogOpen(true)}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Add Maintenance
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {isLoadingLedger ? (
+                <div className="text-center py-8 text-slate-600">Loading ledger...</div>
+              ) : !ledgerData || ledgerData.length === 0 ? (
+                <div className="text-center py-12">
+                  <Package className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+                  <p className="text-slate-600 font-medium">No ledger entries yet</p>
+                  <p className="text-sm text-slate-500 mt-1">
+                    Ledger entries will appear here as trips are completed and maintenance is recorded
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>DATE</TableHead>
+                        <TableHead>WAYBILL NO</TableHead>
+                        <TableHead>LOADING DEPOT</TableHead>
+                        <TableHead>DESTINATION</TableHead>
+                        <TableHead>DESCRIPTION</TableHead>
+                        <TableHead className="text-right">QTY DISCHARGED</TableHead>
+                        <TableHead className="text-right">RATE</TableHead>
+                        <TableHead className="text-right">DEBIT</TableHead>
+                        <TableHead className="text-right">CREDIT</TableHead>
+                        <TableHead className="text-right font-bold">BALANCE</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {ledgerData
+                        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                        .map((entry) => (
+                          <TableRow key={entry.id} className={getRowBackgroundColor(entry.type)}>
+                            <TableCell className="font-medium">
+                              {new Date(entry.date).toLocaleDateString('en-GB')}
+                            </TableCell>
+                            <TableCell>{entry.waybill_number || '-'}</TableCell>
+                            <TableCell>{entry.loading_depot || '-'}</TableCell>
+                            <TableCell>{entry.destination || '-'}</TableCell>
+                            <TableCell>{entry.description}</TableCell>
+                            <TableCell className="text-right">
+                              {entry.qty_discharged
+                                ? `${entry.qty_discharged.toLocaleString()}L`
+                                : '-'}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {entry.rate ? formatCurrency(entry.rate) : '-'}
+                            </TableCell>
+                            <TableCell className="text-right text-red-600 font-medium">
+                              {entry.debit !== '0.00' ? formatCurrency(parseFloat(entry.debit)) : '-'}
+                            </TableCell>
+                            <TableCell className="text-right text-green-600 font-medium">
+                              {entry.credit !== '0.00'
+                                ? formatCurrency(parseFloat(entry.credit))
+                                : '-'}
+                            </TableCell>
+                            <TableCell className="text-right font-bold">
+                              {formatCurrency(parseFloat(entry.balance))}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Trip History Tab */}
         {tab === 'trips' && (
@@ -409,6 +566,96 @@ export default function TruckBookPage() {
             </CardContent>
           </Card>
         )}
+
+        {/* Maintenance Dialog */}
+        <Dialog open={maintenanceDialogOpen} onOpenChange={setMaintenanceDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Add Maintenance Record</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">
+                  Maintenance Type
+                </label>
+                <select
+                  value={maintenanceForm.maintenance_type}
+                  onChange={(e) =>
+                    setMaintenanceForm({ ...maintenanceForm, maintenance_type: e.target.value })
+                  }
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#780E20]"
+                >
+                  <option value="">Select type</option>
+                  <option value="tire_replacement">Tire Replacement</option>
+                  <option value="servicing">Servicing</option>
+                  <option value="insurance">Insurance</option>
+                  <option value="road_tax">Road Tax</option>
+                  <option value="accident_repair">Accident Repair</option>
+                  <option value="parts">Parts</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">Description</label>
+                <Input
+                  value={maintenanceForm.description}
+                  onChange={(e) =>
+                    setMaintenanceForm({ ...maintenanceForm, description: e.target.value })
+                  }
+                  placeholder="Enter description"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">Amount</label>
+                <Input
+                  type="number"
+                  value={maintenanceForm.amount}
+                  onChange={(e) =>
+                    setMaintenanceForm({ ...maintenanceForm, amount: e.target.value })
+                  }
+                  placeholder="Enter amount"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">
+                  Receipt Number
+                </label>
+                <Input
+                  value={maintenanceForm.receipt_number}
+                  onChange={(e) =>
+                    setMaintenanceForm({ ...maintenanceForm, receipt_number: e.target.value })
+                  }
+                  placeholder="Enter receipt number"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">Date</label>
+                <Input
+                  type="date"
+                  value={maintenanceForm.date}
+                  onChange={(e) => setMaintenanceForm({ ...maintenanceForm, date: e.target.value })}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setMaintenanceDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSubmitMaintenance}
+                className="bg-[#780E20] hover:bg-[#9a1a30]"
+                disabled={
+                  !maintenanceForm.maintenance_type ||
+                  !maintenanceForm.description ||
+                  !maintenanceForm.amount ||
+                  createMaintenanceMutation.isPending
+                }
+              >
+                {createMaintenanceMutation.isPending ? 'Saving...' : 'Save Maintenance'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </AppLayout>
   )
