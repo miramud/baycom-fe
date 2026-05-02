@@ -1,0 +1,288 @@
+import apiClient from './apiClient'
+
+// Types
+export interface Vehicle {
+  id: number
+  registration_number: string
+  truck_type: string
+  capacity_liters: number
+  purchase_price: string
+  purchase_date: string
+  total_trips: number
+  total_earnings: string
+  total_revenue: string
+  total_expenses: string
+  roi_percentage: number
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface Trip {
+  id: number
+  trip_number: string
+  vehicle: number
+  vehicle_registration: string
+  product: number
+  product_name: string
+  product_code: string
+  origin_state: string
+  destination_state: string
+  volume_liters: string
+  rate_per_liter: string
+  total_revenue: string
+  fuel_expenses: string
+  driver_allowances: string
+  maintenance_expenses: string
+  tolls_levies: string
+  other_expenses: string
+  total_expenses: string
+  net_profit: string
+  profit_margin: number
+  trip_date: string
+  driver_name: string
+  driver_phone: string
+  status: 'draft' | 'in-transit' | 'completed' | 'cancelled'
+  remarks: string
+  created_by: number
+  created_by_name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface TripRate {
+  id: number
+  origin_state: string
+  destination_state: string
+  product: number
+  product_name: string
+  product_code: string
+  rate_per_liter: string
+  effective_from: string
+  effective_to: string | null
+  is_active: boolean
+  created_by: number
+  created_by_name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface TripExpense {
+  id: number
+  trip: number
+  trip_number: string
+  expense_type: 'fuel' | 'driver_allowance' | 'maintenance' | 'tolls_levies' | 'other'
+  expense_type_display: string
+  amount: string
+  description: string
+  receipt_number: string
+  date: string
+  recorded_by: number
+  recorded_by_name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface MonthlyPL {
+  month: string
+  total_trips: number
+  total_revenue: string
+  fuel_expenses: string
+  driver_allowances: string
+  maintenance_expenses: string
+  tolls_levies: string
+  other_expenses: string
+  total_expenses: string
+  net_profit: string
+  profit_margin: number
+}
+
+export interface ProductBreakdown {
+  product_code: string
+  product_name: string
+  trips: number
+  revenue: string
+  expenses: string
+  profit: string
+  profit_margin: number
+}
+
+export interface TruckPerformance {
+  vehicle_id: number
+  registration_number: string
+  truck_type: string
+  trips: number
+  revenue: string
+  expenses: string
+  profit: string
+  roi_percentage: number
+}
+
+export interface RouteAnalysis {
+  origin_state: string
+  destination_state: string
+  product_code: string
+  trips: number
+  total_volume: string
+  average_rate: string
+  revenue: string
+  expenses: string
+  profit: string
+}
+
+export interface PaginatedResponse<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
+}
+
+// Logistics API
+export const logisticsApi = {
+  // Vehicles (Fleet Management)
+  getVehicles: async (params?: Record<string, any>): Promise<PaginatedResponse<Vehicle>> => {
+    return apiClient.get('/logistics/vehicles/', { params })
+  },
+
+  getVehicle: async (id: number): Promise<Vehicle> => {
+    return apiClient.get(`/logistics/vehicles/${id}/`)
+  },
+
+  createVehicle: async (data: Partial<Vehicle>): Promise<Vehicle> => {
+    return apiClient.post('/logistics/vehicles/', data)
+  },
+
+  updateVehicle: async (id: number, data: Partial<Vehicle>): Promise<Vehicle> => {
+    return apiClient.patch(`/logistics/vehicles/${id}/`, data)
+  },
+
+  deleteVehicle: async (id: number): Promise<void> => {
+    return apiClient.delete(`/logistics/vehicles/${id}/`)
+  },
+
+  getVehiclePerformance: async (id: number, params?: Record<string, any>): Promise<TruckPerformance> => {
+    return apiClient.get(`/logistics/vehicles/${id}/performance/`, { params })
+  },
+
+  // Trips
+  getTrips: async (params?: Record<string, any>): Promise<PaginatedResponse<Trip>> => {
+    return apiClient.get('/logistics/trips/', { params })
+  },
+
+  getTrip: async (id: number): Promise<Trip> => {
+    return apiClient.get(`/logistics/trips/${id}/`)
+  },
+
+  createTrip: async (data: Partial<Trip>): Promise<Trip> => {
+    return apiClient.post('/logistics/trips/', data)
+  },
+
+  updateTrip: async (id: number, data: Partial<Trip>): Promise<Trip> => {
+    return apiClient.patch(`/logistics/trips/${id}/`, data)
+  },
+
+  deleteTrip: async (id: number): Promise<void> => {
+    return apiClient.delete(`/logistics/trips/${id}/`)
+  },
+
+  updateTripStatus: async (id: number, status: string): Promise<Trip> => {
+    return apiClient.post(`/logistics/trips/${id}/update_status/`, { status })
+  },
+
+  completeTrip: async (id: number): Promise<Trip> => {
+    return apiClient.post(`/logistics/trips/${id}/complete/`)
+  },
+
+  cancelTrip: async (id: number, reason: string): Promise<Trip> => {
+    return apiClient.post(`/logistics/trips/${id}/cancel/`, { reason })
+  },
+
+  // Trip Expenses
+  getTripExpenses: async (params?: Record<string, any>): Promise<PaginatedResponse<TripExpense>> => {
+    return apiClient.get('/logistics/trip-expenses/', { params })
+  },
+
+  createTripExpense: async (data: Partial<TripExpense>): Promise<TripExpense> => {
+    return apiClient.post('/logistics/trip-expenses/', data)
+  },
+
+  updateTripExpense: async (id: number, data: Partial<TripExpense>): Promise<TripExpense> => {
+    return apiClient.patch(`/logistics/trip-expenses/${id}/`, data)
+  },
+
+  deleteTripExpense: async (id: number): Promise<void> => {
+    return apiClient.delete(`/logistics/trip-expenses/${id}/`)
+  },
+
+  // Trip Rates
+  getTripRates: async (params?: Record<string, any>): Promise<PaginatedResponse<TripRate>> => {
+    return apiClient.get('/logistics/trip-rates/', { params })
+  },
+
+  getTripRate: async (id: number): Promise<TripRate> => {
+    return apiClient.get(`/logistics/trip-rates/${id}/`)
+  },
+
+  createTripRate: async (data: Partial<TripRate>): Promise<TripRate> => {
+    return apiClient.post('/logistics/trip-rates/', data)
+  },
+
+  updateTripRate: async (id: number, data: Partial<TripRate>): Promise<TripRate> => {
+    return apiClient.patch(`/logistics/trip-rates/${id}/`, data)
+  },
+
+  deleteTripRate: async (id: number): Promise<void> => {
+    return apiClient.delete(`/logistics/trip-rates/${id}/`)
+  },
+
+  deactivateTripRate: async (id: number): Promise<TripRate> => {
+    return apiClient.post(`/logistics/trip-rates/${id}/deactivate/`)
+  },
+
+  getActiveTripRate: async (params: {
+    origin_state: string
+    destination_state: string
+    product: number
+    date?: string
+  }): Promise<TripRate> => {
+    return apiClient.get('/logistics/trip-rates/get_active_rate/', { params })
+  },
+
+  // Reports
+  getMonthlyPL: async (params?: Record<string, any>): Promise<MonthlyPL[]> => {
+    return apiClient.get('/logistics/reports/monthly-pl/', { params })
+  },
+
+  getProductBreakdown: async (params?: Record<string, any>): Promise<ProductBreakdown[]> => {
+    return apiClient.get('/logistics/reports/product-breakdown/', { params })
+  },
+
+  getTruckPerformance: async (params?: Record<string, any>): Promise<TruckPerformance[]> => {
+    return apiClient.get('/logistics/reports/truck-performance/', { params })
+  },
+
+  getRouteAnalysis: async (params?: Record<string, any>): Promise<RouteAnalysis[]> => {
+    return apiClient.get('/logistics/reports/route-analysis/', { params })
+  },
+
+  getDashboardSummary: async (params?: Record<string, any>): Promise<any> => {
+    return apiClient.get('/logistics/reports/dashboard-summary/', { params })
+  },
+
+  // Export Reports
+  exportTripsReport: async (params?: Record<string, any>): Promise<Blob> => {
+    return apiClient.get('/logistics/reports/export-trips/', {
+      params,
+      responseType: 'blob'
+    })
+  },
+
+  exportPLReport: async (params?: Record<string, any>): Promise<Blob> => {
+    return apiClient.get('/logistics/reports/export-pl/', {
+      params,
+      responseType: 'blob'
+    })
+  },
+}
+
+export default logisticsApi
