@@ -33,9 +33,10 @@ const nextConfig = {
   output: 'standalone',
   trailingSlash: false,
 
-  turbopack: {
-    root: __dirname,
-  },
+  // Turbopack temporarily disabled for stable builds
+  // turbopack: {
+  //   root: __dirname,
+  // },
 }
 
 module.exports = nextConfig

@@ -80,8 +80,32 @@ export default function LPGAccessoriesPage() {
 
   const { addToast } = useToast()
 
-  // Mock data - replace with actual API
-  const mockAccessories: Accessory[] = [
+  // Fetch accessories from API
+  const { data: accessoriesData, isLoading, refetch } = useApiList<any>('accessories-items', 'accessories/items/', {
+    station: 1  // TODO: Get actual station ID from context/route
+  })
+
+  const createAccessoryMutation = useApiCreate('accessories/items/', 'accessories-items')
+  const createTransactionMutation = useApiCreate('accessories/transactions/', 'accessories-transactions')
+
+  const accessories: Accessory[] = (accessoriesData?.results || []).map((item: any) => ({
+    id: item.id,
+    name: item.get_item_type_display || item.item_type,
+    brand: 'N/A',
+    category: item.item_type?.includes('cylinder') ? 'cylinder' : 'other',
+    size: item.item_type,
+    total_quantity: item.current_stock,
+    available_quantity: item.current_stock,
+    price: parseFloat(item.unit_price || 0),
+    vat_excl_price: parseFloat(item.unit_price || 0),
+    cost_price: 0,
+    qty_sold: 0,
+    sales_amount: 0,
+    margin: 0,
+  }))
+
+  // Old mock data - removed
+  const mockAccessories_OLD: Accessory[] = [
     {
       id: 1,
       name: '12.5 KG GAS CYLINDER',
@@ -273,7 +297,7 @@ export default function LPGAccessoriesPage() {
   ]
 
   const filteredAccessories = useMemo(() => {
-    let result = mockAccessories
+    let result = accessories
     if (search) {
       result = result.filter((a) =>
         a.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -284,7 +308,7 @@ export default function LPGAccessoriesPage() {
       result = result.filter((a) => a.category === filterCategory)
     }
     return result
-  }, [search, filterCategory])
+  }, [accessories, search, filterCategory])
 
   const summary = useMemo(() => {
     let totalValue = 0
@@ -318,16 +342,67 @@ export default function LPGAccessoriesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // TODO: Implement API call
-    addToast({ type: 'success', title: 'Success', message: 'Accessory added successfully' })
-    setDialogOpen(false)
+
+    if (!form.name || !form.category || !form.price || !form.total_quantity) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Please fill in all required fields' })
+      return
+    }
+
+    const payload = {
+      station: 1, // TODO: Get from context/route
+      item_type: form.category,
+      current_stock: parseInt(form.total_quantity),
+      min_stock: 5,
+      reorder_level: 10,
+      unit_price: form.price,
+    }
+
+    createAccessoryMutation.mutate(payload, {
+      onSuccess: () => {
+        addToast({ type: 'success', title: 'Success', message: 'Accessory added successfully' })
+        setDialogOpen(false)
+        setForm(emptyForm)
+        refetch()
+      },
+      onError: (error: any) => {
+        addToast({ type: 'error', title: 'Error', message: extractErrorMessage(error, 'Failed to add accessory') })
+      }
+    })
   }
 
   const handleSalesSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // TODO: Implement API call
-    addToast({ type: 'success', title: 'Success', message: 'Sale recorded successfully' })
-    setSalesDialogOpen(false)
+
+    if (!salesForm.accessory_id || !salesForm.quantity_sold || !salesForm.selling_price) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Please fill in all fields' })
+      return
+    }
+
+    const now = new Date()
+    const payload = {
+      accessory_item: parseInt(salesForm.accessory_id),
+      transaction_type: 'sale',
+      date: now.toISOString().split('T')[0],
+      time: now.toTimeString().split(' ')[0],
+      quantity: parseInt(salesForm.quantity_sold),
+      unit_price: salesForm.selling_price,
+      total_amount: parseInt(salesForm.quantity_sold) * parseFloat(salesForm.selling_price),
+      deposit_amount: 0,
+      remarks: '',
+      recorded_by: 1, // TODO: Get from auth context
+    }
+
+    createTransactionMutation.mutate(payload, {
+      onSuccess: () => {
+        addToast({ type: 'success', title: 'Success', message: 'Sale recorded successfully' })
+        setSalesDialogOpen(false)
+        setSalesForm(emptySalesForm)
+        refetch()
+      },
+      onError: (error: any) => {
+        addToast({ type: 'error', title: 'Error', message: extractErrorMessage(error, 'Failed to record sale') })
+      }
+    })
   }
 
   const getStockBadge = (qty: number, category: string) => {
@@ -484,7 +559,22 @@ export default function LPGAccessoriesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredAccessories.map((accessory) => (
+                  {isLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={12} className="text-center py-12">
+                        <Loader2 className="w-8 h-8 animate-spin text-orange-600 mx-auto" />
+                        <p className="text-sm text-gray-500 mt-2">Loading accessories...</p>
+                      </TableCell>
+                    </TableRow>
+                  ) : filteredAccessories.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={12} className="text-center py-12">
+                        <Package className="w-12 h-12 text-gray-400 mx-auto mb-2" />
+                        <p className="text-sm text-gray-500">No accessories found</p>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredAccessories.map((accessory) => (
                     <TableRow key={accessory.id}>
                       <TableCell>
                         <div>
@@ -525,7 +615,8 @@ export default function LPGAccessoriesPage() {
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ))
+                  )}
                 </TableBody>
               </Table>
             </div>
