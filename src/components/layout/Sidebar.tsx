@@ -28,6 +28,8 @@ import {
   Settings,
   ChevronDown,
   Activity,
+  Wrench,
+  FileText,
   Shield,
   ClipboardList,
   FileText,
@@ -288,6 +290,18 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         label: 'Trip Management',
         href: '/logistics/trips',
         icon: Route,
+        color: 'from-[#164E20] to-[#1d6629]',
+      },
+      {
+        label: 'Trip Expenses',
+        href: '/logistics/trip-expenses',
+        icon: Receipt,
+        color: 'from-[#164E20] to-[#1d6629]',
+      },
+      {
+        label: 'Vehicle Maintenance',
+        href: '/logistics/maintenance',
+        icon: Wrench,
         color: 'from-[#164E20] to-[#1d6629]',
       },
       {
