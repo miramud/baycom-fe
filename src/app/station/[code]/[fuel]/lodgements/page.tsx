@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -16,11 +16,31 @@ import {
   DollarSign,
   TrendingUp,
   Calendar,
-  Building2,
-  User,
   Edit,
   Trash2,
+  AlertCircle,
+  CheckCircle,
 } from 'lucide-react'
+
+interface PumpReading {
+  id: number
+  pump: number
+  pump_number: string
+  station_code: string
+  product_name: string
+  date: string
+  shift: 'morning' | 'afternoon' | 'night'
+  opening_meter: string
+  closing_meter: string
+  volume_sold: string
+  unit_price: string
+  revenue: string
+  attendant_name: string
+  recorded_by: number
+  recorded_by_name: string
+  created_at: string
+  updated_at: string
+}
 
 const FUEL_ICONS: Record<string, any> = {
   pms: Fuel,
@@ -43,67 +63,148 @@ const FUEL_COLORS: Record<string, string> = {
   dpk: 'from-[#780E20] to-[#9a1a30]',
 }
 
-const PAYMENT_METHODS = [
-  { value: 'cash', label: 'Cash', icon: DollarSign },
-  { value: 'bank_transfer', label: 'Bank Transfer', icon: Building2 },
-  { value: 'cheque', label: 'Cheque', icon: CreditCard },
-  { value: 'pos', label: 'POS', icon: CreditCard },
-]
-
 interface Lodgement {
   id: string
   date: string
-  time: string
-  shift: string
   amount: number
-  paymentMethod: string
-  referenceNumber?: string
-  bankName?: string
-  lodgedBy: string
-  verifiedBy?: string
+  tellerId: string
+  bankName: string
+  dateOfDeposit?: string
   remarks?: string
   status: 'verified' | 'pending' | 'rejected'
 }
 
-const mockLodgements: Lodgement[] = [
-  {
-    id: '1',
-    date: '2026-04-26',
-    time: '14:30',
-    shift: 'morning',
-    amount: 500000,
-    paymentMethod: 'cash',
-    lodgedBy: 'John Doe',
-    verifiedBy: 'Manager Smith',
-    status: 'verified',
-    remarks: 'Morning shift cash sales',
-  },
-  {
-    id: '2',
-    date: '2026-04-26',
-    time: '15:45',
-    shift: 'afternoon',
-    amount: 750000,
-    paymentMethod: 'bank_transfer',
-    referenceNumber: 'TRF-2026-04-26-001',
-    bankName: 'First Bank',
-    lodgedBy: 'Jane Smith',
-    status: 'pending',
-    remarks: 'Credit customer payment',
-  },
-  {
-    id: '3',
-    date: '2026-04-26',
-    time: '16:20',
-    shift: 'afternoon',
-    amount: 250000,
-    paymentMethod: 'pos',
-    referenceNumber: 'POS-2026-04-26-002',
-    lodgedBy: 'Mike Johnson',
-    verifiedBy: 'Manager Smith',
-    status: 'verified',
-  },
-]
+// Generate mock pump readings for today
+const generateMockPumpReadings = () => {
+  const today = new Date().toISOString().split('T')[0]
+
+  return [
+    {
+      id: 1,
+      pump: 1,
+      pump_number: 'Pump 1',
+      station_code: 'GRK',
+      product_name: 'LPG',
+      date: today,
+      shift: 'morning' as const,
+      opening_meter: '833637.00',
+      closing_meter: '835132.00',
+      volume_sold: '1495.00',
+      unit_price: '1250.00',
+      revenue: '1868750.00',
+      attendant_name: 'John Doe',
+      recorded_by: 1,
+      recorded_by_name: 'Admin',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    {
+      id: 2,
+      pump: 2,
+      pump_number: 'Pump 2',
+      station_code: 'GRK',
+      product_name: 'LPG',
+      date: today,
+      shift: 'morning' as const,
+      opening_meter: '656054.00',
+      closing_meter: '658054.00',
+      volume_sold: '2000.00',
+      unit_price: '1250.00',
+      revenue: '2500000.00',
+      attendant_name: 'Jane Smith',
+      recorded_by: 1,
+      recorded_by_name: 'Admin',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    {
+      id: 3,
+      pump: 1,
+      pump_number: 'Pump 1',
+      station_code: 'GRK',
+      product_name: 'LPG',
+      date: today,
+      shift: 'afternoon' as const,
+      opening_meter: '835132.00',
+      closing_meter: '837000.00',
+      volume_sold: '1868.00',
+      unit_price: '1250.00',
+      revenue: '2335000.00',
+      attendant_name: 'Mike Johnson',
+      recorded_by: 1,
+      recorded_by_name: 'Admin',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    {
+      id: 4,
+      pump: 2,
+      pump_number: 'Pump 2',
+      station_code: 'GRK',
+      product_name: 'LPG',
+      date: today,
+      shift: 'afternoon' as const,
+      opening_meter: '658054.00',
+      closing_meter: '659800.00',
+      volume_sold: '1746.00',
+      unit_price: '1250.00',
+      revenue: '2182500.00',
+      attendant_name: 'Sarah Williams',
+      recorded_by: 1,
+      recorded_by_name: 'Admin',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+  ]
+}
+
+const mockPumpReadings = generateMockPumpReadings()
+
+// Generate lodgements based on pump sales - matching Excel format
+const generateMockLodgements = () => {
+  const today = new Date().toISOString().split('T')[0]
+
+  // Calculate total sales from pump readings
+  const totalSales = mockPumpReadings.reduce((sum, reading) => sum + parseFloat(reading.revenue), 0)
+
+  // Generate 2-3 lodgements per day (like in the Excel)
+  // Each lodgement is typically 30-50% of daily sales
+  return [
+    {
+      id: '1',
+      date: today,
+      amount: Math.round(totalSales * 0.42), // First deposit - 42% of sales
+      tellerId: 'POS',
+      bankName: 'TAJ',
+      dateOfDeposit: today,
+      status: 'verified' as const,
+      remarks: '',
+    },
+    {
+      id: '2',
+      date: today,
+      amount: Math.round(totalSales * 0.38), // Second deposit - 38% of sales
+      tellerId: 'POS',
+      bankName: 'TAJ',
+      dateOfDeposit: today,
+      status: 'verified' as const,
+      remarks: '',
+    },
+    {
+      id: '3',
+      date: today,
+      amount: Math.round(totalSales * 0.18), // Third deposit - 18% of sales
+      tellerId: 'POS',
+      bankName: 'TAJ',
+      dateOfDeposit: today,
+      status: 'pending' as const,
+      remarks: '',
+    },
+    // This adds up to 98% of sales, leaving 2% difference (realistic shortage)
+  ]
+}
+
+const mockLodgements: Lodgement[] = generateMockLodgements()
 
 export default function LodgementsPage() {
   const params = useParams()
@@ -139,6 +240,11 @@ export default function LodgementsPage() {
     )
   }
 
+  // Calculate sales from pump readings
+  const totalSales = useMemo(() => {
+    return mockPumpReadings.reduce((sum, reading) => sum + parseFloat(reading.revenue), 0)
+  }, [])
+
   const todayLodgements = lodgements.filter(l => l.date === new Date().toISOString().split('T')[0])
   const totalLodged = todayLodgements.reduce((sum, l) => sum + l.amount, 0)
   const verifiedAmount = todayLodgements
@@ -147,6 +253,10 @@ export default function LodgementsPage() {
   const pendingAmount = todayLodgements
     .filter(l => l.status === 'pending')
     .reduce((sum, l) => sum + l.amount, 0)
+
+  const variance = totalSales - totalLodged
+  const variancePercentage = totalSales > 0 ? (Math.abs(variance) / totalSales) * 100 : 0
+  const isReconciled = Math.abs(variancePercentage) < 3 // Within 3% tolerance
 
   return (
     <AppLayout>
@@ -169,6 +279,50 @@ export default function LodgementsPage() {
             New Lodgement
           </Button>
         </div>
+
+        {/* Reconciliation Card */}
+        <Card className={`${isReconciled ? 'border-green-200 bg-green-50' : 'border-orange-200 bg-orange-50'}`}>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-4">
+                  {isReconciled ? (
+                    <>
+                      <CheckCircle className="w-6 h-6 text-green-600" />
+                      <h3 className="text-lg font-semibold text-green-900">Sales & Lodgements Reconciled</h3>
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle className="w-6 h-6 text-orange-600" />
+                      <h3 className="text-lg font-semibold text-orange-900">Pending Reconciliation</h3>
+                    </>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <p className="text-sm text-gray-600 mb-1">Total Sales (from Pump Readings)</p>
+                    <p className="text-2xl font-bold text-gray-900">₦{totalSales.toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600 mb-1">Total Lodgements</p>
+                    <p className="text-2xl font-bold text-blue-600">₦{totalLodged.toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-600 mb-1">Variance</p>
+                    <p className={`text-2xl font-bold ${variance > 0 ? 'text-orange-600' : variance < 0 ? 'text-red-600' : 'text-green-600'}`}>
+                      {variance >= 0 ? '+' : ''}₦{variance.toLocaleString()}
+                    </p>
+                    {!isReconciled && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        {variancePercentage.toFixed(2)}% of total sales
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -247,91 +401,50 @@ export default function LodgementsPage() {
               <form className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Date
-                  </label>
-                  <input
-                    type="date"
-                    defaultValue={new Date().toISOString().split('T')[0]}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Time
-                  </label>
-                  <input
-                    type="time"
-                    defaultValue={new Date().toTimeString().slice(0, 5)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Shift
-                  </label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    <option value="morning">Morning Shift</option>
-                    <option value="afternoon">Afternoon Shift</option>
-                    <option value="night">Night Shift</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Amount (₦)
+                    Amount (₦) *
                   </label>
                   <input
                     type="number"
                     step="0.01"
                     placeholder="0.00"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Payment Method
-                  </label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    {PAYMENT_METHODS.map(method => (
-                      <option key={method.value} value={method.value}>
-                        {method.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Reference Number (Optional)
+                    Teller ID *
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g., TRF-2026-XXX"
+                    placeholder="e.g., POS"
+                    defaultValue="POS"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Bank Name (Optional)
+                    Bank *
                   </label>
                   <input
                     type="text"
-                    placeholder="Enter bank name"
+                    placeholder="e.g., TAJ"
+                    defaultValue="TAJ"
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Lodged By
+                    Date of Deposit
                   </label>
                   <input
-                    type="text"
-                    placeholder="Enter staff name"
+                    type="date"
+                    defaultValue={new Date().toISOString().split('T')[0]}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -360,112 +473,94 @@ export default function LodgementsPage() {
           </Card>
         )}
 
-        {/* Lodgements Table */}
+        {/* Lodgements Table - Excel Format */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Today&apos;s Lodgements</CardTitle>
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Calendar className="w-4 h-4" />
-                {new Date().toLocaleDateString('en-US', {
-                  weekday: 'long',
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric'
-                })}
-              </div>
-            </div>
+            <CardTitle>Daily Lodgements Record</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Time</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Shift</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Amount</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Method</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Reference</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Lodged By</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Verified By</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Status</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
+                  <tr className="border-b-2 border-gray-300">
+                    <th className="text-center py-3 px-3 font-semibold text-gray-700 border-r">Date</th>
+                    <th className="text-right py-3 px-3 font-semibold text-gray-700 border-r">Sales</th>
+                    <th className="text-right py-3 px-3 font-semibold text-gray-700 border-r">Daily Lodgement</th>
+                    <th className="text-center py-3 px-3 font-semibold text-gray-700 border-r">Teller ID</th>
+                    <th className="text-center py-3 px-3 font-semibold text-gray-700 border-r">Bank</th>
+                    <th className="text-center py-3 px-3 font-semibold text-gray-700 border-r">Date of Deposit</th>
+                    <th className="text-right py-3 px-3 font-semibold text-gray-700 border-r">Total Lodgement</th>
+                    <th className="text-right py-3 px-3 font-semibold text-gray-700 border-r">Diff btw Sales and Lodgement</th>
+                    <th className="text-left py-3 px-3 font-semibold text-gray-700">Remarks</th>
                   </tr>
                 </thead>
                 <tbody>
                   {todayLodgements.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="text-center py-8 text-gray-500">
-                        No lodgements recorded for today
+                        No lodgements recorded
                       </td>
                     </tr>
                   ) : (
-                    todayLodgements.map((lodgement) => (
-                      <tr key={lodgement.id} className="border-b border-gray-100 hover:bg-gray-50">
-                        <td className="py-3 px-4 text-sm text-gray-900">{lodgement.time}</td>
-                        <td className="py-3 px-4">
-                          <Badge variant="secondary" className="capitalize">
-                            {lodgement.shift}
-                          </Badge>
+                    <>
+                      {/* First row - show sales */}
+                      <tr className="border-b hover:bg-gray-50">
+                        <td className="py-2 px-3 text-center border-r" rowSpan={todayLodgements.length + 1}>
+                          {new Date(todayLodgements[0].date).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric'
+                          })}
                         </td>
-                        <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
-                          ₦{lodgement.amount.toLocaleString()}
+                        <td className="py-2 px-3 text-right font-semibold border-r" rowSpan={todayLodgements.length + 1}>
+                          ₦{totalSales.toLocaleString()}
                         </td>
-                        <td className="py-3 px-4">
-                          <Badge variant="outline" className="capitalize">
-                            {lodgement.paymentMethod.replace('_', ' ')}
-                          </Badge>
+                        <td className="py-2 px-3 text-right border-r">
+                          ₦{todayLodgements[0].amount.toLocaleString()}
                         </td>
-                        <td className="py-3 px-4 text-sm text-gray-600">
-                          {lodgement.referenceNumber || '-'}
+                        <td className="py-2 px-3 text-center border-r">{todayLodgements[0].tellerId}</td>
+                        <td className="py-2 px-3 text-center border-r">{todayLodgements[0].bankName}</td>
+                        <td className="py-2 px-3 text-center border-r">
+                          {todayLodgements[0].dateOfDeposit || '-'}
                         </td>
-                        <td className="py-3 px-4 text-sm text-gray-900">
-                          <div className="flex items-center gap-2">
-                            <User className="w-4 h-4 text-gray-400" />
-                            {lodgement.lodgedBy}
-                          </div>
+                        <td className="py-2 px-3 text-right font-semibold border-r" rowSpan={todayLodgements.length + 1}>
+                          ₦{totalLodged.toLocaleString()}
                         </td>
-                        <td className="py-3 px-4 text-sm text-gray-600">
-                          {lodgement.verifiedBy || '-'}
+                        <td className={`py-2 px-3 text-right font-semibold border-r ${variance < 0 ? 'text-red-600' : variance > 0 ? 'text-orange-600' : 'text-green-600'}`} rowSpan={todayLodgements.length + 1}>
+                          {variance >= 0 ? '' : '('}₦{Math.abs(variance).toLocaleString()}{variance < 0 ? ')' : ''}
                         </td>
-                        <td className="py-3 px-4">
-                          <Badge
-                            variant={
-                              lodgement.status === 'verified'
-                                ? 'default'
-                                : lodgement.status === 'pending'
-                                ? 'secondary'
-                                : 'destructive'
-                            }
-                          >
-                            {lodgement.status}
-                          </Badge>
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center justify-end gap-2">
-                            <button className="p-1 hover:bg-gray-200 rounded">
-                              <Edit className="w-4 h-4 text-gray-600" />
-                            </button>
-                            <button className="p-1 hover:bg-red-100 rounded">
-                              <Trash2 className="w-4 h-4 text-red-600" />
-                            </button>
-                          </div>
+                        <td className="py-2 px-3 text-left" rowSpan={todayLodgements.length + 1}>
+                          {todayLodgements[0].remarks || ''}
                         </td>
                       </tr>
-                    ))
+
+                      {/* Additional lodgements */}
+                      {todayLodgements.slice(1).map((lodgement, idx) => (
+                        <tr key={lodgement.id} className="border-b hover:bg-gray-50">
+                          <td className="py-2 px-3 text-right border-r">
+                            ₦{lodgement.amount.toLocaleString()}
+                          </td>
+                          <td className="py-2 px-3 text-center border-r">{lodgement.tellerId}</td>
+                          <td className="py-2 px-3 text-center border-r">{lodgement.bankName}</td>
+                          <td className="py-2 px-3 text-center border-r">
+                            {lodgement.dateOfDeposit || '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </>
                   )}
                 </tbody>
-                {todayLodgements.length > 0 && (
-                  <tfoot className="bg-gray-50">
-                    <tr className="font-semibold">
-                      <td colSpan={2} className="py-3 px-4 text-sm text-gray-900">Total</td>
-                      <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                        ₦{totalLodged.toLocaleString()}
-                      </td>
-                      <td colSpan={6}></td>
-                    </tr>
-                  </tfoot>
-                )}
+                <tfoot className="bg-gray-100">
+                  <tr className="font-bold border-t-2 border-gray-300">
+                    <td colSpan={2} className="py-3 px-3 text-left">TOTAL</td>
+                    <td colSpan={4}></td>
+                    <td className="py-3 px-3 text-right">₦{totalLodged.toLocaleString()}</td>
+                    <td className={`py-3 px-3 text-right ${variance < 0 ? 'text-red-600' : variance > 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                      {variance >= 0 ? '' : '('}₦{Math.abs(variance).toLocaleString()}{variance < 0 ? ')' : ''}
+                    </td>
+                    <td></td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </CardContent>

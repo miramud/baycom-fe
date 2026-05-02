@@ -69,6 +69,19 @@ export default function PumpReadingsPage() {
   const [editingReading, setEditingReading] = useState<PumpReading | null>(null)
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
   const [showUploadDialog, setShowUploadDialog] = useState(false)
+  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily')
+
+  // Initialize current week
+  const getCurrentWeek = () => {
+    const today = new Date()
+    const year = today.getFullYear()
+    const onejan = new Date(year, 0, 1)
+    const weekNum = Math.ceil((((today.getTime() - onejan.getTime()) / 86400000) + onejan.getDay() + 1) / 7)
+    return `${year}-W${weekNum.toString().padStart(2, '0')}`
+  }
+
+  const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek())
+  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7))
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 })
   const [isUploading, setIsUploading] = useState(false)
@@ -97,7 +110,41 @@ export default function PumpReadingsPage() {
     enabled: !!stationId,
   })
 
-  const pumps = pumpsData?.results || []
+  // Mock pumps for demonstration
+  const mockPumpsData: Pump[] = pumpsData?.results?.length ? pumpsData.results : [
+    {
+      id: 1,
+      station: stationId || 1,
+      station_code: stationCode.toUpperCase(),
+      product: 1,
+      product_name: fuelName,
+      product_code: fuelType.toUpperCase(),
+      pump_number: 'Pump 1',
+      nozzle_count: 2,
+      current_meter_reading: '835132.00',
+      status: 'active',
+      last_calibrated: '2025-01-15',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    {
+      id: 2,
+      station: stationId || 1,
+      station_code: stationCode.toUpperCase(),
+      product: 1,
+      product_name: fuelName,
+      product_code: fuelType.toUpperCase(),
+      pump_number: 'Pump 2',
+      nozzle_count: 2,
+      current_meter_reading: '658054.00',
+      status: 'active',
+      last_calibrated: '2025-01-15',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+  ]
+
+  const pumps = mockPumpsData
 
   // Get pump readings
   const { data: readingsData, isLoading } = useQuery({
@@ -110,19 +157,180 @@ export default function PumpReadingsPage() {
     enabled: !!stationId,
   })
 
-  const readings = readingsData?.results || []
+  // Generate mock readings for the past 30 days
+  const generateMockReadings = () => {
+    if (readingsData?.results?.length) return readingsData.results
 
-  const todayReadings = useMemo(() => {
-    return readings.filter(r => r.date === selectedDate)
-  }, [readings, selectedDate])
+    const mockData: PumpReading[] = []
+    const today = new Date()
+
+    for (let dayOffset = 0; dayOffset < 30; dayOffset++) {
+      const date = new Date(today)
+      date.setDate(today.getDate() - dayOffset)
+      const dateStr = date.toISOString().split('T')[0]
+
+      // Pump 1 - Morning
+      mockData.push({
+        id: mockData.length + 1,
+        pump: 1,
+        pump_number: 'Pump 1',
+        station_code: stationCode.toUpperCase(),
+        product_name: fuelName,
+        date: dateStr,
+        shift: 'morning',
+        opening_meter: String(833637 + dayOffset * 3000),
+        closing_meter: String(835132 + dayOffset * 3000),
+        volume_sold: String(1495 + Math.random() * 500),
+        unit_price: '1250.00',
+        revenue: String((1495 + Math.random() * 500) * 1250),
+        attendant_name: 'John Doe',
+        recorded_by: 1,
+        recorded_by_name: 'Admin',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+
+      // Pump 1 - Afternoon
+      mockData.push({
+        id: mockData.length + 1,
+        pump: 1,
+        pump_number: 'Pump 1',
+        station_code: stationCode.toUpperCase(),
+        product_name: fuelName,
+        date: dateStr,
+        shift: 'afternoon',
+        opening_meter: String(835132 + dayOffset * 3000),
+        closing_meter: String(837000 + dayOffset * 3000),
+        volume_sold: String(1868 + Math.random() * 400),
+        unit_price: '1250.00',
+        revenue: String((1868 + Math.random() * 400) * 1250),
+        attendant_name: 'Mike Johnson',
+        recorded_by: 1,
+        recorded_by_name: 'Admin',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+
+      // Pump 2 - Morning
+      mockData.push({
+        id: mockData.length + 1,
+        pump: 2,
+        pump_number: 'Pump 2',
+        station_code: stationCode.toUpperCase(),
+        product_name: fuelName,
+        date: dateStr,
+        shift: 'morning',
+        opening_meter: String(656054 + dayOffset * 2800),
+        closing_meter: String(658054 + dayOffset * 2800),
+        volume_sold: String(2000 + Math.random() * 600),
+        unit_price: '1250.00',
+        revenue: String((2000 + Math.random() * 600) * 1250),
+        attendant_name: 'Jane Smith',
+        recorded_by: 1,
+        recorded_by_name: 'Admin',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+
+      // Pump 2 - Afternoon
+      mockData.push({
+        id: mockData.length + 1,
+        pump: 2,
+        pump_number: 'Pump 2',
+        station_code: stationCode.toUpperCase(),
+        product_name: fuelName,
+        date: dateStr,
+        shift: 'afternoon',
+        opening_meter: String(658054 + dayOffset * 2800),
+        closing_meter: String(659800 + dayOffset * 2800),
+        volume_sold: String(1746 + Math.random() * 350),
+        unit_price: '1250.00',
+        revenue: String((1746 + Math.random() * 350) * 1250),
+        attendant_name: 'Sarah Williams',
+        recorded_by: 1,
+        recorded_by_name: 'Admin',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+    }
+
+    return mockData
+  }
+
+  const readings = generateMockReadings()
+
+  // Helper functions for date ranges
+  const getWeekDates = (weekString: string) => {
+    const [year, week] = weekString.split('-W').map(Number)
+    const jan4 = new Date(year, 0, 4)
+    const weekStart = new Date(jan4)
+    weekStart.setDate(jan4.getDate() - jan4.getDay() + 1 + (week - 1) * 7)
+    const weekEnd = new Date(weekStart)
+    weekEnd.setDate(weekStart.getDate() + 6)
+    return { start: weekStart, end: weekEnd }
+  }
+
+  const getMonthDates = (monthString: string) => {
+    const [year, month] = monthString.split('-').map(Number)
+    const start = new Date(year, month - 1, 1)
+    const end = new Date(year, month, 0)
+    return { start, end }
+  }
+
+  const isDateInRange = (date: string, start: Date, end: Date) => {
+    const d = new Date(date)
+    return d >= start && d <= end
+  }
+
+  // Filter readings based on view mode
+  const filteredReadings = useMemo(() => {
+    if (viewMode === 'daily') {
+      return readings.filter(r => r.date === selectedDate)
+    } else if (viewMode === 'weekly' && selectedWeek) {
+      const { start, end } = getWeekDates(selectedWeek)
+      return readings.filter(r => isDateInRange(r.date, start, end))
+    } else if (viewMode === 'monthly' && selectedMonth) {
+      const { start, end } = getMonthDates(selectedMonth)
+      return readings.filter(r => isDateInRange(r.date, start, end))
+    }
+    return []
+  }, [readings, viewMode, selectedDate, selectedWeek, selectedMonth])
+
+  // Aggregate by date for weekly/monthly views
+  const aggregatedData = useMemo(() => {
+    if (viewMode === 'daily') return filteredReadings
+
+    const grouped = filteredReadings.reduce((acc, reading) => {
+      const key = `${reading.date}-${reading.pump_number}`
+      if (!acc[key]) {
+        acc[key] = {
+          date: reading.date,
+          pump_number: reading.pump_number,
+          volume_sold: 0,
+          revenue: 0,
+          shifts: [] as string[],
+        }
+      }
+      acc[key].volume_sold += parseFloat(reading.volume_sold)
+      acc[key].revenue += parseFloat(reading.revenue)
+      if (!acc[key].shifts.includes(reading.shift)) {
+        acc[key].shifts.push(reading.shift)
+      }
+      return acc
+    }, {} as Record<string, any>)
+
+    return Object.values(grouped)
+  }, [filteredReadings, viewMode])
 
   const totalVolume = useMemo(() => {
-    return todayReadings.reduce((sum, r) => sum + parseFloat(r.volume_sold), 0)
-  }, [todayReadings])
+    return filteredReadings.reduce((sum, r) => sum + parseFloat(r.volume_sold), 0)
+  }, [filteredReadings])
 
   const totalRevenue = useMemo(() => {
-    return todayReadings.reduce((sum, r) => sum + parseFloat(r.revenue), 0)
-  }, [todayReadings])
+    return filteredReadings.reduce((sum, r) => sum + parseFloat(r.revenue), 0)
+  }, [filteredReadings])
+
+  const todayReadings = filteredReadings
 
   // Create pump reading mutation
   const createMutation = useMutation({
@@ -366,13 +574,73 @@ ${new Date().toISOString().split('T')[0]},afternoon,Pump 1,1500.00,2000.00,1250.
           </div>
         </div>
 
+        {/* View Mode Selector */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="flex gap-2">
+                <Button
+                  variant={viewMode === 'daily' ? 'default' : 'outline'}
+                  onClick={() => setViewMode('daily')}
+                  size="sm"
+                >
+                  Daily
+                </Button>
+                <Button
+                  variant={viewMode === 'weekly' ? 'default' : 'outline'}
+                  onClick={() => setViewMode('weekly')}
+                  size="sm"
+                >
+                  Weekly
+                </Button>
+                <Button
+                  variant={viewMode === 'monthly' ? 'default' : 'outline'}
+                  onClick={() => setViewMode('monthly')}
+                  size="sm"
+                >
+                  Monthly
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {viewMode === 'daily' && (
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                )}
+                {viewMode === 'weekly' && (
+                  <input
+                    type="week"
+                    value={selectedWeek}
+                    onChange={(e) => setSelectedWeek(e.target.value)}
+                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                )}
+                {viewMode === 'monthly' && (
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(e.target.value)}
+                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-600">Today&apos;s Volume</p>
+                  <p className="text-sm text-gray-600">
+                    {viewMode === 'daily' ? 'Today' : viewMode === 'weekly' ? 'This Week' : 'This Month'}&apos;s Volume
+                  </p>
                   <p className="text-2xl font-bold text-gray-900 mt-1">
                     {totalVolume.toLocaleString()} {unit}
                   </p>
@@ -388,7 +656,9 @@ ${new Date().toISOString().split('T')[0]},afternoon,Pump 1,1500.00,2000.00,1250.
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-600">Today&apos;s Revenue</p>
+                  <p className="text-sm text-gray-600">
+                    {viewMode === 'daily' ? 'Today' : viewMode === 'weekly' ? 'This Week' : 'This Month'}&apos;s Revenue
+                  </p>
                   <p className="text-2xl font-bold text-gray-900 mt-1">
                     ₦{totalRevenue.toLocaleString()}
                   </p>
@@ -666,17 +936,9 @@ ${new Date().toISOString().split('T')[0]},afternoon,Pump 1,1500.00,2000.00,1250.
         {/* Readings Table */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Pump Readings</CardTitle>
-              <div className="flex items-center gap-4">
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
+            <CardTitle>
+              {viewMode === 'daily' ? 'Daily' : viewMode === 'weekly' ? 'Weekly' : 'Monthly'} Pump Readings
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -686,89 +948,149 @@ ${new Date().toISOString().split('T')[0]},afternoon,Pump 1,1500.00,2000.00,1250.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-gray-200">
-                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Shift</th>
-                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Pump</th>
-                      <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Attendant</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Opening ({unit})</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Closing ({unit})</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Volume Sold</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Revenue</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {todayReadings.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="text-center py-8 text-gray-500">
-                          No readings recorded for this date
-                        </td>
+                {viewMode === 'daily' ? (
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-gray-200">
+                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Shift</th>
+                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Pump</th>
+                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Attendant</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Opening ({unit})</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Closing ({unit})</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Volume Sold</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Revenue</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
                       </tr>
-                    ) : (
-                      todayReadings.map((reading) => (
-                        <tr key={reading.id} className="border-b border-gray-100 hover:bg-gray-50">
-                          <td className="py-3 px-4">
-                            <Badge variant="secondary" className="capitalize">
-                              {reading.shift}
-                            </Badge>
-                          </td>
-                          <td className="py-3 px-4 text-sm text-gray-900">{reading.pump_number}</td>
-                          <td className="py-3 px-4 text-sm text-gray-900">{reading.attendant_name}</td>
-                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                            {parseFloat(reading.opening_meter).toLocaleString()}
-                          </td>
-                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                            {parseFloat(reading.closing_meter).toLocaleString()}
-                          </td>
-                          <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
-                            {parseFloat(reading.volume_sold).toLocaleString()} {unit}
-                          </td>
-                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                            ₦{parseFloat(reading.unit_price).toLocaleString()}
-                          </td>
-                          <td className="py-3 px-4 text-sm font-medium text-green-600 text-right">
-                            ₦{parseFloat(reading.revenue).toLocaleString()}
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => handleEdit(reading)}
-                                className="p-1 hover:bg-gray-200 rounded"
-                              >
-                                <Edit className="w-4 h-4 text-gray-600" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(reading.id)}
-                                className="p-1 hover:bg-red-100 rounded"
-                                disabled={deleteMutation.isPending}
-                              >
-                                <Trash2 className="w-4 h-4 text-red-600" />
-                              </button>
-                            </div>
+                    </thead>
+                    <tbody>
+                      {todayReadings.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="text-center py-8 text-gray-500">
+                            No readings recorded for this date
                           </td>
                         </tr>
-                      ))
+                      ) : (
+                        todayReadings.map((reading) => (
+                          <tr key={reading.id} className="border-b border-gray-100 hover:bg-gray-50">
+                            <td className="py-3 px-4">
+                              <Badge variant="secondary" className="capitalize">
+                                {reading.shift}
+                              </Badge>
+                            </td>
+                            <td className="py-3 px-4 text-sm text-gray-900">{reading.pump_number}</td>
+                            <td className="py-3 px-4 text-sm text-gray-900">{reading.attendant_name}</td>
+                            <td className="py-3 px-4 text-sm text-gray-900 text-right">
+                              {parseFloat(reading.opening_meter).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 text-sm text-gray-900 text-right">
+                              {parseFloat(reading.closing_meter).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
+                              {parseFloat(reading.volume_sold).toLocaleString()} {unit}
+                            </td>
+                            <td className="py-3 px-4 text-sm text-gray-900 text-right">
+                              ₦{parseFloat(reading.unit_price).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4 text-sm font-medium text-green-600 text-right">
+                              ₦{parseFloat(reading.revenue).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  onClick={() => handleEdit(reading)}
+                                  className="p-1 hover:bg-gray-200 rounded"
+                                >
+                                  <Edit className="w-4 h-4 text-gray-600" />
+                                </button>
+                                <button
+                                  onClick={() => handleDelete(reading.id)}
+                                  className="p-1 hover:bg-red-100 rounded"
+                                  disabled={deleteMutation.isPending}
+                                >
+                                  <Trash2 className="w-4 h-4 text-red-600" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                    {todayReadings.length > 0 && (
+                      <tfoot className="bg-gray-50">
+                        <tr className="font-semibold">
+                          <td colSpan={5} className="py-3 px-4 text-sm text-gray-900">Total</td>
+                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
+                            {totalVolume.toLocaleString()} {unit}
+                          </td>
+                          <td className="py-3 px-4"></td>
+                          <td className="py-3 px-4 text-sm text-green-600 text-right">
+                            ₦{totalRevenue.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4"></td>
+                        </tr>
+                      </tfoot>
                     )}
-                  </tbody>
-                  {todayReadings.length > 0 && (
-                    <tfoot className="bg-gray-50">
-                      <tr className="font-semibold">
-                        <td colSpan={5} className="py-3 px-4 text-sm text-gray-900">Total</td>
-                        <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                          {totalVolume.toLocaleString()} {unit}
-                        </td>
-                        <td className="py-3 px-4"></td>
-                        <td className="py-3 px-4 text-sm text-green-600 text-right">
-                          ₦{totalRevenue.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-4"></td>
+                  </table>
+                ) : (
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-gray-200">
+                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Date</th>
+                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Pump</th>
+                        <th className="text-center py-3 px-4 text-sm font-semibold text-gray-700">Shifts</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Total Volume</th>
+                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Total Revenue</th>
                       </tr>
-                    </tfoot>
-                  )}
-                </table>
+                    </thead>
+                    <tbody>
+                      {aggregatedData.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="text-center py-8 text-gray-500">
+                            No readings recorded for this period
+                          </td>
+                        </tr>
+                      ) : (
+                        aggregatedData.map((row: any, idx: number) => (
+                          <tr key={idx} className="border-b border-gray-100 hover:bg-gray-50">
+                            <td className="py-3 px-4 text-sm text-gray-900">
+                              {new Date(row.date).toLocaleDateString()}
+                            </td>
+                            <td className="py-3 px-4 text-sm text-gray-900">{row.pump_number}</td>
+                            <td className="py-3 px-4 text-center">
+                              <div className="flex gap-1 justify-center">
+                                {row.shifts.map((shift: string) => (
+                                  <Badge key={shift} variant="secondary" className="text-xs capitalize">
+                                    {shift[0]}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
+                              {row.volume_sold.toLocaleString(undefined, { maximumFractionDigits: 2 })} {unit}
+                            </td>
+                            <td className="py-3 px-4 text-sm font-medium text-green-600 text-right">
+                              ₦{row.revenue.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                    {aggregatedData.length > 0 && (
+                      <tfoot className="bg-gray-50">
+                        <tr className="font-semibold">
+                          <td colSpan={3} className="py-3 px-4 text-sm text-gray-900">Total</td>
+                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
+                            {totalVolume.toLocaleString()} {unit}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-green-600 text-right">
+                            ₦{totalRevenue.toLocaleString()}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                )}
               </div>
             )}
           </CardContent>

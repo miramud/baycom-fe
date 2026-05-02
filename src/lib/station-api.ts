@@ -199,6 +199,26 @@ export interface DailyStockControl {
   updated_at: string
 }
 
+export interface InventoryBatch {
+  id: number
+  product: number
+  product_name: string
+  product_code: string
+  business_unit: number
+  business_unit_name: string
+  batch_number: string
+  quantity_ordered: string
+  quantity_received: string
+  remaining_quantity: string
+  transit_loss: string
+  cost_per_unit: string
+  total_cost: string
+  supplier_name: string
+  received_date: string
+  created_at: string
+  updated_at: string
+}
+
 export interface PaginatedResponse<T> {
   count: number
   next: string | null
@@ -416,6 +436,15 @@ export const stationApi = {
 
   getExpensesByCategory: async (params?: Record<string, any>): Promise<any> => {
     return apiClient.get('/expenses/by_category/', { params })
+  },
+
+  // Inventory Batches (Purchases/Receipts)
+  getInventoryBatches: async (params?: Record<string, any>): Promise<PaginatedResponse<InventoryBatch>> => {
+    return apiClient.get('/inventory/batches/', { params })
+  },
+
+  getInventoryBatch: async (id: number): Promise<InventoryBatch> => {
+    return apiClient.get(`/inventory/batches/${id}/`)
   },
 }
 

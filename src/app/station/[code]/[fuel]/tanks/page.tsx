@@ -13,7 +13,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { formatNumber } from '@/lib/utils'
-import { Plus, Loader2, Fuel, Settings, AlertTriangle, Droplet } from 'lucide-react'
+import { Plus, Loader2, Fuel, Settings, AlertTriangle, Droplet, Eye, History, Package, TrendingUp, Gauge, Trash2 } from 'lucide-react'
 import stationApi from '@/lib/station-api'
 import { toast } from 'sonner'
 import { useStation } from '@/contexts/StationContext'
@@ -72,6 +72,10 @@ export default function TankManagementPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedTank, setSelectedTank] = useState<Tank | null>(null)
   const [form, setForm] = useState(emptyForm)
+  const [viewingTank, setViewingTank] = useState<Tank | null>(null)
+  const [detailsTab, setDetailsTab] = useState('info')
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [tankToDelete, setTankToDelete] = useState<Tank | null>(null)
 
   const queryClient = useQueryClient()
   const { getStationByCode } = useStation()
@@ -169,6 +173,8 @@ export default function TankManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tanks'] })
       toast.success('Tank deleted successfully')
+      setDeleteConfirmOpen(false)
+      setTankToDelete(null)
     },
     onError: (error: any) => {
       toast.error(error.detail || 'Failed to delete tank')
@@ -221,6 +227,17 @@ export default function TankManagementPage() {
     })
     setSelectedTank(tank)
     setDialogOpen(true)
+  }
+
+  const openDeleteConfirm = (tank: Tank) => {
+    setTankToDelete(tank)
+    setDeleteConfirmOpen(true)
+  }
+
+  const handleDelete = () => {
+    if (tankToDelete) {
+      deleteTankMutation.mutate(tankToDelete.id)
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -486,9 +503,17 @@ export default function TankManagementPage() {
 
                   {/* Actions */}
                   <div className="flex gap-2 pt-2 border-t">
+                    <Button onClick={() => setViewingTank(tank)} variant="outline" className="flex-1 text-sm">
+                      <Eye className="w-3 h-3 mr-1" />
+                      Details
+                    </Button>
                     <Button onClick={() => openEdit(tank)} variant="outline" className="flex-1 text-sm">
                       <Settings className="w-3 h-3 mr-1" />
                       Edit
+                    </Button>
+                    <Button onClick={() => openDeleteConfirm(tank)} variant="outline" className="flex-1 text-sm text-red-600 hover:bg-red-50">
+                      <Trash2 className="w-3 h-3 mr-1" />
+                      Delete
                     </Button>
                   </div>
                 </CardContent>
@@ -559,9 +584,14 @@ export default function TankManagementPage() {
                         </TableCell>
                         <TableCell>{getStatusBadge(tank.status)}</TableCell>
                         <TableCell>
-                          <Button onClick={() => openEdit(tank)} variant="outline" size="sm">
-                            Edit
-                          </Button>
+                          <div className="flex gap-2">
+                            <Button onClick={() => openEdit(tank)} variant="outline" size="sm">
+                              Edit
+                            </Button>
+                            <Button onClick={() => openDeleteConfirm(tank)} variant="outline" size="sm" className="text-red-600 hover:bg-red-50">
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     )
@@ -679,6 +709,325 @@ export default function TankManagementPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Tank Details Modal */}
+      {viewingTank && (
+        <Dialog open={!!viewingTank} onOpenChange={() => setViewingTank(null)}>
+          <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Droplet className="w-5 h-5" />
+                Tank Details: {viewingTank.tank_number}
+              </DialogTitle>
+            </DialogHeader>
+
+            {/* Tabs */}
+            <div className="border-b border-gray-200">
+              <nav className="flex gap-4">
+                {[
+                  { id: 'info', label: 'Tank Info', icon: Fuel },
+                  { id: 'calibration', label: 'Calibration History', icon: History },
+                  { id: 'receipts', label: 'Stock Receipts', icon: Package },
+                  { id: 'sales', label: 'Sales Data', icon: TrendingUp },
+                  { id: 'pumps', label: 'Connected Pumps', icon: Gauge },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setDetailsTab(tab.id)}
+                    className={`flex items-center gap-2 px-4 py-2 border-b-2 transition-colors ${
+                      detailsTab === tab.id
+                        ? 'border-blue-600 text-blue-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    <tab.icon className="w-4 h-4" />
+                    {tab.label}
+                  </button>
+                ))}
+              </nav>
+            </div>
+
+            <div className="py-4">
+              {detailsTab === 'info' && <TankInfoTab tank={viewingTank} unit={unit} />}
+              {detailsTab === 'calibration' && <CalibrationHistoryTab tankId={viewingTank.id} unit={unit} />}
+              {detailsTab === 'receipts' && <StockReceiptsTab tankId={viewingTank.id} unit={unit} />}
+              {detailsTab === 'sales' && <SalesDataTab tankId={viewingTank.id} stationId={stationId} productId={currentProduct?.id} unit={unit} />}
+              {detailsTab === 'pumps' && <ConnectedPumpsTab stationId={stationId} productId={currentProduct?.id} />}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="w-5 h-5" />
+              Delete Tank
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-gray-700">
+              Are you sure you want to delete <strong>{tankToDelete?.tank_number}</strong>? This action cannot be undone.
+            </p>
+            {tankToDelete && Number(tankToDelete.current_level) > 0 && (
+              <div className="mt-4 p-3 bg-orange-50 border border-orange-200 rounded">
+                <p className="text-sm text-orange-800">
+                  <strong>Warning:</strong> This tank currently contains {formatNumber(Number(tankToDelete.current_level))} {unit} of fuel.
+                </p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleteTankMutation.isPending}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {deleteTankMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Delete Tank
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
+  )
+}
+
+// Tank Info Tab Component
+function TankInfoTab({ tank, unit }: { tank: Tank; unit: string }) {
+  const levelPercentage = (Number(tank.current_level) / Number(tank.capacity)) * 100
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className="text-sm font-medium text-gray-500">Tank Number</label>
+          <p className="text-lg font-semibold">{tank.tank_number}</p>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-500">Product</label>
+          <p className="text-lg font-semibold">{tank.product_name}</p>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-500">Capacity</label>
+          <p className="text-lg font-semibold">{formatNumber(Number(tank.capacity))} {unit}</p>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-500">Current Level</label>
+          <p className="text-lg font-semibold">{formatNumber(Number(tank.current_level))} {unit}</p>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-500">Fill Percentage</label>
+          <p className="text-lg font-semibold">{levelPercentage.toFixed(1)}%</p>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-500">Minimum Level</label>
+          <p className="text-lg font-semibold">{formatNumber(Number(tank.min_level))} {unit}</p>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-500">Status</label>
+          <p className="text-lg font-semibold capitalize">{tank.status}</p>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-gray-500">Last Calibrated</label>
+          <p className="text-lg font-semibold">
+            {tank.last_calibrated ? new Date(tank.last_calibrated).toLocaleDateString() : 'Never'}
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Calibration History Tab Component
+function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['tank-readings', tankId],
+    queryFn: () => stationApi.getTankReadings({ tank: tankId, page_size: 50, ordering: '-date,-time' }),
+  })
+
+  const readings = data?.results || []
+
+  if (isLoading) return <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+
+  return (
+    <div className="space-y-4">
+      <h3 className="font-semibold">Recent Calibration Readings</h3>
+      {readings.length === 0 ? (
+        <p className="text-gray-500 text-center py-8">No calibration readings found</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="text-left py-2">Date</th>
+                <th className="text-left py-2">Time</th>
+                <th className="text-right py-2">Dip Reading</th>
+                <th className="text-right py-2">Volume ({unit})</th>
+                <th className="text-right py-2">Temperature</th>
+                <th className="text-right py-2">Water Level</th>
+                <th className="text-left py-2">Recorded By</th>
+              </tr>
+            </thead>
+            <tbody>
+              {readings.map((reading) => (
+                <tr key={reading.id} className="border-b hover:bg-gray-50">
+                  <td className="py-2">{reading.date}</td>
+                  <td className="py-2">{reading.time}</td>
+                  <td className="py-2 text-right">{reading.dip_measurement}</td>
+                  <td className="py-2 text-right font-medium">{formatNumber(Number(reading.volume))}</td>
+                  <td className="py-2 text-right">{reading.temperature || 'N/A'}</td>
+                  <td className="py-2 text-right">{reading.water_level}</td>
+                  <td className="py-2">{reading.recorded_by_name}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Stock Receipts Tab Component
+function StockReceiptsTab({ tankId, unit }: { tankId: number; unit: string }) {
+  return (
+    <div className="space-y-4">
+      <h3 className="font-semibold">Stock Receipts</h3>
+      <p className="text-gray-500 text-center py-8">
+        Stock receipts tracking coming soon. This will show all product deliveries that were allocated to this tank.
+      </p>
+    </div>
+  )
+}
+
+// Sales Data Tab Component
+function SalesDataTab({ tankId, stationId, productId, unit }: { tankId: number; stationId?: number; productId?: number; unit: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['pump-readings-for-tank', stationId, productId],
+    queryFn: () => stationApi.getPumpReadings({
+      pump__station: stationId,
+      pump__product: productId,
+      page_size: 50,
+      ordering: '-date,-time'
+    }),
+    enabled: !!stationId && !!productId,
+  })
+
+  const readings = data?.results || []
+
+  if (isLoading) return <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+
+  return (
+    <div className="space-y-4">
+      <h3 className="font-semibold">Recent Sales from Connected Pumps</h3>
+      {readings.length === 0 ? (
+        <p className="text-gray-500 text-center py-8">No sales data found</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="text-left py-2">Date</th>
+                <th className="text-left py-2">Shift</th>
+                <th className="text-left py-2">Pump</th>
+                <th className="text-right py-2">Volume ({unit})</th>
+                <th className="text-right py-2">Revenue</th>
+                <th className="text-left py-2">Attendant</th>
+              </tr>
+            </thead>
+            <tbody>
+              {readings.map((reading) => (
+                <tr key={reading.id} className="border-b hover:bg-gray-50">
+                  <td className="py-2">{reading.date}</td>
+                  <td className="py-2 capitalize">{reading.shift}</td>
+                  <td className="py-2">{reading.pump_number}</td>
+                  <td className="py-2 text-right font-medium">{formatNumber(Number(reading.volume_sold))}</td>
+                  <td className="py-2 text-right text-green-600">₦{formatNumber(Number(reading.revenue))}</td>
+                  <td className="py-2">{reading.attendant_name}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Connected Pumps Tab Component
+function ConnectedPumpsTab({ stationId, productId }: { stationId?: number; productId?: number }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['pumps-for-product', stationId, productId],
+    queryFn: () => stationApi.getPumps({
+      station: stationId,
+      product: productId,
+    }),
+    enabled: !!stationId && !!productId,
+  })
+
+  const pumps = data?.results || []
+
+  if (isLoading) return <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+
+  return (
+    <div className="space-y-4">
+      <h3 className="font-semibold">Pumps Connected to This Tank</h3>
+      {pumps.length === 0 ? (
+        <p className="text-gray-500 text-center py-8">No pumps found for this product</p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {pumps.map((pump) => (
+            <Card key={pump.id}>
+              <CardContent className="pt-6">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-semibold">{pump.pump_number}</h4>
+                    <Badge variant={pump.status === 'active' ? 'default' : 'secondary'} className="capitalize">
+                      {pump.status}
+                    </Badge>
+                  </div>
+                  <div className="text-sm space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Product:</span>
+                      <span className="font-medium">{pump.product_name}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Nozzles:</span>
+                      <span className="font-medium">{pump.nozzle_count}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Current Meter:</span>
+                      <span className="font-medium">{formatNumber(Number(pump.current_meter_reading))}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Last Calibrated:</span>
+                      <span className="font-medium">
+                        {pump.last_calibrated ? new Date(pump.last_calibrated).toLocaleDateString() : 'Never'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

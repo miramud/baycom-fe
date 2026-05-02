@@ -69,6 +69,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
   const getMenuItems = (fuelCode: string): NavItem[] => {
     const baseItems = [
       { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
+      { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
       { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
       { label: 'Stock Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-management`, icon: Warehouse },
     ]
@@ -89,7 +90,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-ledger`, icon: BookOpen },
       { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/${fuelCode}/daily-stock`, icon: ClipboardList },
       { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/${fuelCode}/expenses`, icon: DollarSign },
-      { label: 'Payments', href: `/station/${station.code.toLowerCase()}/${fuelCode}/payments`, icon: Banknote },
+      { label: 'Reconciliation', href: `/station/${station.code.toLowerCase()}/${fuelCode}/reconciliation`, icon: FileText },
     )
 
     return baseItems
