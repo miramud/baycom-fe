@@ -286,35 +286,35 @@ export const logisticsApi = {
 
   // Reports
   getMonthlyPL: async (params?: Record<string, any>): Promise<MonthlyPL[]> => {
-    return apiClient.get('/logistics/reports/monthly-pl/', { params })
+    return apiClient.get('/logistics/reports/monthly_pl/', { params })
   },
 
   getProductBreakdown: async (params?: Record<string, any>): Promise<ProductBreakdown[]> => {
-    return apiClient.get('/logistics/reports/product-breakdown/', { params })
+    return apiClient.get('/logistics/reports/product_breakdown/', { params })
   },
 
   getTruckPerformance: async (params?: Record<string, any>): Promise<TruckPerformance[]> => {
-    return apiClient.get('/logistics/reports/truck-performance/', { params })
+    return apiClient.get('/logistics/reports/truck_performance/', { params })
   },
 
   getRouteAnalysis: async (params?: Record<string, any>): Promise<RouteAnalysis[]> => {
-    return apiClient.get('/logistics/reports/route-analysis/', { params })
+    return apiClient.get('/logistics/reports/route_analysis/', { params })
   },
 
   getDashboardSummary: async (params?: Record<string, any>): Promise<any> => {
-    return apiClient.get('/logistics/reports/dashboard-summary/', { params })
+    return apiClient.get('/logistics/reports/dashboard_summary/', { params })
   },
 
   // Export Reports
   exportTripsReport: async (params?: Record<string, any>): Promise<Blob> => {
-    return apiClient.get('/logistics/reports/export-trips/', {
+    return apiClient.get('/logistics/reports/export_trips/', {
       params,
       responseType: 'blob'
     })
   },
 
   exportPLReport: async (params?: Record<string, any>): Promise<Blob> => {
-    return apiClient.get('/logistics/reports/export-pl/', {
+    return apiClient.get('/logistics/reports/export_pl/', {
       params,
       responseType: 'blob'
     })
