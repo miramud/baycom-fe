@@ -325,6 +325,10 @@ export const logisticsApi = {
     return apiClient.get(`/logistics/vehicles/${vehicleId}/maintenance/`, { params })
   },
 
+  getAllVehicleMaintenance: async (params?: Record<string, any>): Promise<PaginatedResponse<VehicleMaintenance>> => {
+    return apiClient.get('/logistics/vehicle-maintenance/', { params })
+  },
+
   createVehicleMaintenance: async (data: Partial<VehicleMaintenance>): Promise<VehicleMaintenance> => {
     return apiClient.post('/logistics/vehicle-maintenance/', data)
   },

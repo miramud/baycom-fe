@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Badge } from '@/components/ui/Badge'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/Dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/Dialog'
 import { Label } from '@/components/ui/Label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
@@ -46,7 +46,7 @@ export default function VehicleMaintenancePage() {
   // Fetch maintenance records
   const { data: maintenanceData, isLoading } = useQuery({
     queryKey: ['vehicle-maintenance', searchTerm],
-    queryFn: () => logisticsApi.getVehicleMaintenance({ search: searchTerm }),
+    queryFn: () => logisticsApi.getAllVehicleMaintenance({ search: searchTerm }),
   })
 
   // Create mutation
@@ -106,9 +106,9 @@ export default function VehicleMaintenancePage() {
       return
     }
 
-    const maintenanceData = {
+    const maintenanceData: Partial<VehicleMaintenance> = {
       vehicle: parseInt(maintenanceForm.vehicle),
-      maintenance_type: maintenanceForm.maintenance_type,
+      maintenance_type: maintenanceForm.maintenance_type as VehicleMaintenance['maintenance_type'],
       amount: maintenanceForm.amount,
       description: maintenanceForm.description,
       receipt_number: maintenanceForm.receipt_number,
@@ -161,14 +161,20 @@ export default function VehicleMaintenancePage() {
             <h1 className="text-2xl font-bold text-slate-900">Vehicle Maintenance</h1>
             <p className="text-sm text-slate-600 mt-1">Track vehicle maintenance and repair costs</p>
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button className="bg-[#780E20] hover:bg-[#9a1a30]" onClick={resetForm}>
-                <Plus className="w-4 h-4 mr-2" />
-                Record Maintenance
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+          <Button
+            className="bg-[#780E20] hover:bg-[#9a1a30]"
+            onClick={() => {
+              resetForm()
+              setIsDialogOpen(true)
+            }}
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Record Maintenance
+          </Button>
+        </div>
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogContent className="max-w-2xl">
               <DialogHeader>
                 <DialogTitle>{editingMaintenance ? 'Edit Maintenance' : 'Record Maintenance'}</DialogTitle>
               </DialogHeader>
@@ -256,7 +262,6 @@ export default function VehicleMaintenancePage() {
               </div>
             </DialogContent>
           </Dialog>
-        </div>
 
         {/* Search */}
         <Card>
