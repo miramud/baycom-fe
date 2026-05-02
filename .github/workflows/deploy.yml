@@ -3,7 +3,7 @@ name: Deploy to Vercel
 on:
   push:
     branches:
-      - main #main branch
+      - main #mainbranch
 
 jobs:
   deploy:
