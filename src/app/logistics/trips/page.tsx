@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { logisticsApi, Trip } from '@/lib/logistics-api'
+import api from '@/lib/api-client'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -45,7 +46,7 @@ const nigerianStates = [
 const emptyForm = {
   vehicle: '',
   product: '',
-  business_entity: 'BAYSCOM' as 'BAYSCOM' | 'AYM-SHAFA',
+  business_entity: '', // Now stores customer ID from logistics customers
   origin_state: '',
   destination_state: '',
   volume_liters: 0,
@@ -83,6 +84,12 @@ export default function TripManagementPage() {
   const { data: vehiclesData } = useQuery({
     queryKey: ['vehicles'],
     queryFn: () => logisticsApi.getVehicles(),
+  })
+
+  // Fetch logistics customers for company selection
+  const { data: logisticsCustomersData } = useQuery({
+    queryKey: ['logistics-customers'],
+    queryFn: () => api.get('customers/', { customer_type: 'logistics', page_size: 100 }),
   })
 
   // Create mutation
@@ -161,6 +168,25 @@ export default function TripManagementPage() {
 
   const tripsList = tripsData?.results || []
   const vehiclesList = vehiclesData?.results || []
+  const logisticsCustomers = logisticsCustomersData?.results || []
+
+  // Helper function to map customer name/ID to business entity code
+  const getBusinessEntityCode = (customerNameOrId: string): 'BAYSCOM' | 'AYM-SHAFA' => {
+    const customer = logisticsCustomers.find(c =>
+      c.id.toString() === customerNameOrId ||
+      c.name === customerNameOrId ||
+      c.display_name === customerNameOrId
+    )
+
+    const name = (customer?.name || customer?.display_name || customerNameOrId).toLowerCase()
+
+    // Map customer names to business entity codes
+    if (name.includes('shafa') || name.includes('aym')) {
+      return 'AYM-SHAFA'
+    }
+    // Default to BAYSCOM for Bayscom customers or unknown
+    return 'BAYSCOM'
+  }
 
   // Filtered data
   const trips = tripsList.filter(t => {
@@ -200,10 +226,26 @@ export default function TripManagementPage() {
 
   const handleEdit = (trip: Trip) => {
     setEditingTrip(trip)
+
+    // Find the corresponding logistics customer based on business_entity
+    let customerSelection = ''
+    if (trip.business_entity) {
+      const matchingCustomer = logisticsCustomers.find(c => {
+        const name = (c.name || c.display_name || '').toLowerCase()
+        if (trip.business_entity === 'AYM-SHAFA') {
+          return name.includes('shafa') || name.includes('aym')
+        } else if (trip.business_entity === 'BAYSCOM') {
+          return name.includes('bayscom')
+        }
+        return false
+      })
+      customerSelection = matchingCustomer ? matchingCustomer.id.toString() : ''
+    }
+
     setForm({
       vehicle: trip.vehicle.toString(),
       product: trip.product.toString(),
-      business_entity: trip.business_entity || 'BAYSCOM',
+      business_entity: customerSelection,
       origin_state: trip.origin_state,
       destination_state: trip.destination_state,
       volume_liters: parseFloat(trip.volume_liters),
@@ -218,7 +260,7 @@ export default function TripManagementPage() {
     const tripData = {
       vehicle: parseInt(form.vehicle),
       product: parseInt(form.product),
-      business_entity: form.business_entity,
+      business_entity: getBusinessEntityCode(form.business_entity),
       origin_state: form.origin_state,
       destination_state: form.destination_state,
       volume_liters: form.volume_liters.toString(),
@@ -891,16 +933,25 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Company <span className="text-red-500">*</span>
                 </label>
-                <Select value={form.business_entity} onValueChange={(v) => setForm({ ...form, business_entity: v as 'BAYSCOM' | 'AYM-SHAFA' })}>
+                <Select value={form.business_entity} onValueChange={(v) => setForm({ ...form, business_entity: v })}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select company" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
-                    <SelectItem value="AYM-SHAFA">Shafa Holdings (AYM-SHAFA)</SelectItem>
+                    {logisticsCustomers.length === 0 ? (
+                      <div className="p-2 text-xs text-slate-500">
+                        No logistics customers found. Create one first.
+                      </div>
+                    ) : (
+                      logisticsCustomers.map((customer) => (
+                        <SelectItem key={customer.id} value={customer.id.toString()}>
+                          {customer.display_name || customer.name}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-slate-500 mt-1">Select which company owns the product</p>
+                <p className="text-xs text-slate-500 mt-1">Select from logistics customers</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
