@@ -9,6 +9,8 @@ export interface User {
   avatar?: string
   permissions?: Permission[]
   roles?: Role[]
+  accessible_business_units_details?: { id: number; name: string; code: string }[]
+  has_all_unit_access?: boolean
 }
 
 export interface Role {

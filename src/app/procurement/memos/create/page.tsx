@@ -15,6 +15,7 @@ import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatCurrency } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
+import { useAuthStore } from '@/store/authStore'
 import {
   ArrowLeft,
   Plus,
@@ -270,12 +271,45 @@ function CreateMemoForm() {
   const [newCategoryOpen, setNewCategoryOpen] = useState(false)
   const [categoryForm, setCategoryForm] = useState(emptyCategoryForm)
 
+  const { user } = useAuthStore()
+
   const { data: suppliersData, isLoading: suppliersLoading } = useApiList<Supplier>('suppliers-select', 'suppliers/', { page_size: 200 })
   const { data: itemsData, isLoading: itemsLoading } = useApiList<ItemOrProduct>('items-select-memo', 'items/', { page_size: 200 })
   const { data: productsData, isLoading: productsLoading } = useApiList<ItemOrProduct>('products-select-memo', 'products/', { page_size: 200 })
   const { data: categoriesData, isLoading: categoriesLoading } = useApiList<any>('item-categories-select', 'item-categories/', { page_size: 200 })
   const { data: expenseTypesData, isLoading: expenseTypesLoading } = useApiList<ExpenseType>('expense-types-select', 'expense-types/', { page_size: 200 })
   const createMutation = useApiCreate('memos/', 'memos')
+
+  // Filter business units based on user's accessible business units
+  const availableBusinessUnits = useMemo(() => {
+    // If user has all unit access, show all business units
+    if (user?.has_all_unit_access) {
+      return BUSINESS_UNITS
+    }
+
+    // If user has no accessible business units, show none
+    if (!user?.accessible_business_units_details || user.accessible_business_units_details.length === 0) {
+      return []
+    }
+
+    // Filter based on user's accessible business unit codes/names
+    const userBUCodes = user.accessible_business_units_details.map(bu => bu.code.toLowerCase())
+    const userBUNames = user.accessible_business_units_details.map(bu => bu.name.toLowerCase())
+
+    return BUSINESS_UNITS.filter(bu => {
+      const buValue = bu.value.toLowerCase()
+      const buLabel = bu.label.toLowerCase()
+
+      // Check if business unit matches any user's accessible units
+      return userBUCodes.some(code =>
+        buValue.includes(code) || code.includes(buValue) ||
+        buLabel.includes(code) || code.includes(buLabel)
+      ) || userBUNames.some(name =>
+        buValue.includes(name) || name.includes(buValue) ||
+        buLabel.includes(name) || name.includes(buLabel)
+      )
+    })
+  }, [user?.accessible_business_units_details, user?.has_all_unit_access])
   const createSupplierMutation = useApiCreate<any>('suppliers/', 'suppliers')
   const createItemMutation = useApiCreate<any>('items/', 'items')
   const createProductMutation = useApiCreate<any>('products/', 'products')
@@ -1163,7 +1197,7 @@ function CreateMemoForm() {
                           <SelectValue placeholder="Select business unit" />
                         </SelectTrigger>
                         <SelectContent>
-                          {BUSINESS_UNITS.map((bu) => (
+                          {availableBusinessUnits.map((bu) => (
                             <SelectItem key={bu.value} value={bu.value}>{bu.label}</SelectItem>
                           ))}
                         </SelectContent>
@@ -1309,7 +1343,7 @@ function CreateMemoForm() {
                         <SelectValue placeholder="Select business unit" />
                       </SelectTrigger>
                       <SelectContent>
-                        {BUSINESS_UNITS.map((bu) => (
+                        {availableBusinessUnits.map((bu) => (
                           <SelectItem key={bu.value} value={bu.value}>{bu.label}</SelectItem>
                         ))}
                       </SelectContent>

@@ -15,6 +15,7 @@ import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import api from '@/lib/api-client'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { useAuthStore } from '@/store/authStore'
 import {
   Plus,
   Search,
@@ -85,6 +86,7 @@ const statusBadge = (status: string) => {
 
 export default function ProcurementMemosPage() {
   const { addToast } = useToast()
+  const { user } = useAuthStore()
 
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -109,8 +111,17 @@ export default function ProcurementMemosPage() {
     const p: Record<string, any> = { page, page_size: PAGE_SIZE }
     if (search) p.search = search
     if (filterActivity) p.target_activity = filterActivity
+
+    // Filter by business units if user doesn't have all_unit_access
+    if (user && !user.has_all_unit_access && user.accessible_business_units_details) {
+      const businessUnitIds = user.accessible_business_units_details.map(bu => bu.id)
+      if (businessUnitIds.length > 0) {
+        p.business_unit__in = businessUnitIds.join(',')
+      }
+    }
+
     return p
-  }, [page, search, filterActivity])
+  }, [page, search, filterActivity, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const { data, isLoading, refetch } = useApiList<Memo>('memos', 'memos/', params)
 

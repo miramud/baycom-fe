@@ -70,6 +70,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
   // Helper to filter menu items based on station type
   const getMenuItems = (fuelCode: string): NavItem[] => {
     const baseItems = [
+      { label: 'Memo System', href: '/procurement/memos', icon: FileText },
       { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
       { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
       { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
@@ -169,6 +170,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Fuel,
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
+          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/peddling/ago', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/ago-peddling/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/ago-peddling/lodgements', icon: CreditCard },
@@ -186,6 +188,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#164E20] to-[#1a5f28]',
         children: [
+          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/peddling/pms', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/pms-peddling/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/pms-peddling/lodgements', icon: CreditCard },
@@ -203,6 +206,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
+          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/peddling/lpg', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/lpg-peddling/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/lpg-peddling/lodgements', icon: CreditCard },
@@ -225,6 +229,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Fuel,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
+          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/trading/ago', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/ago-trading/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/ago-trading/lodgements', icon: CreditCard },
@@ -242,6 +247,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
+          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/trading/pms', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/pms-trading/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/pms-trading/lodgements', icon: CreditCard },
@@ -259,6 +265,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
+          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/trading/lpg', icon: ShoppingCart },
           { label: 'Customer Sales', href: '/lpg-trading/customer-sales', icon: Users },
           { label: 'Lodgements', href: '/lpg-trading/lodgements', icon: CreditCard },
@@ -280,6 +287,16 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   {
     title: 'LOGISTICS',
     items: [
+      {
+        label: 'Memo System',
+        href: '/procurement/memos',
+        icon: FileText,
+        color: 'from-[#780E20] to-[#9a1a30]',
+        children: [
+          { label: 'Create Memo', href: '/procurement/memos/create', icon: FileText },
+          { label: 'All Memos', href: '/procurement/memos', icon: ClipboardList },
+        ],
+      },
       {
         label: 'Fleet Management',
         href: '/logistics/fleet',
@@ -514,16 +531,82 @@ const filterNavigation = (items: NavItem[], userRole: string | undefined): NavIt
     }))
 }
 
-const filterNavigationSections = (sections: ReturnType<typeof getNavigationSections>, userRole: string | undefined) => {
-  return sections.map((section: { title: string; items: NavItem[] }) => ({
-    ...section,
-    items: section.items
-      .filter((item: NavItem) => hasAccess(item, userRole))
-      .map((item: NavItem) => ({
-        ...item,
-        children: item.children ? filterNavigation(item.children, userRole) : undefined,
-      })),
-  })).filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
+// Check if user has access to a business unit section based on their assigned units
+const hasBusinessUnitAccess = (
+  sectionTitle: string,
+  userBusinessUnits: { id: number; name: string; code: string }[] | undefined,
+  hasAllAccess: boolean | undefined,
+  userRole: string | undefined
+): boolean => {
+  // If user has all unit access, allow everything
+  if (hasAllAccess) return true
+
+  // If no business units assigned, deny access to business unit sections
+  if (!userBusinessUnits || userBusinessUnits.length === 0) {
+    // Only allow non-business-unit sections
+    return !['PEDDLING OPERATIONS', 'TRADING OPERATIONS', 'STATION OPERATIONS', 'LOGISTICS'].includes(sectionTitle)
+  }
+
+  // Get business unit codes (convert to lowercase for comparison)
+  const unitCodes = userBusinessUnits.map(bu => bu.code.toLowerCase())
+  const unitNames = userBusinessUnits.map(bu => bu.name.toLowerCase())
+
+  // Map sections to business unit patterns
+  switch (sectionTitle) {
+    case 'PEDDLING OPERATIONS':
+      return unitCodes.some(code => code.includes('peddling') || code.includes('pedd')) ||
+             unitNames.some(name => name.includes('peddling'))
+
+    case 'TRADING OPERATIONS':
+      return unitCodes.some(code => code.includes('trading') || code.includes('trade')) ||
+             unitNames.some(name => name.includes('trading'))
+
+    case 'STATION OPERATIONS':
+      return unitCodes.some(code => code.includes('station') || code.includes('retail') || code.includes('mega')) ||
+             unitNames.some(name => name.includes('station') || name.includes('retail') || name.includes('mega'))
+
+    case 'LOGISTICS':
+      return unitCodes.some(code => code.includes('logistics') || code.includes('fleet') || code.includes('transport')) ||
+             unitNames.some(name => name.includes('logistics') || name.includes('fleet') || name.includes('transport'))
+
+    // GLOBAL VIEWS - only for management and admins
+    case 'GLOBAL VIEWS':
+      return ADMIN_ROLES.includes(userRole as UserRole)
+
+    // These sections are global or role-based, not business-unit restricted
+    case 'DASHBOARDS':
+    case 'PROCUREMENT':
+    case 'CUSTOMERS':
+    case 'ITEMS & PRODUCTS':
+    case 'REPORTS':
+    case 'SYSTEM':
+      return true
+
+    default:
+      return true
+  }
+}
+
+const filterNavigationSections = (
+  sections: ReturnType<typeof getNavigationSections>,
+  userRole: string | undefined,
+  userBusinessUnits: { id: number; name: string; code: string }[] | undefined,
+  hasAllAccess: boolean | undefined
+) => {
+  return sections
+    .filter((section: { title: string; items: NavItem[] }) =>
+      hasBusinessUnitAccess(section.title, userBusinessUnits, hasAllAccess, userRole)
+    )
+    .map((section: { title: string; items: NavItem[] }) => ({
+      ...section,
+      items: section.items
+        .filter((item: NavItem) => hasAccess(item, userRole))
+        .map((item: NavItem) => ({
+          ...item,
+          children: item.children ? filterNavigation(item.children, userRole) : undefined,
+        })),
+    }))
+    .filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
 }
 
 interface SidebarProps {
@@ -547,8 +630,10 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
   const filteredNavigationSections = useMemo(() => {
     const sections = getNavigationSections(stations)
-    return filterNavigationSections(sections, userRole)
-  }, [userRole, stations.length])
+    const userBusinessUnits = user?.accessible_business_units_details
+    const hasAllAccess = user?.has_all_unit_access
+    return filterNavigationSections(sections, userRole, userBusinessUnits, hasAllAccess)
+  }, [userRole, stations.length, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const toggleExpanded = (href: string) => {
     setExpandedItems(prev =>

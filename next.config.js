@@ -33,10 +33,27 @@ const nextConfig = {
   output: 'standalone',
   trailingSlash: false,
 
-  // Turbopack temporarily disabled for stable builds
-  // turbopack: {
-  //   root: __dirname,
-  // },
+  // Optimize for large projects to prevent system crashes
+  experimental: {
+    // Reduce memory usage
+    workerThreads: false,
+    cpus: 1,
+  },
+
+  // Turbopack config (Next.js 16+ default)
+  turbopack: {
+    // Empty config to acknowledge Turbopack usage
+  },
+
+  webpack: (config) => {
+    // Reduce file watchers to prevent system overload
+    config.watchOptions = {
+      poll: 1000, // Check for changes every second instead of watching all files
+      aggregateTimeout: 300, // Delay before rebuilding
+      ignored: /node_modules/, // Don't watch node_modules
+    }
+    return config
+  },
 }
 
 module.exports = nextConfig
