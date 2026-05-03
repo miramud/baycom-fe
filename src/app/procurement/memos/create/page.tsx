@@ -974,16 +974,6 @@ function CreateMemoForm() {
                 </div>
               </CardHeader>
               <CardContent>
-                {/* Debug Info */}
-                <div className="mb-3 p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs">
-                  <div className="font-semibold text-blue-900 mb-1">Data Status:</div>
-                  <div className="space-y-1 text-blue-700">
-                    <div>Items: {itemsLoading ? 'Loading...' : `${itemsList.length} loaded`}</div>
-                    <div>Products: {productsLoading ? 'Loading...' : `${productsList.length} loaded`}</div>
-                    {itemsList.length > 0 && <div className="text-green-700">Sample Item: {itemsList[0].name}</div>}
-                    {productsList.length > 0 && <div className="text-green-700">Sample Product: {productsList[0].name}</div>}
-                  </div>
-                </div>
                 <div className="space-y-3">
                   {items.map((item, index) => {
                     const options = item.ref_type === 'item' ? itemsList : productsList
