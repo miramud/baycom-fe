@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { formatCurrency } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { useAuthStore } from '@/store/authStore'
 import Link from 'next/link'
 import {
   Plus,
@@ -27,11 +28,12 @@ import {
   Fuel,
   Droplets,
   TrendingUp,
+  Truck,
 } from 'lucide-react'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-type CustomerType = 'peddling' | 'lubricant' | 'trading'
+type CustomerType = 'peddling' | 'lubricant' | 'trading' | 'logistics'
 
 interface CustomerCategory {
   id: number
@@ -91,6 +93,16 @@ const CUSTOMER_TYPES: { value: CustomerType; label: string; icon: typeof Fuel; d
     borderColor: 'border-[#780E20]',
     ringColor: 'ring-[#780E20]/30',
   },
+  {
+    value: 'logistics',
+    label: 'Logistics',
+    icon: Truck,
+    description: 'Logistics and haulage customers',
+    color: 'text-purple-600',
+    bgColor: 'bg-purple-100',
+    borderColor: 'border-purple-600',
+    ringColor: 'ring-purple-600/30',
+  },
 ]
 
 const CUSTOMER_TYPE_MAP = Object.fromEntries(CUSTOMER_TYPES.map(t => [t.value, t]))
@@ -136,6 +148,7 @@ const emptyForm = {
 
 export default function CustomersPage() {
   const { addToast } = useToast()
+  const { user } = useAuthStore()
 
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -145,12 +158,55 @@ export default function CustomersPage() {
   const [form, setForm] = useState(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null)
 
+  // Determine if user should be restricted to specific customer type based on their business unit
+  const restrictedCustomerType = useMemo(() => {
+    if (!user || user.has_all_unit_access || !user.accessible_business_units_details) {
+      return null
+    }
+
+    const unitCodes = user.accessible_business_units_details.map(bu =>
+      bu.code?.toLowerCase() || bu.name?.toLowerCase() || ''
+    )
+
+    // If user only has logistics access, restrict to logistics customers
+    if (unitCodes.some(code => code.includes('logistics'))) {
+      return 'logistics'
+    }
+
+    // If user only has peddling access, restrict to peddling customers
+    if (unitCodes.some(code => code.includes('peddling'))) {
+      return 'peddling'
+    }
+
+    // If user only has trading access, restrict to trading customers
+    if (unitCodes.some(code => code.includes('trading'))) {
+      return 'trading'
+    }
+
+    return null
+  }, [user?.accessible_business_units_details, user?.has_all_unit_access])
+
   const params = useMemo(() => {
     const p: Record<string, any> = { page, page_size: PAGE_SIZE }
     if (search) p.search = search
-    if (typeFilter !== 'all') p.customer_type = typeFilter
+
+    // Apply customer type filter
+    // If user is restricted to a specific type, use that; otherwise use the selected filter
+    const effectiveTypeFilter = restrictedCustomerType || typeFilter
+    if (effectiveTypeFilter !== 'all') {
+      p.customer_type = effectiveTypeFilter
+    }
+
+    // Also try business unit filtering (if backend supports it)
+    if (user && !user.has_all_unit_access && user.accessible_business_units_details) {
+      const businessUnitIds = user.accessible_business_units_details.map(bu => bu.id)
+      if (businessUnitIds.length > 0) {
+        p.business_unit__in = businessUnitIds.join(',')
+      }
+    }
+
     return p
-  }, [page, search, typeFilter])
+  }, [page, search, typeFilter, restrictedCustomerType, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const { data, isLoading } = useApiList<Customer>('customers', 'customers/', params)
   const { data: categoriesData } = useApiList<CustomerCategory>('customer-categories', 'customers/categories/', { page_size: 100 })
@@ -271,7 +327,7 @@ export default function CustomersPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Customers</h1>
-            <p className="text-gray-600 mt-1">Manage peddling, lubricant, and trading customers.</p>
+            <p className="text-gray-600 mt-1">Manage peddling, lubricant, trading, and logistics customers.</p>
           </div>
           <Button onClick={openCreate}>
             <UserPlus className="w-4 h-4 mr-2" />
@@ -280,48 +336,77 @@ export default function CustomersPage() {
         </div>
 
         {/* Type Filter Tabs */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => { setTypeFilter('all'); setPage(1) }}
-            className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
-              typeFilter === 'all'
-                ? 'bg-gradient-to-r from-[#780E20] to-[#9a1a30] text-white shadow-md shadow-[#780E20]/20'
-                : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <Users className="w-4 h-4" />
-              All Types
-            </span>
-          </button>
-          {CUSTOMER_TYPES.map((type) => {
-            const Icon = type.icon
-            const isActive = typeFilter === type.value
-            return (
-              <button
-                key={type.value}
-                onClick={() => { setTypeFilter(type.value); setPage(1) }}
-                className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
-                  isActive
-                    ? `${type.bgColor} ${type.color} ${type.borderColor} border shadow-sm ring-2 ${type.ringColor}`
-                    : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Icon className="w-4 h-4" />
-                  {type.label}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        {!restrictedCustomerType && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => { setTypeFilter('all'); setPage(1) }}
+              className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
+                typeFilter === 'all'
+                  ? 'bg-gradient-to-r from-[#780E20] to-[#9a1a30] text-white shadow-md shadow-[#780E20]/20'
+                  : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Users className="w-4 h-4" />
+                All Types
+              </span>
+            </button>
+            {CUSTOMER_TYPES.map((type) => {
+              const Icon = type.icon
+              const isActive = typeFilter === type.value
+              return (
+                <button
+                  key={type.value}
+                  onClick={() => { setTypeFilter(type.value); setPage(1) }}
+                  className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
+                    isActive
+                      ? `${type.bgColor} ${type.color} ${type.borderColor} border shadow-sm ring-2 ${type.ringColor}`
+                      : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Icon className="w-4 h-4" />
+                    {type.label}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {/* Show current filter for restricted users */}
+        {restrictedCustomerType && (
+          <div className="flex items-center gap-2">
+            <div className="px-4 py-2.5 rounded-xl text-sm font-medium bg-gradient-to-r from-[#780E20] to-[#9a1a30] text-white shadow-md shadow-[#780E20]/20">
+              <span className="flex items-center gap-2">
+                {(() => {
+                  const config = CUSTOMER_TYPE_MAP[restrictedCustomerType]
+                  const Icon = config?.icon || Users
+                  return (
+                    <>
+                      <Icon className="w-4 h-4" />
+                      {config?.label || restrictedCustomerType} Customers
+                    </>
+                  )
+                })()}
+              </span>
+            </div>
+            <p className="text-sm text-gray-500">
+              (Filtered by your business unit access)
+            </p>
+          </div>
+        )}
 
         {/* Table */}
         <Card>
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <CardTitle>
-                {typeFilter === 'all' ? 'All Customers' : `${CUSTOMER_TYPE_MAP[typeFilter]?.label} Customers`}
+                {restrictedCustomerType
+                  ? `${CUSTOMER_TYPE_MAP[restrictedCustomerType]?.label} Customers`
+                  : typeFilter === 'all'
+                  ? 'All Customers'
+                  : `${CUSTOMER_TYPE_MAP[typeFilter]?.label} Customers`}
               </CardTitle>
               <div className="relative w-full sm:w-72">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
