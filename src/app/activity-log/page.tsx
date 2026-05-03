@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -19,142 +19,386 @@ import {
   Loader2,
   Inbox,
   Filter,
-  Globe,
   User,
-  ArrowUpRight,
-  ArrowDownLeft,
-  Eye,
-  Pencil,
+  Plus,
+  Edit,
   Trash2,
-  Settings,
+  Eye,
+  Download,
+  Upload,
+  Shield,
+  FileText,
+  Package,
+  Truck,
+  Building2,
+  ShoppingCart,
+  CreditCard,
+  DollarSign,
+  Check,
+  X,
   ChevronDown,
-  ChevronUp,
+  AlertCircle,
+  MapPin,
+  Calendar,
+  UserPlus,
 } from 'lucide-react'
 
-const PAGE_SIZE = 25
+const PAGE_SIZE = 50
 
-const methodColors: Record<string, string> = {
-  GET: 'bg-green-100 text-green-700',
-  POST: 'bg-blue-100 text-blue-700',
-  PUT: 'bg-amber-100 text-amber-700',
-  PATCH: 'bg-orange-100 text-orange-700',
-  DELETE: 'bg-red-100 text-red-700',
-  OPTIONS: 'bg-slate-100 text-slate-600',
-  HEAD: 'bg-slate-100 text-slate-600',
+interface ParsedActivity {
+  action: string
+  actionType: 'create' | 'update' | 'delete' | 'view' | 'export' | 'import' | 'login' | 'other'
+  resource: string
+  resourceType: string
+  description: string
+  icon: any
+  color: string
 }
 
-const statusColors: Record<string, string> = {
-  success: 'bg-green-100 text-green-700',
-  client_error: 'bg-amber-100 text-amber-700',
-  server_error: 'bg-red-100 text-red-700',
-}
+// Parse HTTP method + path into human-readable activity
+const parseActivity = (log: ActivityLog): ParsedActivity => {
+  const { method, path, request_body } = log
+  const segments = path.split('/').filter(Boolean)
 
-const getMethodIcon = (method: string) => {
-  switch (method) {
-    case 'GET': return <Eye className="w-3.5 h-3.5" />
-    case 'POST': return <ArrowUpRight className="w-3.5 h-3.5" />
-    case 'PUT': return <Pencil className="w-3.5 h-3.5" />
-    case 'PATCH': return <Pencil className="w-3.5 h-3.5" />
-    case 'DELETE': return <Trash2 className="w-3.5 h-3.5" />
-    default: return <Settings className="w-3.5 h-3.5" />
+  // Remove 'api/v1' prefix if present
+  const cleanSegments = segments.filter(s => s !== 'api' && !s.match(/^v\d+$/))
+
+  // Determine resource type
+  let resourceType = cleanSegments[0] || 'system'
+  let resourceName = ''
+  let resourceId = ''
+
+  // Extract resource name from path or body
+  if (cleanSegments.length > 1 && /^\d+$/.test(cleanSegments[1])) {
+    // Has ID in path
+    resourceId = cleanSegments[1]
+    resourceName = `#${cleanSegments[1]}`
+  } else if (request_body?.name) {
+    resourceName = request_body.name
+  } else if (request_body?.first_name && request_body?.last_name) {
+    resourceName = `${request_body.first_name} ${request_body.last_name}`
+  } else if (request_body?.vehicle) {
+    resourceName = request_body.vehicle
+  } else if (request_body?.code) {
+    resourceName = request_body.code
+  }
+
+  // Determine action
+  let action = ''
+  let actionType: ParsedActivity['actionType'] = 'other'
+  let icon = Activity
+  let color = 'from-slate-600 to-slate-700'
+
+  if (method === 'POST') {
+    if (path.includes('/login') || path.includes('/auth')) {
+      action = 'Logged in'
+      actionType = 'login'
+      icon = Shield
+      color = 'from-green-600 to-green-700'
+    } else if (path.includes('/export')) {
+      action = 'Exported'
+      actionType = 'export'
+      icon = Download
+      color = 'from-blue-600 to-blue-700'
+    } else if (path.includes('/import')) {
+      action = 'Imported'
+      actionType = 'import'
+      icon = Upload
+      color = 'from-purple-600 to-purple-700'
+    } else {
+      action = 'Created'
+      actionType = 'create'
+      icon = Plus
+      color = 'from-green-600 to-green-700'
+    }
+  } else if (method === 'PUT' || method === 'PATCH') {
+    action = 'Updated'
+    actionType = 'update'
+    icon = Edit
+    color = 'from-amber-600 to-amber-700'
+  } else if (method === 'DELETE') {
+    action = 'Deleted'
+    actionType = 'delete'
+    icon = Trash2
+    color = 'from-red-600 to-red-700'
+  } else if (method === 'GET') {
+    if (path.includes('/export')) {
+      action = 'Exported'
+      actionType = 'export'
+      icon = Download
+      color = 'from-blue-600 to-blue-700'
+    } else {
+      action = 'Viewed'
+      actionType = 'view'
+      icon = Eye
+      color = 'from-blue-600 to-blue-700'
+    }
+  }
+
+  // Determine resource icon
+  let resourceIcon = FileText
+  if (resourceType.includes('user')) resourceIcon = User
+  else if (resourceType.includes('customer')) resourceIcon = UserPlus
+  else if (resourceType.includes('supplier')) resourceIcon = Building2
+  else if (resourceType.includes('product') || resourceType.includes('item')) resourceIcon = Package
+  else if (resourceType.includes('trip') || resourceType.includes('vehicle') || resourceType.includes('fleet')) resourceIcon = Truck
+  else if (resourceType.includes('sale') || resourceType.includes('order')) resourceIcon = ShoppingCart
+  else if (resourceType.includes('payment') || resourceType.includes('voucher')) resourceIcon = CreditCard
+  else if (resourceType.includes('expense')) resourceIcon = DollarSign
+  else if (resourceType === 'memos' || resourceType === 'memo') resourceIcon = FileText
+  else if (resourceType.includes('business') || resourceType.includes('department')) resourceIcon = Building2
+
+  // Clean up resource type name for display
+  const resourceTypeDisplay = resourceType
+    .replace(/-/g, ' ')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, l => l.toUpperCase())
+    .replace(/s$/, '') // Remove trailing 's'
+
+  // Build human-readable description
+  let description = ''
+
+  if (actionType === 'login') {
+    description = 'Logged into the system'
+  } else if (actionType === 'view') {
+    if (resourceId) {
+      description = `Viewed ${resourceTypeDisplay.toLowerCase()} ${resourceName || resourceId}`
+    } else {
+      description = `Viewed ${resourceTypeDisplay.toLowerCase()} list`
+    }
+  } else if (actionType === 'create') {
+    description = `Created new ${resourceTypeDisplay.toLowerCase()}`
+    if (resourceName && !resourceName.startsWith('#')) {
+      description += ` "${resourceName}"`
+    }
+  } else if (actionType === 'update') {
+    description = `Updated ${resourceTypeDisplay.toLowerCase()}`
+    if (resourceName) {
+      description += ` ${resourceName}`
+    }
+  } else if (actionType === 'delete') {
+    description = `Deleted ${resourceTypeDisplay.toLowerCase()}`
+    if (resourceName) {
+      description += ` ${resourceName}`
+    }
+  } else if (actionType === 'export') {
+    description = `Exported ${resourceTypeDisplay.toLowerCase()} data`
+  } else if (actionType === 'import') {
+    description = `Imported ${resourceTypeDisplay.toLowerCase()} data`
+  } else {
+    description = `${action} ${resourceTypeDisplay.toLowerCase()}`
+    if (resourceName) {
+      description += ` ${resourceName}`
+    }
+  }
+
+  return {
+    action,
+    actionType,
+    resource: resourceName || resourceId || resourceType,
+    resourceType: resourceTypeDisplay,
+    description,
+    icon: resourceIcon,
+    color,
   }
 }
 
-const formatTimestamp = (ts: string) => {
-  const d = new Date(ts)
-  return d.toLocaleString('en-US', {
-    month: 'short', day: 'numeric',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-    hour12: false,
-  })
-}
+// Format date and time
+const formatDateTime = (timestamp: string) => {
+  const d = new Date(timestamp)
+  const today = new Date()
+  const isToday = d.toDateString() === today.toDateString()
 
-const shortenPath = (path: string) => {
-  if (path.length <= 60) return path
-  return path.substring(0, 57) + '...'
+  const yesterday = new Date(today)
+  yesterday.setDate(yesterday.getDate() - 1)
+  const isYesterday = d.toDateString() === yesterday.toDateString()
+
+  const time = d.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  })
+
+  if (isToday) {
+    return `Today at ${time}`
+  } else if (isYesterday) {
+    return `Yesterday at ${time}`
+  } else {
+    return d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: d.getFullYear() !== today.getFullYear() ? 'numeric' : undefined,
+    }) + ` at ${time}`
+  }
 }
 
 export default function ActivityLogPage() {
   const [page, setPage] = useState(1)
-  const [methodFilter, setMethodFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [searchPath, setSearchPath] = useState('')
+  const [actionFilter, setActionFilter] = useState('')
+  const [resourceFilter, setResourceFilter] = useState('')
+  const [userSearch, setUserSearch] = useState('')
   const [expandedRow, setExpandedRow] = useState<number | null>(null)
 
   const params: Record<string, any> = { page, page_size: PAGE_SIZE, ordering: '-timestamp' }
-  if (methodFilter) params.method = methodFilter
-  if (statusFilter) params.response_status = statusFilter
-  if (searchPath) params.search = searchPath
+  if (actionFilter) {
+    // Map action filter to method
+    const methodMap: Record<string, string> = {
+      create: 'POST',
+      update: 'PATCH,PUT',
+      delete: 'DELETE',
+      view: 'GET',
+    }
+    if (methodMap[actionFilter]) {
+      params.method = methodMap[actionFilter]
+    }
+  }
+  if (resourceFilter) params.search = resourceFilter
+  if (userSearch) params.search = userSearch
 
   const { data, isLoading } = useApiList<ActivityLog>('activity-logs', '/activity-logs/', params)
   const logs = data?.results || []
   const totalCount = data?.count || 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
+  // Parse all activities
+  const parsedLogs = useMemo(() => {
+    return logs.map(log => ({
+      ...log,
+      parsed: parseActivity(log),
+    }))
+  }, [logs])
+
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Page Header */}
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-r from-[#780E20] to-[#9a1a30] text-white shadow-lg">
-              <Activity className="w-6 h-6" />
+          <h1 className="text-3xl font-bold text-slate-900 flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-gradient-to-r from-[#780E20] to-[#9a1a30] text-white shadow-lg">
+              <Activity className="w-7 h-7" />
             </div>
             Activity Log
           </h1>
-          <p className="text-slate-600 mt-1">
-            {totalCount.toLocaleString()} recorded request{totalCount !== 1 ? 's' : ''}
+          <p className="text-slate-600 mt-2">
+            Complete audit trail of all user actions and system activities
           </p>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-blue-100">
+                  <Activity className="w-5 h-5 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Total Activities</p>
+                  <p className="text-xl font-bold text-slate-900">{totalCount.toLocaleString()}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-green-100">
+                  <Plus className="w-5 h-5 text-green-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Created</p>
+                  <p className="text-xl font-bold text-slate-900">
+                    {parsedLogs.filter(l => l.parsed.actionType === 'create').length}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-amber-100">
+                  <Edit className="w-5 h-5 text-amber-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Updated</p>
+                  <p className="text-xl font-bold text-slate-900">
+                    {parsedLogs.filter(l => l.parsed.actionType === 'update').length}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-red-100">
+                  <Trash2 className="w-5 h-5 text-red-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-slate-600">Deleted</p>
+                  <p className="text-xl font-bold text-slate-900">
+                    {parsedLogs.filter(l => l.parsed.actionType === 'delete').length}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Filters */}
         <Card>
           <CardContent className="py-4">
             <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2 text-sm text-slate-600">
+              <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
                 <Filter className="w-4 h-4" />
                 Filters
               </div>
               <div className="relative w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <Input
-                  placeholder="Search by path..."
-                  value={searchPath}
-                  onChange={(e) => { setSearchPath(e.target.value); setPage(1) }}
+                  placeholder="Search user or resource..."
+                  value={userSearch}
+                  onChange={(e) => { setUserSearch(e.target.value); setPage(1) }}
                   className="pl-9"
                 />
               </div>
-              <Select value={methodFilter} onValueChange={(v) => { setMethodFilter(v); setPage(1) }}>
-                <SelectTrigger className="w-36">
-                  <SelectValue placeholder="All Methods" />
-                  <SelectContent>
-                    <SelectItem value="">All Methods</SelectItem>
-                    <SelectItem value="GET">GET</SelectItem>
-                    <SelectItem value="POST">POST</SelectItem>
-                    <SelectItem value="PUT">PUT</SelectItem>
-                    <SelectItem value="PATCH">PATCH</SelectItem>
-                    <SelectItem value="DELETE">DELETE</SelectItem>
-                  </SelectContent>
+              <Select value={actionFilter} onValueChange={(v) => { setActionFilter(v); setPage(1) }}>
+                <SelectTrigger className="w-44">
+                  <SelectValue placeholder="All Actions" />
                 </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All Actions</SelectItem>
+                  <SelectItem value="create">Created</SelectItem>
+                  <SelectItem value="update">Updated</SelectItem>
+                  <SelectItem value="delete">Deleted</SelectItem>
+                  <SelectItem value="view">Viewed</SelectItem>
+                </SelectContent>
               </Select>
-              <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1) }}>
-                <SelectTrigger className="w-40">
-                  <SelectValue placeholder="All Statuses" />
-                  <SelectContent>
-                    <SelectItem value="">All Statuses</SelectItem>
-                    <SelectItem value="success">Success (2xx/3xx)</SelectItem>
-                    <SelectItem value="client_error">Client Error (4xx)</SelectItem>
-                    <SelectItem value="server_error">Server Error (5xx)</SelectItem>
-                  </SelectContent>
+              <Select value={resourceFilter} onValueChange={(v) => { setResourceFilter(v); setPage(1) }}>
+                <SelectTrigger className="w-44">
+                  <SelectValue placeholder="All Resources" />
                 </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All Resources</SelectItem>
+                  <SelectItem value="customers">Customers</SelectItem>
+                  <SelectItem value="suppliers">Suppliers</SelectItem>
+                  <SelectItem value="users">Users</SelectItem>
+                  <SelectItem value="trips">Trips</SelectItem>
+                  <SelectItem value="vehicles">Vehicles</SelectItem>
+                  <SelectItem value="products">Products</SelectItem>
+                  <SelectItem value="sales">Sales</SelectItem>
+                  <SelectItem value="expenses">Expenses</SelectItem>
+                  <SelectItem value="memos">Memos</SelectItem>
+                </SelectContent>
               </Select>
-              {(methodFilter || statusFilter || searchPath) && (
+              {(actionFilter || resourceFilter || userSearch) && (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => { setMethodFilter(''); setStatusFilter(''); setSearchPath(''); setPage(1) }}
+                  onClick={() => { setActionFilter(''); setResourceFilter(''); setUserSearch(''); setPage(1) }}
                 >
-                  Clear
+                  Clear Filters
                 </Button>
               )}
             </div>
@@ -165,141 +409,194 @@ export default function ActivityLogPage() {
         <Card>
           <CardContent className="p-0">
             {isLoading ? (
-              <div className="flex items-center justify-center py-20">
-                <Loader2 className="w-8 h-8 text-[#780E20] animate-spin" />
+              <div className="flex flex-col items-center justify-center py-20">
+                <Loader2 className="w-10 h-10 text-[#780E20] animate-spin mb-4" />
+                <p className="text-slate-600">Loading activities...</p>
               </div>
             ) : logs.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-slate-400">
                 <Inbox className="w-16 h-16 mb-4" />
-                <p className="text-lg font-medium">No activity logs</p>
-                <p className="text-sm mt-1">No requests match your filters</p>
+                <p className="text-lg font-medium text-slate-600">No activities found</p>
+                <p className="text-sm mt-1">Try adjusting your filters</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-20">Method</TableHead>
-                      <TableHead>Path</TableHead>
-                      <TableHead className="w-20">Status</TableHead>
-                      <TableHead className="w-24">Duration</TableHead>
-                      <TableHead className="w-40">User</TableHead>
-                      <TableHead className="w-32">IP Address</TableHead>
-                      <TableHead className="w-44">Time</TableHead>
+                      <TableHead className="w-12"></TableHead>
+                      <TableHead className="w-48">User</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead className="w-40">Location</TableHead>
+                      <TableHead className="w-52">Date & Time</TableHead>
+                      <TableHead className="w-28">Status</TableHead>
                       <TableHead className="w-10"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {logs.map((log) => (
-                      <>
-                        <TableRow
-                          key={log.id}
-                          className={cn(
-                            'hover:bg-slate-50/80 cursor-pointer transition-colors',
-                            log.response_status === 'server_error' && 'bg-red-50/30',
-                            expandedRow === log.id && 'bg-slate-50',
-                          )}
-                          onClick={() => setExpandedRow(expandedRow === log.id ? null : log.id)}
-                        >
-                          <TableCell>
-                            <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold', methodColors[log.method] || 'bg-slate-100 text-slate-600')}>
-                              {getMethodIcon(log.method)}
-                              {log.method}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <span className="text-sm font-mono text-slate-700" title={log.path}>
-                              {shortenPath(log.path)}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <span className={cn(
-                              'inline-block px-2 py-0.5 rounded-md text-xs font-bold',
-                              log.status_code >= 500 ? 'bg-red-100 text-red-700' :
-                              log.status_code >= 400 ? 'bg-amber-100 text-amber-700' :
-                              'bg-green-100 text-green-700'
-                            )}>
-                              {log.status_code}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <span className={cn(
-                              'text-sm font-medium',
-                              log.duration_ms > 1000 ? 'text-red-600' :
-                              log.duration_ms > 500 ? 'text-amber-600' :
-                              'text-slate-600'
-                            )}>
-                              {log.duration_ms}ms
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            {log.user_name ? (
-                              <div className="flex items-center gap-2">
-                                <div className="w-6 h-6 rounded-full bg-gradient-to-r from-[#780E20] to-[#D6892E] flex items-center justify-center flex-shrink-0">
-                                  <User className="w-3 h-3 text-white" />
-                                </div>
-                                <span className="text-sm text-slate-700 truncate max-w-[120px]" title={log.user_email || ''}>
-                                  {log.user_name}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-sm text-slate-400 italic">Anonymous</span>
+                    {parsedLogs.map((log) => {
+                      const Icon = log.parsed.icon
+                      const isExpanded = expandedRow === log.id
+                      const hasDetails = log.request_body || log.query_params
+                      const isError = log.status_code >= 400
+
+                      return (
+                        <>
+                          <TableRow
+                            key={log.id}
+                            className={cn(
+                              'hover:bg-slate-50 transition-colors',
+                              isExpanded && 'bg-slate-50',
+                              isError && 'bg-red-50/30'
                             )}
-                          </TableCell>
-                          <TableCell>
-                            <span className="text-sm text-slate-500 flex items-center gap-1">
-                              <Globe className="w-3 h-3" />
-                              {log.ip_address || '-'}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <span className="text-sm text-slate-500 flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {formatTimestamp(log.timestamp)}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            {(log.request_body || log.query_params) && (
-                              expandedRow === log.id
-                                ? <ChevronUp className="w-4 h-4 text-slate-400" />
-                                : <ChevronDown className="w-4 h-4 text-slate-400" />
-                            )}
-                          </TableCell>
-                        </TableRow>
-                        {expandedRow === log.id && (log.request_body || log.query_params || log.user_agent) && (
-                          <TableRow key={`${log.id}-detail`}>
-                            <TableCell colSpan={8} className="bg-slate-50 py-4 px-6">
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                                {log.request_body && (
-                                  <div>
-                                    <p className="font-semibold text-slate-700 mb-1">Request Body</p>
-                                    <pre className="bg-white rounded-lg p-3 border border-slate-200 text-xs text-slate-600 overflow-x-auto max-h-48">
-                                      {JSON.stringify(log.request_body, null, 2)}
-                                    </pre>
-                                  </div>
-                                )}
-                                {log.query_params && (
-                                  <div>
-                                    <p className="font-semibold text-slate-700 mb-1">Query Parameters</p>
-                                    <pre className="bg-white rounded-lg p-3 border border-slate-200 text-xs text-slate-600 overflow-x-auto max-h-48">
-                                      {JSON.stringify(log.query_params, null, 2)}
-                                    </pre>
-                                  </div>
-                                )}
-                                {log.user_agent && (
-                                  <div className="md:col-span-2">
-                                    <p className="font-semibold text-slate-700 mb-1">User Agent</p>
-                                    <p className="text-xs text-slate-500 bg-white rounded-lg p-3 border border-slate-200 break-all">
-                                      {log.user_agent}
-                                    </p>
-                                  </div>
-                                )}
+                          >
+                            {/* Action Icon */}
+                            <TableCell>
+                              <div className={cn(
+                                'w-9 h-9 rounded-lg flex items-center justify-center',
+                                'bg-gradient-to-r shadow-sm',
+                                log.parsed.color
+                              )}>
+                                <Icon className="w-4 h-4 text-white" />
                               </div>
                             </TableCell>
+
+                            {/* User */}
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#780E20] to-[#D6892E] flex items-center justify-center flex-shrink-0">
+                                  <User className="w-4 h-4 text-white" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium text-slate-900 truncate">
+                                    {log.user_name || 'Anonymous'}
+                                  </p>
+                                  {log.user_email && (
+                                    <p className="text-xs text-slate-500 truncate">
+                                      {log.user_email}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            {/* Action Description */}
+                            <TableCell>
+                              <div className="flex items-start gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm text-slate-900 font-medium">
+                                    {log.parsed.description}
+                                  </p>
+                                  {log.duration_ms > 1000 && (
+                                    <p className="text-xs text-amber-600 flex items-center gap-1 mt-1">
+                                      <AlertCircle className="w-3 h-3" />
+                                      Slow response ({log.duration_ms}ms)
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            {/* Location (IP) */}
+                            <TableCell>
+                              {log.ip_address ? (
+                                <div className="flex items-center gap-2 text-sm text-slate-600">
+                                  <MapPin className="w-4 h-4 text-slate-400" />
+                                  <span className="font-mono">{log.ip_address}</span>
+                                </div>
+                              ) : (
+                                <span className="text-sm text-slate-400">—</span>
+                              )}
+                            </TableCell>
+
+                            {/* Date & Time */}
+                            <TableCell>
+                              <div className="flex items-center gap-2 text-sm text-slate-600">
+                                <Clock className="w-4 h-4 text-slate-400" />
+                                <span>{formatDateTime(log.timestamp)}</span>
+                              </div>
+                            </TableCell>
+
+                            {/* Status */}
+                            <TableCell>
+                              {isError ? (
+                                <Badge variant="destructive" className="flex items-center gap-1 w-fit">
+                                  <X className="w-3 h-3" />
+                                  Failed
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-green-100 text-green-700 flex items-center gap-1 w-fit">
+                                  <Check className="w-3 h-3" />
+                                  Success
+                                </Badge>
+                              )}
+                            </TableCell>
+
+                            {/* Expand Button */}
+                            <TableCell>
+                              {hasDetails && (
+                                <button
+                                  onClick={() => setExpandedRow(isExpanded ? null : log.id)}
+                                  className="text-slate-400 hover:text-slate-600 transition-colors"
+                                >
+                                  <ChevronDown className={cn(
+                                    "w-4 h-4 transition-transform",
+                                    isExpanded && "rotate-180"
+                                  )} />
+                                </button>
+                              )}
+                            </TableCell>
                           </TableRow>
-                        )}
-                      </>
-                    ))}
+
+                          {/* Expanded Row */}
+                          {isExpanded && hasDetails && (
+                            <TableRow key={`${log.id}-details`}>
+                              <TableCell colSpan={7} className="bg-slate-50 p-6">
+                                <div className="space-y-4">
+                                  {log.request_body && (
+                                    <div>
+                                      <p className="text-xs font-semibold text-slate-700 mb-2 uppercase tracking-wide">
+                                        Request Data
+                                      </p>
+                                      <pre className="bg-white rounded-lg p-4 text-xs text-slate-700 overflow-x-auto border border-slate-200 max-h-64">
+                                        {JSON.stringify(log.request_body, null, 2)}
+                                      </pre>
+                                    </div>
+                                  )}
+                                  {log.query_params && Object.keys(log.query_params).length > 0 && (
+                                    <div>
+                                      <p className="text-xs font-semibold text-slate-700 mb-2 uppercase tracking-wide">
+                                        Query Parameters
+                                      </p>
+                                      <pre className="bg-white rounded-lg p-4 text-xs text-slate-700 overflow-x-auto border border-slate-200">
+                                        {JSON.stringify(log.query_params, null, 2)}
+                                      </pre>
+                                    </div>
+                                  )}
+                                  {log.user_agent && (
+                                    <div>
+                                      <p className="text-xs font-semibold text-slate-700 mb-2 uppercase tracking-wide">
+                                        User Agent
+                                      </p>
+                                      <p className="text-xs text-slate-600 bg-white rounded-lg p-4 border border-slate-200 break-all">
+                                        {log.user_agent}
+                                      </p>
+                                    </div>
+                                  )}
+                                  <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                                    <div className="flex items-center gap-4">
+                                      <span className="font-mono">{log.method} {log.path}</span>
+                                      <span>Status: {log.status_code}</span>
+                                    </div>
+                                    <span>Duration: {log.duration_ms}ms</span>
+                                  </div>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </div>
