@@ -458,14 +458,14 @@ export default function UsersPage() {
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select role" />
-                    <SelectContent>
-                      {allRoles.filter(r => r.is_active).map((r) => (
-                        <SelectItem key={r.id} value={r.id.toString()}>
-                          {r.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
                   </SelectTrigger>
+                  <SelectContent>
+                    {allRoles.filter(r => r.is_active).map((r) => (
+                      <SelectItem key={r.id} value={r.id.toString()}>
+                        {r.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
                 <p className="text-xs text-gray-400 mt-1">
                   {allRoles.length === 0 ? 'No roles available. Create roles first.' : 'Select from custom roles created in Roles & Permissions.'}

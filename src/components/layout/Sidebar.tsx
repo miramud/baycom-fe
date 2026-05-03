@@ -541,6 +541,9 @@ const hasBusinessUnitAccess = (
   // If user has all unit access, allow everything
   if (hasAllAccess) return true
 
+  // Admin roles bypass business unit restrictions entirely
+  if (ADMIN_ROLES.includes(userRole as UserRole)) return true
+
   // If no business units assigned, deny access to business unit sections and procurement
   if (!userBusinessUnits || userBusinessUnits.length === 0) {
     // Only allow non-business-unit sections
@@ -710,14 +713,15 @@ export function Sidebar({ collapsed }: SidebarProps) {
     }
   }, [pathname])
 
-  const renderNavItem = (item: NavItem, depth = 0) => {
+  const renderNavItem = (item: NavItem, depth = 0, keyPrefix = '') => {
     const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
     const hasChildren = item.children && item.children.length > 0
     const isExpanded = expandedItems.includes(item.href)
     const Icon = item.icon
+    const uniqueKey = keyPrefix ? `${keyPrefix}-${item.href}` : item.href
 
     return (
-      <div key={item.href}>
+      <div key={uniqueKey}>
         <div
           ref={isActive ? activeItemRef : null}
           className={cn(
@@ -788,7 +792,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
         {hasChildren && isExpanded && !collapsed && (
           <div className="pl-4 mt-1 mb-2 space-y-0.5">
-            {item.children?.map((child) => renderNavItem(child, depth + 1))}
+            {item.children?.map((child, idx) => renderNavItem(child, depth + 1, `${uniqueKey}-${idx}`))}
           </div>
         )}
       </div>
@@ -868,14 +872,14 @@ export function Sidebar({ collapsed }: SidebarProps) {
                   </div>
                   {isSectionExpanded && (
                     <div className="space-y-0.5">
-                      {section.items.map((item: NavItem) => renderNavItem(item as NavItem))}
+                      {section.items.map((item: NavItem, idx: number) => renderNavItem(item as NavItem, 0, `${section.title}-${idx}`))}
                     </div>
                   )}
                 </div>
               )
             })}
 
-            {collapsed && filteredNavigationSections.flatMap((s: { title: string; items: NavItem[] }) => s.items).map((item: NavItem) => renderNavItem(item as NavItem))}
+            {collapsed && filteredNavigationSections.flatMap((s: { title: string; items: NavItem[] }) => s.items).map((item: NavItem, idx: number) => renderNavItem(item as NavItem, 0, `collapsed-${idx}`))}
           </div>
         </nav>
 

@@ -87,7 +87,7 @@ export default function TripManagementPage() {
   })
 
   // Fetch logistics customers for company selection
-  const { data: logisticsCustomersData } = useQuery({
+  const { data: logisticsCustomersData } = useQuery<{ results: any[] }>({
     queryKey: ['logistics-customers'],
     queryFn: () => api.get('customers/', { customer_type: 'logistics', page_size: 100 }),
   })
