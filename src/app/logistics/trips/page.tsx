@@ -45,6 +45,7 @@ const nigerianStates = [
 const emptyForm = {
   vehicle: '',
   product: '',
+  business_entity: 'BAYSCOM' as 'BAYSCOM' | 'AYM-SHAFA',
   origin_state: '',
   destination_state: '',
   volume_liters: 0,
@@ -59,6 +60,7 @@ export default function TripManagementPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [companyFilter, setCompanyFilter] = useState<string>('all')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
@@ -168,14 +170,27 @@ export default function TripManagementPage() {
       t.destination_state.toLowerCase().includes(search.toLowerCase())
 
     const matchesStatus = statusFilter === 'all' || t.status === statusFilter
+    const matchesCompany = companyFilter === 'all' || t.business_entity === companyFilter
 
-    return matchesSearch && matchesStatus
+    return matchesSearch && matchesStatus && matchesCompany
   })
 
   const totalRevenue = trips.reduce((sum, t) => sum + parseFloat(t.total_revenue), 0)
   const totalExpenses = trips.reduce((sum, t) => sum + parseFloat(t.total_expenses), 0)
   const totalProfit = totalRevenue - totalExpenses
   const completedTrips = trips.filter(t => t.status === 'completed').length
+
+  // Company-specific metrics
+  const bayscomTrips = trips.filter(t => t.business_entity === 'BAYSCOM')
+  const shafaTrips = trips.filter(t => t.business_entity === 'AYM-SHAFA')
+
+  const bayscomRevenue = bayscomTrips.reduce((sum, t) => sum + parseFloat(t.total_revenue), 0)
+  const bayscomExpenses = bayscomTrips.reduce((sum, t) => sum + parseFloat(t.total_expenses), 0)
+  const bayscomProfit = bayscomRevenue - bayscomExpenses
+
+  const shafaRevenue = shafaTrips.reduce((sum, t) => sum + parseFloat(t.total_revenue), 0)
+  const shafaExpenses = shafaTrips.reduce((sum, t) => sum + parseFloat(t.total_expenses), 0)
+  const shafaProfit = shafaRevenue - shafaExpenses
 
   const handleCreate = () => {
     setEditingTrip(null)
@@ -188,6 +203,7 @@ export default function TripManagementPage() {
     setForm({
       vehicle: trip.vehicle.toString(),
       product: trip.product.toString(),
+      business_entity: trip.business_entity || 'BAYSCOM',
       origin_state: trip.origin_state,
       destination_state: trip.destination_state,
       volume_liters: parseFloat(trip.volume_liters),
@@ -202,6 +218,7 @@ export default function TripManagementPage() {
     const tripData = {
       vehicle: parseInt(form.vehicle),
       product: parseInt(form.product),
+      business_entity: form.business_entity,
       origin_state: form.origin_state,
       destination_state: form.destination_state,
       volume_liters: form.volume_liters.toString(),
@@ -582,12 +599,102 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
           </Card>
         </div>
 
+        {/* Company Breakdown */}
+        <Card>
+          <CardHeader className="border-b border-slate-200">
+            <CardTitle className="text-lg">Company Breakdown</CardTitle>
+          </CardHeader>
+          <CardContent className="p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Bayscom Energy */}
+              <div className="p-4 border border-purple-200 rounded-lg bg-purple-50">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="w-10 h-10 bg-purple-600 rounded-lg flex items-center justify-center">
+                    <Truck className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-slate-900">Bayscom Energy</h3>
+                    <p className="text-xs text-slate-600">{bayscomTrips.length} trips</p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-600">Revenue</span>
+                    <span className="text-sm font-semibold text-slate-900">
+                      {formatCurrency(bayscomRevenue).replace('.00', '')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-600">Expenses</span>
+                    <span className="text-sm font-semibold text-red-600">
+                      {formatCurrency(bayscomExpenses).replace('.00', '')}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-purple-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-slate-700">Net Profit</span>
+                      <span className="text-lg font-bold text-green-600">
+                        {formatCurrency(bayscomProfit).replace('.00', '')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Shafa Holdings */}
+              <div className="p-4 border border-amber-200 rounded-lg bg-amber-50">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="w-10 h-10 bg-amber-600 rounded-lg flex items-center justify-center">
+                    <Truck className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-slate-900">Shafa Holdings</h3>
+                    <p className="text-xs text-slate-600">{shafaTrips.length} trips</p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-600">Revenue</span>
+                    <span className="text-sm font-semibold text-slate-900">
+                      {formatCurrency(shafaRevenue).replace('.00', '')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-600">Expenses</span>
+                    <span className="text-sm font-semibold text-red-600">
+                      {formatCurrency(shafaExpenses).replace('.00', '')}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-amber-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-slate-700">Net Profit</span>
+                      <span className="text-lg font-bold text-green-600">
+                        {formatCurrency(shafaProfit).replace('.00', '')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Trips Table */}
         <Card>
           <CardHeader className="border-b border-slate-200">
             <div className="flex items-center justify-between">
               <CardTitle>All Trips</CardTitle>
               <div className="flex items-center gap-3">
+                <Select value={companyFilter} onValueChange={setCompanyFilter}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue placeholder="Filter by company" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Companies</SelectItem>
+                    <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
+                    <SelectItem value="AYM-SHAFA">Shafa Holdings</SelectItem>
+                  </SelectContent>
+                </Select>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger className="w-40">
                     <SelectValue placeholder="Filter by status" />
@@ -616,6 +723,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
               <TableHeader>
                 <TableRow>
                   <TableHead>Trip #</TableHead>
+                  <TableHead>Company</TableHead>
                   <TableHead>Truck</TableHead>
                   <TableHead>Route</TableHead>
                   <TableHead>Product</TableHead>
@@ -631,7 +739,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
               <TableBody>
                 {trips.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="text-center py-8">
+                    <TableCell colSpan={12} className="text-center py-8">
                       <div className="text-slate-400">
                         <Route className="w-12 h-12 mx-auto mb-2" />
                         <p className="text-sm">No trips found</p>
@@ -647,6 +755,14 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                       onClick={() => router.push(`/logistics/trips/${trip.id}`)}
                     >
                       <TableCell className="font-medium">{trip.trip_number}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="secondary"
+                          className={trip.business_entity === 'BAYSCOM' ? 'bg-purple-100 text-purple-700' : 'bg-amber-100 text-amber-700'}
+                        >
+                          {trip.business_entity === 'BAYSCOM' ? 'Bayscom' : 'Shafa'}
+                        </Badge>
+                      </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <Truck className="w-3 h-3 text-slate-400" />
@@ -769,6 +885,22 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Company <span className="text-red-500">*</span>
+                </label>
+                <Select value={form.business_entity} onValueChange={(v) => setForm({ ...form, business_entity: v as 'BAYSCOM' | 'AYM-SHAFA' })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select company" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
+                    <SelectItem value="AYM-SHAFA">Shafa Holdings (AYM-SHAFA)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-slate-500 mt-1">Select which company owns the product</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">

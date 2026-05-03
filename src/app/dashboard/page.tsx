@@ -55,6 +55,14 @@ interface RecentActivity {
   user: string
 }
 
+interface CompanyPerformance {
+  company: 'BAYSCOM' | 'AYM-SHAFA'
+  trips: number
+  revenue: number
+  expenses: number
+  profit: number
+}
+
 interface DashboardStats {
   monthly_revenue: number
   operations_revenue: number
@@ -68,6 +76,7 @@ interface DashboardStats {
   active_pos: number
   unit_performance: UnitPerformance[]
   recent_activity: RecentActivity[]
+  company_performance?: CompanyPerformance[]
   previous_month_revenue?: number
   previous_month_expenses?: number
   low_stock_count?: number
@@ -431,6 +440,76 @@ export default function DashboardPage() {
                 </div>
               </Link>
             </div>
+
+            {/* Company Performance (Logistics) */}
+            {stats.company_performance && stats.company_performance.length > 0 && (
+              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="text-base">Logistics Company Performance</CardTitle>
+                      <p className="text-xs text-gray-400 mt-0.5">{currentMonth} trip revenue breakdown</p>
+                    </div>
+                    <Link href="/logistics/trips" className="text-xs text-[#780E20] hover:underline flex items-center gap-1">
+                      View Trips <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {stats.company_performance.map((company) => (
+                      <div
+                        key={company.company}
+                        className={`p-5 rounded-xl border-2 ${
+                          company.company === 'BAYSCOM'
+                            ? 'border-purple-200 bg-purple-50'
+                            : 'border-amber-200 bg-amber-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 mb-4">
+                          <div
+                            className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+                              company.company === 'BAYSCOM' ? 'bg-purple-600' : 'bg-amber-600'
+                            }`}
+                          >
+                            <Truck className="w-6 h-6 text-white" />
+                          </div>
+                          <div>
+                            <h3 className="font-bold text-gray-900">
+                              {company.company === 'BAYSCOM' ? 'Bayscom Energy' : 'Shafa Holdings'}
+                            </h3>
+                            <p className="text-sm text-gray-600">{formatNumber(company.trips)} trips this month</p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between pb-2 border-b border-gray-200">
+                            <span className="text-sm text-gray-600">Revenue</span>
+                            <span className="text-base font-semibold text-gray-900">
+                              {formatCurrency(company.revenue)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between pb-2 border-b border-gray-200">
+                            <span className="text-sm text-gray-600">Expenses</span>
+                            <span className="text-base font-semibold text-red-600">
+                              {formatCurrency(company.expenses)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between pt-2">
+                            <span className="text-sm font-medium text-gray-700">Net Profit</span>
+                            <span className={`text-xl font-bold ${
+                              company.profit >= 0 ? 'text-green-600' : 'text-red-600'
+                            }`}>
+                              {formatCurrency(company.profit)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Quick Actions */}
             <Card className="border-0 shadow-sm ring-1 ring-gray-100">

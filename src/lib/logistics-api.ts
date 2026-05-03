@@ -29,6 +29,7 @@ export interface Trip {
   product: number
   product_name: string
   product_code: string
+  business_entity: 'BAYSCOM' | 'AYM-SHAFA'
   loading_depot: string
   origin_state: string
   destination_state: string

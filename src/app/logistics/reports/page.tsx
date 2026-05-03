@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { logisticsApi, MonthlyPL, ProductBreakdown, TruckPerformance } from '@/lib/logistics-api'
+import { logisticsApi, MonthlyPL, ProductBreakdown, TruckPerformance, Trip } from '@/lib/logistics-api'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -45,6 +45,12 @@ export default function LogisticsReportsPage() {
     queryFn: () => logisticsApi.getTruckPerformance(),
   })
 
+  // Fetch all trips for company breakdown
+  const { data: tripsData, isLoading: isLoadingTrips } = useQuery({
+    queryKey: ['trips-all'],
+    queryFn: () => logisticsApi.getTrips({ page_size: 10000 }),
+  })
+
   const formatCurrency = (amount: number | string) => {
     const num = typeof amount === 'string' ? parseFloat(amount) : amount
     return new Intl.NumberFormat('en-NG', {
@@ -54,7 +60,29 @@ export default function LogisticsReportsPage() {
     }).format(num)
   }
 
-  const isLoading = isLoadingPL || isLoadingProducts || isLoadingTrucks
+  // Calculate company breakdown
+  const companyBreakdown = useMemo(() => {
+    if (!tripsData?.results) return []
+
+    const trips = tripsData.results
+
+    const bayscomTrips = trips.filter(t => t.business_entity === 'BAYSCOM')
+    const shafaTrips = trips.filter(t => t.business_entity === 'AYM-SHAFA')
+
+    const calculateMetrics = (companyTrips: Trip[]) => {
+      const revenue = companyTrips.reduce((sum, t) => sum + parseFloat(t.total_revenue || '0'), 0)
+      const expenses = companyTrips.reduce((sum, t) => sum + parseFloat(t.total_expenses || '0'), 0)
+      const profit = revenue - expenses
+      return { trips: companyTrips.length, revenue, expenses, profit }
+    }
+
+    return [
+      { company: 'BAYSCOM' as const, ...calculateMetrics(bayscomTrips) },
+      { company: 'AYM-SHAFA' as const, ...calculateMetrics(shafaTrips) },
+    ]
+  }, [tripsData])
+
+  const isLoading = isLoadingPL || isLoadingProducts || isLoadingTrucks || isLoadingTrips
 
   // Loading state
   if (isLoading) {
@@ -397,6 +425,128 @@ export default function LogisticsReportsPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Company Performance Breakdown */}
+        <Card>
+          <CardHeader className="border-b border-slate-200">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle>Company Performance Breakdown</CardTitle>
+                <p className="text-xs text-slate-500 mt-1">All-time trip revenue by company</p>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {companyBreakdown.map((company) => (
+                <div
+                  key={company.company}
+                  className={`p-6 rounded-xl border-2 ${
+                    company.company === 'BAYSCOM'
+                      ? 'border-purple-200 bg-gradient-to-br from-purple-50 to-purple-100/50'
+                      : 'border-amber-200 bg-gradient-to-br from-amber-50 to-amber-100/50'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 mb-6">
+                    <div
+                      className={`w-14 h-14 rounded-xl flex items-center justify-center shadow-md ${
+                        company.company === 'BAYSCOM'
+                          ? 'bg-gradient-to-br from-purple-600 to-purple-700'
+                          : 'bg-gradient-to-br from-amber-600 to-amber-700'
+                      }`}
+                    >
+                      <Truck className="w-7 h-7 text-white" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-lg text-slate-900">
+                        {company.company === 'BAYSCOM' ? 'Bayscom Energy' : 'Shafa Holdings (AYM-SHAFA)'}
+                      </h3>
+                      <p className="text-sm text-slate-600 flex items-center gap-1.5">
+                        <Route className="w-3.5 h-3.5" />
+                        {company.trips.toLocaleString()} trips completed
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between p-3 bg-white/70 rounded-lg border border-slate-200/50">
+                      <div>
+                        <p className="text-xs text-slate-600 mb-0.5">Total Revenue</p>
+                        <p className="text-xl font-bold text-slate-900">
+                          {formatCurrency(company.revenue)}
+                        </p>
+                      </div>
+                      <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+                        <DollarSign className="w-5 h-5 text-blue-600" />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 bg-white/70 rounded-lg border border-slate-200/50">
+                      <div>
+                        <p className="text-xs text-slate-600 mb-0.5">Total Expenses</p>
+                        <p className="text-xl font-bold text-red-600">
+                          {formatCurrency(company.expenses)}
+                        </p>
+                      </div>
+                      <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
+                        <TrendingDown className="w-5 h-5 text-red-600" />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between p-4 bg-white/80 rounded-lg border-2 border-green-200 shadow-sm">
+                      <div>
+                        <p className="text-xs font-medium text-slate-700 mb-0.5">Net Profit</p>
+                        <p className={`text-2xl font-bold ${
+                          company.profit >= 0 ? 'text-green-600' : 'text-red-600'
+                        }`}>
+                          {formatCurrency(company.profit)}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Margin: {company.revenue > 0 ? ((company.profit / company.revenue) * 100).toFixed(1) : '0'}%
+                        </p>
+                      </div>
+                      <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-lg flex items-center justify-center shadow-sm">
+                        <TrendingUp className="w-6 h-6 text-white" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Combined Summary */}
+            {companyBreakdown.length > 0 && (
+              <div className="mt-6 p-5 bg-gradient-to-r from-slate-800 to-slate-700 rounded-xl border border-slate-600 shadow-lg">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="text-center">
+                    <p className="text-xs text-slate-300 mb-1">Total Trips</p>
+                    <p className="text-2xl font-bold text-white">
+                      {companyBreakdown.reduce((sum, c) => sum + c.trips, 0).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-slate-300 mb-1">Combined Revenue</p>
+                    <p className="text-2xl font-bold text-white">
+                      {formatCurrency(companyBreakdown.reduce((sum, c) => sum + c.revenue, 0))}
+                    </p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-slate-300 mb-1">Combined Expenses</p>
+                    <p className="text-2xl font-bold text-red-300">
+                      {formatCurrency(companyBreakdown.reduce((sum, c) => sum + c.expenses, 0))}
+                    </p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-slate-300 mb-1">Combined Profit</p>
+                    <p className="text-2xl font-bold text-green-300">
+                      {formatCurrency(companyBreakdown.reduce((sum, c) => sum + c.profit, 0))}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </AppLayout>
   )
