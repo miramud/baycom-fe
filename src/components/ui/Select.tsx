@@ -7,6 +7,8 @@ interface SelectContextValue {
   onValueChange?: (value: string) => void
   open: boolean
   setOpen: (open: boolean) => void
+  selectedLabel?: string
+  setSelectedLabel?: (label: string) => void
 }
 
 const SelectContext = React.createContext<SelectContextValue>({
@@ -22,7 +24,46 @@ interface SelectProps {
 
 const Select = ({ value, onValueChange, children }: SelectProps) => {
   const [open, setOpen] = React.useState(false)
+  const [selectedLabel, setSelectedLabel] = React.useState<string>('')
   const ref = React.useRef<HTMLDivElement>(null)
+
+  // Find and set label when value changes (for pre-selected values or external changes)
+  React.useEffect(() => {
+    if (!value) {
+      setSelectedLabel('')
+      return
+    }
+
+    // Try to find the label from the DOM
+    const findLabel = () => {
+      const wrapper = ref.current
+      if (!wrapper) return null
+      const items = wrapper.querySelectorAll('[data-select-value]')
+      let found: string | null = null
+      items.forEach((item) => {
+        if (item.getAttribute('data-select-value') === value) {
+          // Get text content but remove the checkmark icon text
+          const fullText = item.textContent || ''
+          found = fullText
+        }
+      })
+      return found
+    }
+
+    const label = findLabel()
+    if (label) {
+      setSelectedLabel(label)
+    } else {
+      // Retry after a delay for async-loaded options
+      const timeoutId = setTimeout(() => {
+        const delayedLabel = findLabel()
+        if (delayedLabel) {
+          setSelectedLabel(delayedLabel)
+        }
+      }, 100)
+      return () => clearTimeout(timeoutId)
+    }
+  }, [value])
 
   React.useEffect(() => {
     if (!open) return
@@ -45,7 +86,7 @@ const Select = ({ value, onValueChange, children }: SelectProps) => {
   }, [open])
 
   return (
-    <SelectContext.Provider value={{ value, onValueChange, open, setOpen }}>
+    <SelectContext.Provider value={{ value, onValueChange, open, setOpen, selectedLabel, setSelectedLabel }}>
       <div ref={ref} className="relative">
         {children}
       </div>
@@ -120,44 +161,14 @@ const SelectValue = ({ placeholder }: { placeholder?: string }) => {
 }
 
 const SelectValueInner = ({ placeholder }: { placeholder?: string }) => {
-  const { value } = React.useContext(SelectContext)
-  const ref = React.useRef<HTMLSpanElement>(null)
-  const [label, setLabel] = React.useState<string | null>(null)
+  const { value, selectedLabel } = React.useContext(SelectContext)
 
-  React.useEffect(() => {
-    // Find the matching SelectItem label from the DOM
-    const findLabel = () => {
-      const wrapper = ref.current?.closest('.relative')
-      if (!wrapper) return null
-      const items = wrapper.querySelectorAll('[data-select-value]')
-      let found: string | null = null
-      items.forEach((item) => {
-        if (item.getAttribute('data-select-value') === (value ?? '')) {
-          found = item.textContent
-        }
-      })
-      return found
-    }
-
-    const found = findLabel()
-    setLabel(found)
-
-    // Also try again after a short delay to catch items that load asynchronously
-    const timeoutId = setTimeout(() => {
-      const delayed = findLabel()
-      if (delayed && delayed !== found) {
-        setLabel(delayed)
-      }
-    }, 100)
-
-    return () => clearTimeout(timeoutId)
-  }, [value])
-
-  const displayText = label || placeholder || 'Select...'
-  const isPlaceholder = !label
+  // Use the stored label if available, otherwise show placeholder
+  const displayText = selectedLabel || placeholder || 'Select...'
+  const isPlaceholder = !selectedLabel
 
   return (
-    <span ref={ref} className={cn(isPlaceholder && 'text-slate-400')}>
+    <span className={cn(isPlaceholder && 'text-slate-400')}>
       {displayText}
     </span>
   )
@@ -224,12 +235,15 @@ interface SelectItemProps {
 }
 
 const SelectItem = ({ value: itemValue, children, className }: SelectItemProps) => {
-  const { value, onValueChange, setOpen } = React.useContext(SelectContext)
+  const { value, onValueChange, setOpen, setSelectedLabel } = React.useContext(SelectContext)
   const isSelected = value === itemValue
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     onValueChange?.(itemValue)
+    // Store the label text when item is selected
+    const labelText = typeof children === 'string' ? children : (e.currentTarget.textContent || '')
+    setSelectedLabel?.(labelText)
     setOpen(false)
   }
 
