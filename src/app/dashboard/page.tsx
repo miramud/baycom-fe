@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api-client'
 import { formatCurrency, formatNumber } from '@/lib/utils'
+import { useAuthStore } from '@/store/authStore'
 import {
   DollarSign,
   Package,
@@ -130,13 +131,39 @@ function calculateChange(current: number, previous: number | undefined): { perce
 }
 
 export default function DashboardPage() {
+  const { user } = useAuthStore()
+
+  // Build query params for business unit filtering
+  const queryParams = useMemo(() => {
+    const params: Record<string, any> = {}
+
+    // If user doesn't have all unit access, filter by their assigned business units
+    if (user && !user.has_all_unit_access && user.accessible_business_units_details) {
+      const businessUnitIds = user.accessible_business_units_details.map(bu => bu.id)
+      if (businessUnitIds.length > 0) {
+        params.business_unit__in = businessUnitIds.join(',')
+      }
+    }
+
+    return params
+  }, [user?.accessible_business_units_details, user?.has_all_unit_access])
+
   const { data: stats, isLoading } = useQuery<DashboardStats>({
-    queryKey: ['dashboard-stats'],
-    queryFn: () => api.get('reports/dashboard/stats/'),
+    queryKey: ['dashboard-stats', queryParams],
+    queryFn: () => api.get('reports/dashboard/stats/', queryParams),
     refetchInterval: 5 * 60 * 1000,
   })
 
   const currentMonth = new Date().toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
+
+  // Get user's business unit names for display
+  const businessUnitNames = useMemo(() => {
+    if (!user || user.has_all_unit_access) return 'All Operations'
+    if (!user.accessible_business_units_details || user.accessible_business_units_details.length === 0) {
+      return 'No Business Units'
+    }
+    return user.accessible_business_units_details.map(bu => bu.name).join(', ')
+  }, [user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const revenueChange = useMemo(() => {
     if (!stats) return { percentage: 0, isPositive: true }
@@ -164,6 +191,12 @@ export default function DashboardPage() {
               <Calendar className="w-4 h-4" />
               Overview for {currentMonth}
             </p>
+            {!user?.has_all_unit_access && user?.accessible_business_units_details && user.accessible_business_units_details.length > 0 && (
+              <p className="text-sm text-[#780E20] mt-1 font-medium flex items-center gap-2">
+                <Activity className="w-3.5 h-3.5" />
+                {businessUnitNames}
+              </p>
+            )}
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm">
