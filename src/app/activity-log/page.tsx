@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, Fragment } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -441,9 +441,8 @@ export default function ActivityLogPage() {
                       const isError = log.status_code >= 400
 
                       return (
-                        <>
+                        <Fragment key={log.id}>
                           <TableRow
-                            key={log.id}
                             className={cn(
                               'hover:bg-slate-50 transition-colors',
                               isExpanded && 'bg-slate-50',
@@ -594,7 +593,7 @@ export default function ActivityLogPage() {
                               </TableCell>
                             </TableRow>
                           )}
-                        </>
+                        </Fragment>
                       )
                     })}
                   </TableBody>
