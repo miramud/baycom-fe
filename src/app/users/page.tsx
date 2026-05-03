@@ -38,7 +38,8 @@ interface User {
   role: string
   assigned_role_id?: number | null
   assigned_role_name?: string | null
-  department: string
+  department: string | number | null
+  department_name?: string | null
   is_active: boolean
   is_mfa_enabled: boolean
   date_joined: string
@@ -54,6 +55,13 @@ interface Role {
 }
 
 interface BusinessUnit {
+  id: number
+  name: string
+  code: string
+  is_active: boolean
+}
+
+interface Department {
   id: number
   name: string
   code: string
@@ -77,9 +85,8 @@ const emptyForm = {
   last_name: '',
   email: '',
   phone: '',
-  role: '',
   assigned_role: null as number | null,
-  department: '',
+  department: null as number | null,
   password: '',
   is_mfa_enabled: false,
   accessible_business_units: [] as number[],
@@ -109,7 +116,7 @@ export default function UsersPage() {
   const updateMutation = useApiUpdate<User>('users/', 'users')
   const deleteMutation = useApiDelete('users/', 'users')
 
-  // Fetch roles and business units for dropdowns
+  // Fetch roles, business units, and departments for dropdowns
   const { data: rolesData } = useQuery({
     queryKey: ['roles'],
     queryFn: () => api.get<{ results: Role[] }>('/roles/', { page_size: 100 }),
@@ -120,11 +127,17 @@ export default function UsersPage() {
     queryFn: () => api.get<{ results: BusinessUnit[] }>('/business-units/', { page_size: 100 }),
   })
 
+  const { data: departmentsData } = useQuery({
+    queryKey: ['departments'],
+    queryFn: () => api.get<{ results: Department[] }>('/departments/', { page_size: 100 }),
+  })
+
   const users = data?.results ?? []
   const totalCount = data?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
   const allRoles: Role[] = (rolesData as any)?.results || []
   const allBusinessUnits: BusinessUnit[] = (businessUnitsData as any)?.results || []
+  const allDepartments: Department[] = (departmentsData as any)?.results || []
 
   // Stats
   const activeCount = users.filter((u) => u.is_active).length
@@ -145,14 +158,14 @@ export default function UsersPage() {
 
   const openEdit = (user: User) => {
     setEditingUser(user)
+    const departmentId = typeof user.department === 'number' ? user.department : null
     setForm({
       first_name: user.first_name,
       last_name: user.last_name,
       email: user.email,
       phone: user.phone || '',
-      role: user.role,
       assigned_role: user.assigned_role_id || null,
-      department: user.department || '',
+      department: departmentId,
       password: '',
       is_mfa_enabled: !!user.is_mfa_enabled,
       accessible_business_units: user.accessible_business_units_details?.map(bu => bu.id) || [],
@@ -350,7 +363,7 @@ export default function UsersPage() {
                             {user.assigned_role_name || roleLabelMap[user.role] || user.role}
                           </Badge>
                         </TableCell>
-                        <TableCell>{user.department || '-'}</TableCell>
+                        <TableCell>{user.department_name || (typeof user.department === 'string' ? user.department : '-')}</TableCell>
                         <TableCell>
                           <Badge
                             variant={user.is_active ? 'default' : 'destructive'}
@@ -460,11 +473,24 @@ export default function UsersPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
-                <Input
-                  value={form.department}
-                  onChange={(e) => setForm({ ...form, department: e.target.value })}
-                  placeholder="Operations"
-                />
+                <Select
+                  value={form.department?.toString() || ''}
+                  onValueChange={(val) => setForm({ ...form, department: val ? parseInt(val) : null })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select department" />
+                    <SelectContent>
+                      {allDepartments.filter(d => d.is_active).map((d) => (
+                        <SelectItem key={d.id} value={d.id.toString()}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </SelectTrigger>
+                </Select>
+                <p className="text-xs text-gray-400 mt-1">
+                  {allDepartments.length === 0 ? 'No departments available. Create departments first.' : 'Select the department this user belongs to.'}
+                </p>
               </div>
               {!editingUser && (
                 <div>

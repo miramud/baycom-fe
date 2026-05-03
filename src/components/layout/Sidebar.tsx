@@ -36,6 +36,7 @@ import {
   Droplets,
   Flame,
   Bell,
+  Briefcase,
 } from 'lucide-react'
 
 type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
@@ -478,6 +479,13 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         label: 'Business Units',
         href: '/business-units',
         icon: Building2,
+        color: 'from-slate-600 to-slate-700',
+        roles: ADMIN_ROLES,
+      },
+      {
+        label: 'Departments',
+        href: '/departments',
+        icon: Briefcase,
         color: 'from-slate-600 to-slate-700',
         roles: ADMIN_ROLES,
       },
