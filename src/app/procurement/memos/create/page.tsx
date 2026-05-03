@@ -131,6 +131,7 @@ const TRADING_ACTIVITIES = [
 ]
 
 const TARGET_OPERATIONS = [
+  { value: 'logistics', label: 'Logistics' },
   { value: 'ago_peddling', label: 'AGO Peddling' },
   { value: 'ago_trading', label: 'AGO Trading' },
   { value: 'ago_station', label: 'AGO Station' },
@@ -139,11 +140,14 @@ const TARGET_OPERATIONS = [
   { value: 'pms_station', label: 'PMS Station' },
   { value: 'dpk_peddling', label: 'DPK Peddling' },
   { value: 'dpk_trading', label: 'DPK Trading' },
+  { value: 'dpk_station', label: 'DPK Station' },
   { value: 'lpg_peddling', label: 'LPG Peddling' },
   { value: 'lpg_trading', label: 'LPG Trading' },
   { value: 'lpg_station', label: 'LPG Station' },
   { value: 'lubricant_peddling', label: 'Lubricant Peddling' },
   { value: 'lubricant_trading', label: 'Lubricant Trading' },
+  { value: 'lubricant_station', label: 'Lubricant Station' },
+  { value: 'administration', label: 'Administration' },
 ]
 
 const BUSINESS_UNITS = [
