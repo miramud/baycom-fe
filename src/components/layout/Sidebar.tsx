@@ -541,10 +541,10 @@ const hasBusinessUnitAccess = (
   // If user has all unit access, allow everything
   if (hasAllAccess) return true
 
-  // If no business units assigned, deny access to business unit sections
+  // If no business units assigned, deny access to business unit sections and procurement
   if (!userBusinessUnits || userBusinessUnits.length === 0) {
     // Only allow non-business-unit sections
-    return !['PEDDLING OPERATIONS', 'TRADING OPERATIONS', 'STATION OPERATIONS', 'LOGISTICS'].includes(sectionTitle)
+    return !['PEDDLING OPERATIONS', 'TRADING OPERATIONS', 'STATION OPERATIONS', 'LOGISTICS', 'PROCUREMENT'].includes(sectionTitle)
   }
 
   // Get business unit codes (convert to lowercase for comparison)
@@ -569,13 +569,13 @@ const hasBusinessUnitAccess = (
       return unitCodes.some(code => code.includes('logistics') || code.includes('fleet') || code.includes('transport')) ||
              unitNames.some(name => name.includes('logistics') || name.includes('fleet') || name.includes('transport'))
 
-    // GLOBAL VIEWS - only for management and admins
+    // GLOBAL VIEWS and PROCUREMENT - only for management and admins
     case 'GLOBAL VIEWS':
+    case 'PROCUREMENT':
       return ADMIN_ROLES.includes(userRole as UserRole)
 
     // These sections are global or role-based, not business-unit restricted
     case 'DASHBOARDS':
-    case 'PROCUREMENT':
     case 'CUSTOMERS':
     case 'ITEMS & PRODUCTS':
     case 'REPORTS':
