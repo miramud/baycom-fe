@@ -266,11 +266,11 @@ function CreateMemoForm() {
   const [newCategoryOpen, setNewCategoryOpen] = useState(false)
   const [categoryForm, setCategoryForm] = useState(emptyCategoryForm)
 
-  const { data: suppliersData } = useApiList<Supplier>('suppliers-select', 'suppliers/', { page_size: 200 })
-  const { data: itemsData } = useApiList<ItemOrProduct>('items-select-memo', 'items/', { page_size: 200 })
-  const { data: productsData } = useApiList<ItemOrProduct>('products-select-memo', 'products/', { page_size: 200 })
-  const { data: categoriesData } = useApiList<any>('item-categories-select', 'item-categories/', { page_size: 200 })
-  const { data: expenseTypesData } = useApiList<ExpenseType>('expense-types-select', 'expense-types/', { page_size: 200 })
+  const { data: suppliersData, isLoading: suppliersLoading } = useApiList<Supplier>('suppliers-select', 'suppliers/', { page_size: 200 })
+  const { data: itemsData, isLoading: itemsLoading } = useApiList<ItemOrProduct>('items-select-memo', 'items/', { page_size: 200 })
+  const { data: productsData, isLoading: productsLoading } = useApiList<ItemOrProduct>('products-select-memo', 'products/', { page_size: 200 })
+  const { data: categoriesData, isLoading: categoriesLoading } = useApiList<any>('item-categories-select', 'item-categories/', { page_size: 200 })
+  const { data: expenseTypesData, isLoading: expenseTypesLoading } = useApiList<ExpenseType>('expense-types-select', 'expense-types/', { page_size: 200 })
   const createMutation = useApiCreate('memos/', 'memos')
   const createSupplierMutation = useApiCreate<any>('suppliers/', 'suppliers')
   const createItemMutation = useApiCreate<any>('items/', 'items')
@@ -970,12 +970,23 @@ function CreateMemoForm() {
                 </div>
               </CardHeader>
               <CardContent>
+                {/* Debug Info */}
+                <div className="mb-3 p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs">
+                  <div className="font-semibold text-blue-900 mb-1">Data Status:</div>
+                  <div className="space-y-1 text-blue-700">
+                    <div>Items: {itemsLoading ? 'Loading...' : `${itemsList.length} loaded`}</div>
+                    <div>Products: {productsLoading ? 'Loading...' : `${productsList.length} loaded`}</div>
+                    {itemsList.length > 0 && <div className="text-green-700">Sample Item: {itemsList[0].name}</div>}
+                    {productsList.length > 0 && <div className="text-green-700">Sample Product: {productsList[0].name}</div>}
+                  </div>
+                </div>
                 <div className="space-y-3">
                   {items.map((item, index) => {
                     const options = item.ref_type === 'item' ? itemsList : productsList
                     const selectedId = item.ref_type === 'item' ? item.item : item.product
                     const fieldKey = item.ref_type === 'item' ? 'item' : 'product'
                     const lineTotal = Number(item.quantity || 0) * Number(item.unit_price || 0)
+                    const selectedOption = options.find(opt => opt.id === selectedId)
 
                     return (
                       <div key={index} className="rounded-lg border border-gray-200 p-4 space-y-3">
@@ -1034,14 +1045,31 @@ function CreateMemoForm() {
                                 onValueChange={(val) => updateItem(index, fieldKey, Number(val))}
                               >
                                 <SelectTrigger className="flex-1">
-                                  <SelectValue placeholder={item.ref_type === 'item' ? 'Select item' : 'Select product'} />
+                                  <SelectValue placeholder={
+                                    (item.ref_type === 'item' && itemsLoading) || (item.ref_type === 'product' && productsLoading)
+                                      ? 'Loading...'
+                                      : item.ref_type === 'item'
+                                        ? 'Select item'
+                                        : 'Select product'
+                                  } />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {options.map((opt) => (
-                                    <SelectItem key={opt.id} value={String(opt.id)}>
-                                      {opt.name}
-                                    </SelectItem>
-                                  ))}
+                                  {(item.ref_type === 'item' && itemsLoading) || (item.ref_type === 'product' && productsLoading) ? (
+                                    <div className="px-3 py-2 text-sm text-gray-400 text-center">
+                                      <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" />
+                                      Loading...
+                                    </div>
+                                  ) : options.length === 0 ? (
+                                    <div className="px-3 py-2 text-sm text-gray-400 text-center">
+                                      No {item.ref_type === 'item' ? 'items' : 'products'} found. Click + to add one.
+                                    </div>
+                                  ) : (
+                                    options.map((opt) => (
+                                      <SelectItem key={opt.id} value={String(opt.id)}>
+                                        {opt.name}
+                                      </SelectItem>
+                                    ))
+                                  )}
                                 </SelectContent>
                               </Select>
                               <Button

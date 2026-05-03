@@ -126,17 +126,32 @@ const SelectValueInner = ({ placeholder }: { placeholder?: string }) => {
 
   React.useEffect(() => {
     // Find the matching SelectItem label from the DOM
-    const wrapper = ref.current?.closest('.relative')
-    if (!wrapper) return
-    const items = wrapper.querySelectorAll('[data-select-value]')
-    let found: string | null = null
-    items.forEach((item) => {
-      if (item.getAttribute('data-select-value') === (value ?? '')) {
-        found = item.textContent
-      }
-    })
+    const findLabel = () => {
+      const wrapper = ref.current?.closest('.relative')
+      if (!wrapper) return null
+      const items = wrapper.querySelectorAll('[data-select-value]')
+      let found: string | null = null
+      items.forEach((item) => {
+        if (item.getAttribute('data-select-value') === (value ?? '')) {
+          found = item.textContent
+        }
+      })
+      return found
+    }
+
+    const found = findLabel()
     setLabel(found)
-  })
+
+    // Also try again after a short delay to catch items that load asynchronously
+    const timeoutId = setTimeout(() => {
+      const delayed = findLabel()
+      if (delayed && delayed !== found) {
+        setLabel(delayed)
+      }
+    }, 100)
+
+    return () => clearTimeout(timeoutId)
+  }, [value])
 
   const displayText = label || placeholder || 'Select...'
   const isPlaceholder = !label
