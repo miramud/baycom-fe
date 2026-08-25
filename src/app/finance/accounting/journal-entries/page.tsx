@@ -377,10 +377,10 @@ export default function JournalEntriesPage() {
                                     </TableCell>
                                     <TableCell className="text-sm">{line.description}</TableCell>
                                     <TableCell className="text-right font-mono text-sm">
-                                      {line.debit > 0 && <span className="text-blue-600 font-semibold">{formatCurrency(line.debit)}</span>}
+                                      {Number(line.debit) > 0 && <span className="text-blue-600 font-semibold">{formatCurrency(Number(line.debit))}</span>}
                                     </TableCell>
                                     <TableCell className="text-right font-mono text-sm">
-                                      {line.credit > 0 && <span className="text-green-600 font-semibold">{formatCurrency(line.credit)}</span>}
+                                      {Number(line.credit) > 0 && <span className="text-green-600 font-semibold">{formatCurrency(Number(line.credit))}</span>}
                                     </TableCell>
                                   </TableRow>
                                 ))}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import React, { useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -50,10 +50,17 @@ const ACCOUNT_TYPES = [
   { value: 'expense', label: 'Expense', icon: TrendingDown, color: 'red' },
 ]
 
-const emptyForm = {
+const emptyForm: {
+  code: string
+  name: string
+  account_type: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense'
+  parent_account: string
+  is_header: boolean
+  sage_account_code: string
+} = {
   code: '',
   name: '',
-  account_type: 'asset' as const,
+  account_type: 'asset',
   parent_account: '',
   is_header: false,
   sage_account_code: '',
@@ -214,7 +221,7 @@ export default function ChartOfAccountsPage() {
     )
   }
 
-  const renderAccount = (account: Account, depth = 0) => {
+  const renderAccount = (account: Account, depth = 0): React.ReactElement => {
     const hasChildren = account.children && account.children.length > 0
     const isExpanded = expandedAccounts.has(account.id)
 

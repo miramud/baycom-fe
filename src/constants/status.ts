@@ -5,7 +5,7 @@
 
 export type MemoStatus = 'draft' | 'pending_review' | 'reviewed' | 'pending' | 'approved' | 'rejected'
 export type PurchaseOrderStatus = 'draft' | 'confirmed' | 'partially_delivered' | 'delivered' | 'cancelled'
-export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'cancelled'
+export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'cancelled' | 'paid' | 'unpaid' | 'partial'
 export type LodgementStatus = 'pending' | 'verified' | 'approved' | 'rejected'
 export type InventoryStatus = 'active' | 'inactive' | 'out_of_stock'
 export type DeliveryStatus = 'pending' | 'partial' | 'completed'
@@ -109,6 +109,21 @@ export const PAYMENT_STATUS_CONFIG: Record<PaymentStatus, StatusConfig> = {
     variant: 'outline',
     className: 'border-gray-400 text-gray-700 bg-gray-50',
     label: 'Cancelled',
+  },
+  paid: {
+    variant: 'outline',
+    className: 'border-green-500 text-green-700 bg-green-50',
+    label: 'Paid',
+  },
+  unpaid: {
+    variant: 'outline',
+    className: 'border-red-400 text-red-700 bg-red-50',
+    label: 'Unpaid',
+  },
+  partial: {
+    variant: 'outline',
+    className: 'border-amber-400 text-amber-700 bg-amber-50',
+    label: 'Partial',
   },
 }
 
