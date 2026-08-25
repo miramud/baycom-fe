@@ -48,6 +48,7 @@ import {
   Download,
   CheckCircle,
   Wallet,
+  Plus,
 } from 'lucide-react'
 
 type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
@@ -481,6 +482,62 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         color: 'from-[#780E20] to-[#9a1a30]',
       },
     ] as NavItem[],
+  },
+  {
+    title: 'HR & ADMIN',
+    items: [
+      {
+        label: 'HR & Admin Dashboard',
+        href: '/hr',
+        icon: Briefcase,
+        color: 'from-[#780E20] to-[#9a1a30]',
+      },
+      {
+        label: 'Employees',
+        href: '/hr/employees',
+        icon: Users,
+        color: 'from-blue-600 to-blue-700',
+        children: [
+          { label: 'All Employees', href: '/hr/employees', icon: Users },
+          { label: 'Add Employee', href: '/hr/employees/create', icon: UserCircle },
+        ],
+      },
+      {
+        label: 'Compensation',
+        href: '/hr/compensation',
+        icon: DollarSign,
+        color: 'from-green-600 to-green-700',
+      },
+      {
+        label: 'Payroll',
+        href: '/hr/payroll',
+        icon: Calculator,
+        color: 'from-emerald-600 to-emerald-700',
+        children: [
+          { label: 'All Payrolls', href: '/hr/payroll', icon: ClipboardList },
+          { label: 'Create Payroll', href: '/hr/payroll/create', icon: Plus },
+        ],
+      },
+      {
+        label: 'Assets',
+        href: '/hr/assets',
+        icon: Package,
+        color: 'from-orange-600 to-orange-700',
+      },
+      {
+        label: 'Requests',
+        href: '/hr/requests',
+        icon: FileText,
+        color: 'from-purple-600 to-purple-700',
+        children: [
+          { label: 'Travel Requests', href: '/hr/requests/travel', icon: Route },
+          { label: 'Fuel Requests', href: '/hr/requests/fuel', icon: Fuel },
+          { label: 'Maintenance', href: '/hr/requests/maintenance', icon: Wrench },
+          { label: 'Consumables', href: '/hr/requests/consumables', icon: Package },
+        ],
+      },
+    ] as NavItem[],
+    roles: ['admin', 'coo', 'managing_director'] as UserRole[],
   },
   {
     title: 'GLOBAL VIEWS',

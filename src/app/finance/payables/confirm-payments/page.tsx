@@ -13,15 +13,15 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Textarea } from '@/components/ui/Textarea'
 import { Label } from '@/components/ui/Label'
-import { useApiList, useApiMutation } from '@/hooks/useApiQuery'
+import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
-import { useToast } from '@/contexts/ToastContext'
+import { useToast } from '@/components/ui/Toast'
 import {
   Search, Loader2, CheckCircle, Clock, FileText,
   Banknote, Upload, User, Building2, CreditCard, Eye,
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import api from '@/lib/api'
+import api from '@/lib/api-client'
 
 const PAGE_SIZE = 15
 
@@ -116,9 +116,7 @@ export default function ConfirmPaymentsPage() {
 
   const confirmPaymentMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: FormData }) => {
-      return api.post(`payment-vouchers/${id}/confirm-payment/`, data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
+      return api.post(`payment-vouchers/${id}/confirm-payment/`, data)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['approved-pvs-payment'] })

@@ -68,7 +68,7 @@ export default function EmployeeDetailPage() {
 
   const employeeId = params?.id as string
 
-  const { data: employee, isLoading, refetch } = useApiDetail<Employee>('employees', employeeId, `hr/employees/${employeeId}/`)
+  const { data: employee, isLoading, refetch } = useApiDetail<Employee>('employees', `hr/employees/${employeeId}/`)
   const { data: departmentsData } = useApiList<Department>('departments', 'departments/', { page_size: 100 })
 
   const departments = departmentsData?.results ?? []

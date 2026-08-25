@@ -589,6 +589,8 @@ export default function ReceiptVerificationPage() {
                     <Pagination
                       currentPage={page}
                       totalPages={totalPages}
+                      totalCount={totalCount}
+                      pageSize={20}
                       onPageChange={setPage}
                     />
                   </div>

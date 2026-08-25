@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -95,7 +95,7 @@ function CreatePVDialog({ memo, onClose, onConfirm, isLoading }: CreatePVDialogP
     })
   }
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (memo) {
       setFormData({
         payee_name: memo.supplier_name,
@@ -519,6 +519,8 @@ export default function ApprovedMemosPage() {
                     <Pagination
                       currentPage={page}
                       totalPages={totalPages}
+                      totalCount={totalCount}
+                      pageSize={20}
                       onPageChange={setPage}
                     />
                   </div>

@@ -578,6 +578,8 @@ export default function PVApprovalPage() {
                     <Pagination
                       currentPage={page}
                       totalPages={totalPages}
+                      totalCount={totalCount}
+                      pageSize={20}
                       onPageChange={setPage}
                     />
                   </div>

@@ -332,18 +332,24 @@ export default function CompensationPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Employee <span className="text-red-500">*</span>
                   </label>
-                  <Select value={form.employee} onValueChange={(val) => setForm({ ...form, employee: val })} disabled={!!editing}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select employee" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {employees.map((emp) => (
-                        <SelectItem key={emp.id} value={String(emp.id)}>
-                          {emp.user.first_name} {emp.user.last_name} ({emp.employee_number})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {editing ? (
+                    <div className="flex h-10 w-full items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm opacity-60">
+                      {employees.find(emp => String(emp.id) === form.employee)?.user.first_name} {employees.find(emp => String(emp.id) === form.employee)?.user.last_name}
+                    </div>
+                  ) : (
+                    <Select value={form.employee} onValueChange={(val) => setForm({ ...form, employee: val })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select employee" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {employees.map((emp) => (
+                          <SelectItem key={emp.id} value={String(emp.id)}>
+                            {emp.user.first_name} {emp.user.last_name} ({emp.employee_number})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
               </div>
 

@@ -90,7 +90,7 @@ export default function PayrollDetailPage() {
 
   const payrollId = params?.id as string
 
-  const { data: payroll, isLoading, refetch } = useApiDetail<Payroll>('payrolls', payrollId, `hr/payrolls/${payrollId}/`)
+  const { data: payroll, isLoading, refetch } = useApiDetail<Payroll>('payrolls', `hr/payrolls/${payrollId}/`)
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, { color: string; label: string }> = {
@@ -163,7 +163,7 @@ export default function PayrollDetailPage() {
   const handleGeneratePayslips = async () => {
     setActionLoading(true)
     try {
-      const response = await api.post(`hr/payrolls/${payrollId}/generate-payslips/`)
+      const response: any = await api.post(`hr/payrolls/${payrollId}/generate-payslips/`)
       addToast({
         type: 'success',
         title: 'Payslips Generated',
