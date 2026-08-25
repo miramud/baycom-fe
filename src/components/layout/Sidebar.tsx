@@ -921,27 +921,27 @@ export function Sidebar({ collapsed }: SidebarProps) {
         )}>
           {!collapsed ? (
             <div className="flex items-center gap-3">
-              <div className="relative w-12 h-12 rounded-lg overflow-hidden shadow-sm">
+              <div className="relative w-20 h-20 rounded-lg overflow-hidden shadow-sm">
                 <Image
                   src="/bayscom-logo.jpg"
                   alt="Bayscom Energy"
-                  width={48}
-                  height={48}
+                  width={80}
+                  height={80}
                   className="object-cover"
                 />
               </div>
               <div>
-                <h1 className="text-lg font-bold text-slate-900">Bayscom</h1>
-                <p className="text-xs text-slate-500 font-medium">Energy ERP</p>
+                <h1 className="text-2xl font-bold text-slate-900">Bayscom</h1>
+                <p className="text-base text-slate-500 font-medium">Energy ERP</p>
               </div>
             </div>
           ) : (
-            <div className="relative w-10 h-10 rounded-lg overflow-hidden shadow-sm">
+            <div className="relative w-16 h-16 rounded-lg overflow-hidden shadow-sm">
               <Image
                 src="/bayscom-logo.jpg"
                 alt="Bayscom"
-                width={40}
-                height={40}
+                width={64}
+                height={64}
                 className="object-cover"
               />
             </div>

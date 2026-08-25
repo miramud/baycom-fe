@@ -48,12 +48,12 @@ export default function LoginPage() {
 
           {/* Logo */}
           <div className="mb-8">
-            <div className="w-20 h-20 bg-white rounded-xl flex items-center justify-center mb-4 shadow-md overflow-hidden border border-gray-100">
+            <div className="w-56 h-56 bg-white rounded-xl flex items-center justify-center mb-4 shadow-md overflow-hidden border border-gray-100">
               <Image
                 src="/bayscom-logo.jpg"
                 alt="Bayscom Energy"
-                width={80}
-                height={80}
+                width={224}
+                height={224}
                 className="object-cover w-full h-full"
               />
             </div>
@@ -151,19 +151,19 @@ export default function LoginPage() {
         <div className="relative z-10 flex flex-col justify-between p-12 text-white w-full">
           {/* Top Section */}
           <div>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center overflow-hidden">
+            <div className="flex items-center gap-4 mb-2">
+              <div className="w-24 h-24 bg-white rounded-lg flex items-center justify-center overflow-hidden">
                 <Image
                   src="/bayscom-logo.jpg"
                   alt="Bayscom Energy"
-                  width={48}
-                  height={48}
+                  width={96}
+                  height={96}
                   className="object-cover w-full h-full"
                 />
               </div>
               <div>
-                <h2 className="text-2xl font-bold">Bayscom Energy</h2>
-                <p className="text-sm text-white/80">RC: 105300</p>
+                <h2 className="text-4xl font-bold">Bayscom Energy</h2>
+                <p className="text-lg text-white/80">RC: 105300</p>
               </div>
             </div>
           </div>

@@ -26,12 +26,12 @@ export default function ForgotPasswordPage() {
         <div className="bg-white rounded-2xl shadow-2xl p-8">
           {/* Logo */}
           <div className="text-center mb-8">
-            <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
+            <div className="w-56 h-56 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
               <Image
                 src="/bayscom-logo.jpg"
                 alt="Bayscom Energy"
-                width={80}
-                height={80}
+                width={224}
+                height={224}
                 className="object-cover w-full h-full"
               />
             </div>

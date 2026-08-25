@@ -26,19 +26,19 @@ export function PublicNav() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-20">
           <Link href="/" className="flex items-center space-x-4 hover:opacity-80 transition-opacity">
-            <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center overflow-hidden">
+            <div className="w-20 h-20 bg-white rounded-xl flex items-center justify-center overflow-hidden">
               <Image
                 src="/bayscom-logo.jpg"
                 alt="Bayscom Energy"
-                width={56}
-                height={56}
+                width={80}
+                height={80}
                 className="object-cover w-full h-full"
                 priority
               />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-[#8B1A1A]">Bayscom Energy</h1>
-              <p className="text-xs text-gray-600">LTD. RC:105300</p>
+              <h1 className="text-3xl font-bold text-[#8B1A1A]">Bayscom Energy</h1>
+              <p className="text-sm text-gray-600">LTD. RC:105300</p>
             </div>
           </Link>
 
