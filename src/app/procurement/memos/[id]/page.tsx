@@ -831,7 +831,7 @@ export default function MemoDetailPage() {
             <div className="px-6 pb-2 space-y-4">
               <p className="text-sm text-gray-600">
                 {approvalDialog === 'approve'
-                  ? 'Approving this memo will generate the PDF document and a payment voucher automatically.'
+                  ? 'Approving this memo will make it available for Finance to create a Payment Voucher.'
                   : 'Are you sure you want to reject this memo? Please provide a reason below.'}
               </p>
               <div>

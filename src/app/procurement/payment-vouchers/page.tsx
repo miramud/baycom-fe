@@ -164,11 +164,11 @@ export default function PaymentVouchersPage() {
           <Card className="border-0 shadow-sm ring-1 ring-gray-100">
             <CardContent className="p-5">
               <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-medium text-gray-500 uppercase">Auto-Generated</p>
+                <p className="text-xs font-medium text-gray-500 uppercase">Finance Created</p>
                 <FileText className="w-4 h-4 text-gray-300" />
               </div>
-              <p className="text-xl font-bold text-gray-900">On memo approval</p>
-              <p className="text-[10px] text-gray-400 mt-1">Every approved memo creates a voucher</p>
+              <p className="text-xl font-bold text-gray-900">From approved memos</p>
+              <p className="text-[10px] text-gray-400 mt-1">Finance creates PVs from approved memos</p>
             </CardContent>
           </Card>
         </div>
