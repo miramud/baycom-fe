@@ -333,6 +333,9 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         color: 'from-orange-600 to-orange-700',
         roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
         children: [
+          { label: 'Approved Memos', href: '/finance/payables/approved-memos', icon: FileText, badge: '0' },
+          { label: 'PV Approval', href: '/finance/payables/pv-approval', icon: CheckCircle, badge: '0' },
+          { label: 'Confirm Payments', href: '/finance/payables/confirm-payments', icon: Wallet, badge: '0' },
           { label: 'Purchase Orders', href: '/finance/payables/purchase-orders', icon: ShoppingCart },
           { label: 'Supplier Invoices', href: '/finance/payables/invoices', icon: Receipt },
           { label: 'Payment Vouchers', href: '/finance/payables/vouchers', icon: CreditCard },
