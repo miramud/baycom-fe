@@ -27,6 +27,9 @@ import {
   Filter,
 } from 'lucide-react'
 import Link from 'next/link'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { ACTIVITY_LABELS } from '@/constants/activities'
+import { PurchaseOrderStatus, DeliveryStatus } from '@/constants/status'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -43,18 +46,10 @@ interface PurchaseOrder {
   memo: number | null
   memo_number?: string
   total_amount: number
-  status: string
-  delivery_status: string
+  status: PurchaseOrderStatus
+  delivery_status: DeliveryStatus
   expected_delivery?: string
   created_at: string
-}
-
-const ACTIVITY_LABELS: Record<string, string> = {
-  ago_peddling: 'AGO Peddling', ago_trading: 'AGO Trading',
-  pms_peddling: 'PMS Peddling', pms_trading: 'PMS Trading',
-  dpk_peddling: 'DPK Peddling', dpk_trading: 'DPK Trading',
-  lpg_peddling: 'LPG Peddling', lpg_trading: 'LPG Trading',
-  lubricant_peddling: 'Lubricant Peddling', lubricant_trading: 'Lubricant Trading',
 }
 
 interface BusinessUnit {
@@ -64,38 +59,6 @@ interface BusinessUnit {
 }
 
 const PAGE_SIZE = 10
-
-// ── Badge Helpers ────────────────────────────────────────────────────────────
-
-const statusBadge = (status: string) => {
-  switch (status) {
-    case 'draft':
-      return <Badge variant="secondary">Draft</Badge>
-    case 'confirmed':
-      return <Badge variant="outline" className="border-blue-400 text-blue-700 bg-blue-50">Confirmed</Badge>
-    case 'partially_delivered':
-      return <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50">Partially Delivered</Badge>
-    case 'delivered':
-      return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Delivered</Badge>
-    case 'cancelled':
-      return <Badge variant="destructive">Cancelled</Badge>
-    default:
-      return <Badge variant="secondary">{status}</Badge>
-  }
-}
-
-const deliveryBadge = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return <Badge variant="secondary">Pending</Badge>
-    case 'partial':
-      return <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50">Partial</Badge>
-    case 'completed':
-      return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Completed</Badge>
-    default:
-      return <Badge variant="secondary">{status || '-'}</Badge>
-  }
-}
 
 // ── Page Component ───────────────────────────────────────────────────────────
 
@@ -298,8 +261,8 @@ export default function PurchaseOrdersPage() {
                         <TableCell className="max-w-[200px] truncate">{po.title || '-'}</TableCell>
                         <TableCell>{getSupplierName(po)}</TableCell>
                         <TableCell className="text-right font-semibold">{formatCurrency(po.total_amount)}</TableCell>
-                        <TableCell>{statusBadge(po.status)}</TableCell>
-                        <TableCell>{deliveryBadge(po.delivery_status)}</TableCell>
+                        <TableCell><StatusBadge status={po.status} type="purchase_order" /></TableCell>
+                        <TableCell><StatusBadge status={po.delivery_status} type="delivery" /></TableCell>
                         <TableCell>{formatDate(po.created_at)}</TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">

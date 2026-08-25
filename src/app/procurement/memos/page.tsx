@@ -31,6 +31,9 @@ import {
   FileSpreadsheet,
 } from 'lucide-react'
 import { ImportDialog } from '@/components/ui/ImportDialog'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { ACTIVITY_LABELS, TARGET_OPERATIONS } from '@/constants/activities'
+import { MemoStatus } from '@/constants/status'
 
 interface Memo {
   id: number
@@ -44,7 +47,7 @@ interface Memo {
   supplier_name?: string
   supplier_detail?: { id: number; name: string }
   total_amount: number
-  status: string
+  status: MemoStatus
   submitted_by: number | null
   approved_by: number | null
   submitted_at: string | null
@@ -53,36 +56,9 @@ interface Memo {
   updated_at: string
 }
 
-const ACTIVITY_LABELS: Record<string, string> = {
-  ago_peddling: 'AGO Peddling', ago_trading: 'AGO Trading',
-  pms_peddling: 'PMS Peddling', pms_trading: 'PMS Trading',
-  dpk_peddling: 'DPK Peddling', dpk_trading: 'DPK Trading',
-  lpg_peddling: 'LPG Peddling', lpg_trading: 'LPG Trading',
-  lubricant_peddling: 'Lubricant Peddling', lubricant_trading: 'Lubricant Trading',
-}
-
 const PAGE_SIZE = 10
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
-
-const statusBadge = (status: string) => {
-  switch (status) {
-    case 'draft':
-      return <Badge variant="secondary">Draft</Badge>
-    case 'pending_review':
-      return <Badge variant="outline" className="border-blue-400 text-blue-700 bg-blue-50">Pending Review</Badge>
-    case 'reviewed':
-      return <Badge variant="outline" className="border-[#D6892E] text-[#D6892E] bg-[#D6892E]/5">Reviewed</Badge>
-    case 'pending':
-      return <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50">Pending</Badge>
-    case 'approved':
-      return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Approved</Badge>
-    case 'rejected':
-      return <Badge variant="destructive">Rejected</Badge>
-    default:
-      return <Badge variant="secondary">{status}</Badge>
-  }
-}
 
 export default function ProcurementMemosPage() {
   const { addToast } = useToast()
@@ -93,19 +69,6 @@ export default function ProcurementMemosPage() {
   const [filterActivity, setFilterActivity] = useState('')
   const [submittingId, setSubmittingId] = useState<number | null>(null)
   const [importOpen, setImportOpen] = useState(false)
-
-  const TARGET_OPERATIONS = [
-    { value: 'ago_peddling', label: 'AGO Peddling' },
-    { value: 'ago_trading', label: 'AGO Trading' },
-    { value: 'pms_peddling', label: 'PMS Peddling' },
-    { value: 'pms_trading', label: 'PMS Trading' },
-    { value: 'dpk_peddling', label: 'DPK Peddling' },
-    { value: 'dpk_trading', label: 'DPK Trading' },
-    { value: 'lpg_peddling', label: 'LPG Peddling' },
-    { value: 'lpg_trading', label: 'LPG Trading' },
-    { value: 'lubricant_peddling', label: 'Lubricant Peddling' },
-    { value: 'lubricant_trading', label: 'Lubricant Trading' },
-  ]
 
   const params = useMemo(() => {
     const p: Record<string, any> = { page, page_size: PAGE_SIZE }
@@ -339,7 +302,7 @@ export default function ProcurementMemosPage() {
                           <TableCell className="max-w-[200px] truncate">{memo.title}</TableCell>
                           <TableCell>{getSupplierName(memo)}</TableCell>
                           <TableCell className="text-right font-semibold">{formatCurrency(memo.total_amount)}</TableCell>
-                          <TableCell>{statusBadge(memo.status)}</TableCell>
+                          <TableCell><StatusBadge status={memo.status} type="memo" /></TableCell>
                           <TableCell>{formatDate(memo.created_at)}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">

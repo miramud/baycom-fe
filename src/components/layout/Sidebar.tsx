@@ -37,6 +37,15 @@ import {
   Flame,
   Bell,
   Briefcase,
+  Calculator,
+  FileSpreadsheet,
+  Layers,
+  Scale,
+  ArrowDownUp,
+  WalletCards,
+  Building,
+  Upload,
+  Download,
 } from 'lucide-react'
 
 type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
@@ -70,7 +79,6 @@ const generateStationMenu = (station: FillingStation): NavItem => {
   // Helper to filter menu items based on station type
   const getMenuItems = (fuelCode: string): NavItem[] => {
     const baseItems = [
-      { label: 'Memo System', href: '/procurement/memos', icon: FileText },
       { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
       { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
       { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
@@ -170,16 +178,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Fuel,
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
-          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/peddling/ago', icon: ShoppingCart },
-          { label: 'Customer Sales', href: '/ago-peddling/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/ago-peddling/lodgements', icon: CreditCard },
+          { label: 'Customer Sales', href: '/operations/peddling/ago/customer-sales', icon: Users },
+          { label: 'Lodgements', href: '/operations/peddling/ago/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/ago-peddling/stock-management', icon: Warehouse },
-          { label: 'Stock Ledger', href: '/ago-peddling/stock-ledger', icon: BookOpen },
+          { label: 'Stock Ledger', href: '/operations/peddling/ago/stock-ledger', icon: BookOpen },
           { label: 'Batch Tracking', href: '/ago-peddling/batch-tracking', icon: Package },
-          { label: 'Daily Stock Control', href: '/ago-peddling/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/ago-peddling/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/ago-peddling/payments', icon: Banknote },
+          { label: 'Daily Stock Control', href: '/operations/peddling/ago/daily-stock', icon: ClipboardList },
+          { label: 'Expenses', href: '/operations/peddling/ago/expenses', icon: DollarSign },
+          { label: 'Payments', href: '/operations/peddling/ago/payments', icon: Banknote },
         ],
       },
       {
@@ -188,16 +195,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#164E20] to-[#1a5f28]',
         children: [
-          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/peddling/pms', icon: ShoppingCart },
-          { label: 'Customer Sales', href: '/pms-peddling/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/pms-peddling/lodgements', icon: CreditCard },
+          { label: 'Customer Sales', href: '/operations/peddling/pms/customer-sales', icon: Users },
+          { label: 'Lodgements', href: '/operations/peddling/pms/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/pms-peddling/stock-management', icon: Warehouse },
-          { label: 'Stock Ledger', href: '/pms-peddling/stock-ledger', icon: BookOpen },
+          { label: 'Stock Ledger', href: '/operations/peddling/pms/stock-ledger', icon: BookOpen },
           { label: 'Batch Tracking', href: '/pms-peddling/batch-tracking', icon: Package },
-          { label: 'Daily Stock Control', href: '/pms-peddling/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/pms-peddling/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/pms-peddling/payments', icon: Banknote },
+          { label: 'Daily Stock Control', href: '/operations/peddling/pms/daily-stock', icon: ClipboardList },
+          { label: 'Expenses', href: '/operations/peddling/pms/expenses', icon: DollarSign },
+          { label: 'Payments', href: '/operations/peddling/pms/payments', icon: Banknote },
         ],
       },
       {
@@ -206,16 +212,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
-          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/peddling/lpg', icon: ShoppingCart },
-          { label: 'Customer Sales', href: '/lpg-peddling/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/lpg-peddling/lodgements', icon: CreditCard },
+          { label: 'Customer Sales', href: '/operations/peddling/lpg/customer-sales', icon: Users },
+          { label: 'Lodgements', href: '/operations/peddling/lpg/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/lpg-peddling/stock-management', icon: Warehouse },
-          { label: 'Stock Ledger', href: '/lpg-peddling/stock-ledger', icon: BookOpen },
+          { label: 'Stock Ledger', href: '/operations/peddling/lpg/stock-ledger', icon: BookOpen },
           { label: 'Batch Tracking', href: '/lpg-peddling/batch-tracking', icon: Package },
-          { label: 'Daily Stock Control', href: '/lpg-peddling/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/lpg-peddling/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/lpg-peddling/payments', icon: Banknote },
+          { label: 'Daily Stock Control', href: '/operations/peddling/lpg/daily-stock', icon: ClipboardList },
+          { label: 'Expenses', href: '/operations/peddling/lpg/expenses', icon: DollarSign },
+          { label: 'Payments', href: '/operations/peddling/lpg/payments', icon: Banknote },
         ],
       },
     ] as NavItem[],
@@ -229,16 +234,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Fuel,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
-          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/trading/ago', icon: ShoppingCart },
-          { label: 'Customer Sales', href: '/ago-trading/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/ago-trading/lodgements', icon: CreditCard },
+          { label: 'Customer Sales', href: '/operations/trading/ago/customer-sales', icon: Users },
+          { label: 'Lodgements', href: '/operations/trading/ago/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/ago-trading/stock-management', icon: Warehouse },
-          { label: 'Stock Ledger', href: '/ago-trading/stock-ledger', icon: BookOpen },
+          { label: 'Stock Ledger', href: '/operations/trading/ago/stock-ledger', icon: BookOpen },
           { label: 'Batch Tracking', href: '/ago-trading/batch-tracking', icon: Package },
-          { label: 'Daily Stock Control', href: '/ago-trading/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/ago-trading/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/ago-trading/payments', icon: Banknote },
+          { label: 'Daily Stock Control', href: '/operations/trading/ago/daily-stock', icon: ClipboardList },
+          { label: 'Expenses', href: '/operations/trading/ago/expenses', icon: DollarSign },
+          { label: 'Payments', href: '/operations/trading/ago/payments', icon: Banknote },
         ],
       },
       {
@@ -247,16 +251,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
-          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/trading/pms', icon: ShoppingCart },
-          { label: 'Customer Sales', href: '/pms-trading/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/pms-trading/lodgements', icon: CreditCard },
+          { label: 'Customer Sales', href: '/operations/trading/pms/customer-sales', icon: Users },
+          { label: 'Lodgements', href: '/operations/trading/pms/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/pms-trading/stock-management', icon: Warehouse },
-          { label: 'Stock Ledger', href: '/pms-trading/stock-ledger', icon: BookOpen },
+          { label: 'Stock Ledger', href: '/operations/trading/pms/stock-ledger', icon: BookOpen },
           { label: 'Batch Tracking', href: '/pms-trading/batch-tracking', icon: Package },
-          { label: 'Daily Stock Control', href: '/pms-trading/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/pms-trading/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/pms-trading/payments', icon: Banknote },
+          { label: 'Daily Stock Control', href: '/operations/trading/pms/daily-stock', icon: ClipboardList },
+          { label: 'Expenses', href: '/operations/trading/pms/expenses', icon: DollarSign },
+          { label: 'Payments', href: '/operations/trading/pms/payments', icon: Banknote },
         ],
       },
       {
@@ -265,16 +268,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Flame,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
-          { label: 'Memo System', href: '/procurement/memos', icon: FileText },
           { label: 'Daily Sales', href: '/operations/trading/lpg', icon: ShoppingCart },
-          { label: 'Customer Sales', href: '/lpg-trading/customer-sales', icon: Users },
-          { label: 'Lodgements', href: '/lpg-trading/lodgements', icon: CreditCard },
+          { label: 'Customer Sales', href: '/operations/trading/lpg/customer-sales', icon: Users },
+          { label: 'Lodgements', href: '/operations/trading/lpg/lodgements', icon: CreditCard },
           { label: 'Stock Management', href: '/lpg-trading/stock-management', icon: Warehouse },
-          { label: 'Stock Ledger', href: '/lpg-trading/stock-ledger', icon: BookOpen },
+          { label: 'Stock Ledger', href: '/operations/trading/lpg/stock-ledger', icon: BookOpen },
           { label: 'Batch Tracking', href: '/lpg-trading/batch-tracking', icon: Package },
-          { label: 'Daily Stock Control', href: '/lpg-trading/daily-stock', icon: ClipboardList },
-          { label: 'Expenses', href: '/lpg-trading/expenses', icon: DollarSign },
-          { label: 'Payments', href: '/lpg-trading/payments', icon: Banknote },
+          { label: 'Daily Stock Control', href: '/operations/trading/lpg/daily-stock', icon: ClipboardList },
+          { label: 'Expenses', href: '/operations/trading/lpg/expenses', icon: DollarSign },
+          { label: 'Payments', href: '/operations/trading/lpg/payments', icon: Banknote },
         ],
       },
     ] as NavItem[],
@@ -283,6 +285,111 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   {
     title: 'STATION OPERATIONS',
     items: fillingStations.filter(s => s.is_active).map(station => generateStationMenu(station)),
+  },
+  {
+    title: 'FINANCE',
+    items: [
+      {
+        label: 'Finance Dashboard',
+        href: '/finance',
+        icon: Calculator,
+        color: 'from-emerald-600 to-emerald-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+      },
+      {
+        label: 'Accounting',
+        href: '/finance/accounting',
+        icon: Layers,
+        color: 'from-blue-600 to-blue-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        children: [
+          { label: 'Chart of Accounts', href: '/finance/accounting/chart-of-accounts', icon: FileSpreadsheet },
+          { label: 'General Ledger', href: '/finance/accounting/general-ledger', icon: BookOpen },
+          { label: 'Journal Entries', href: '/finance/accounting/journal-entries', icon: FileText },
+          { label: 'Trial Balance', href: '/finance/accounting/trial-balance', icon: Scale },
+        ],
+      },
+      {
+        label: 'Receivables',
+        href: '/finance/receivables',
+        icon: TrendingUp,
+        color: 'from-green-600 to-green-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        children: [
+          { label: 'Customer Sales', href: '/finance/receivables/sales', icon: ShoppingCart },
+          { label: 'Invoices', href: '/finance/receivables/invoices', icon: Receipt },
+          { label: 'Receipts & Lodgements', href: '/finance/receivables/receipts', icon: CreditCard },
+          { label: 'Credit Notes', href: '/finance/receivables/credit-notes', icon: FileText },
+          { label: 'Aging Analysis', href: '/finance/receivables/aging', icon: BarChart3 },
+        ],
+      },
+      {
+        label: 'Payables',
+        href: '/finance/payables',
+        icon: Receipt,
+        color: 'from-orange-600 to-orange-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        children: [
+          { label: 'Purchase Orders', href: '/finance/payables/purchase-orders', icon: ShoppingCart },
+          { label: 'Supplier Invoices', href: '/finance/payables/invoices', icon: Receipt },
+          { label: 'Payment Vouchers', href: '/finance/payables/vouchers', icon: CreditCard },
+          { label: 'Debit Notes', href: '/finance/payables/debit-notes', icon: FileText },
+          { label: 'Supplier Aging', href: '/finance/payables/aging', icon: BarChart3 },
+        ],
+      },
+      {
+        label: 'Cash & Bank',
+        href: '/finance/cash-bank',
+        icon: WalletCards,
+        color: 'from-teal-600 to-teal-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        children: [
+          { label: 'Bank Accounts', href: '/finance/cash-bank/accounts', icon: Building },
+          { label: 'Cash Transactions', href: '/finance/cash-bank/transactions', icon: DollarSign },
+          { label: 'Bank Reconciliation', href: '/finance/cash-bank/reconciliation', icon: ArrowDownUp },
+          { label: 'Cash Flow Statement', href: '/finance/cash-bank/cash-flow', icon: TrendingUp },
+        ],
+      },
+      {
+        label: 'Expenses',
+        href: '/finance/expenses',
+        icon: DollarSign,
+        color: 'from-red-600 to-red-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        children: [
+          { label: 'All Expenses', href: '/finance/expenses', icon: Receipt },
+          { label: 'Expense Claims', href: '/finance/expenses/claims', icon: FileText },
+          { label: 'Expense Categories', href: '/finance/expenses/categories', icon: Layers },
+        ],
+      },
+      {
+        label: 'Financial Reports',
+        href: '/finance/reports',
+        icon: PieChart,
+        color: 'from-purple-600 to-purple-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        children: [
+          { label: 'Profit & Loss', href: '/finance/reports/pnl', icon: TrendingUp },
+          { label: 'Balance Sheet', href: '/finance/reports/balance-sheet', icon: Scale },
+          { label: 'Cash Flow Statement', href: '/finance/reports/cash-flow', icon: BarChart3 },
+          { label: 'Trial Balance', href: '/finance/reports/trial-balance', icon: FileSpreadsheet },
+          { label: 'Management Reports', href: '/finance/reports/management', icon: BarChart3 },
+        ],
+      },
+      {
+        label: 'Sage Integration',
+        href: '/finance/sage',
+        icon: Upload,
+        color: 'from-indigo-600 to-indigo-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        children: [
+          { label: 'Import from Sage', href: '/finance/sage/import', icon: Upload },
+          { label: 'Export to Sage', href: '/finance/sage/export', icon: Download },
+          { label: 'Account Mapping', href: '/finance/sage/mapping', icon: Layers },
+          { label: 'Sync History', href: '/finance/sage/history', icon: Activity },
+        ],
+      },
+    ] as NavItem[],
   },
   {
     title: 'LOGISTICS',
@@ -547,7 +654,7 @@ const hasBusinessUnitAccess = (
   // If no business units assigned, deny access to business unit sections and procurement
   if (!userBusinessUnits || userBusinessUnits.length === 0) {
     // Only allow non-business-unit sections
-    return !['PEDDLING OPERATIONS', 'TRADING OPERATIONS', 'STATION OPERATIONS', 'LOGISTICS', 'PROCUREMENT'].includes(sectionTitle)
+    return !['PEDDLING OPERATIONS', 'TRADING OPERATIONS', 'STATION OPERATIONS', 'LOGISTICS', 'PROCUREMENT', 'FINANCE'].includes(sectionTitle)
   }
 
   // Get business unit codes (convert to lowercase for comparison)
@@ -572,10 +679,11 @@ const hasBusinessUnitAccess = (
       return unitCodes.some(code => code.includes('logistics') || code.includes('fleet') || code.includes('transport')) ||
              unitNames.some(name => name.includes('logistics') || name.includes('fleet') || name.includes('transport'))
 
-    // GLOBAL VIEWS and PROCUREMENT - only for management and admins
+    // FINANCE, GLOBAL VIEWS and PROCUREMENT - only for management, admins and accountants
+    case 'FINANCE':
     case 'GLOBAL VIEWS':
     case 'PROCUREMENT':
-      return ADMIN_ROLES.includes(userRole as UserRole)
+      return ADMIN_ROLES.includes(userRole as UserRole) || userRole === 'accountant'
 
     // These sections are global or role-based, not business-unit restricted
     case 'DASHBOARDS':
