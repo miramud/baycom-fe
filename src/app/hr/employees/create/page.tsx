@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, Suspense } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -11,6 +11,7 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { useToast } from '@/components/ui/Toast'
 import { useApiCreate, useApiList } from '@/hooks/useApiQuery'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import api from '@/lib/api-client'
 import {
   ArrowLeft,
   Loader2,
@@ -42,16 +43,49 @@ const emptyForm = {
   next_of_kin_phone: '',
 }
 
-export default function CreateEmployeePage() {
+function CreateEmployeeForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { addToast } = useToast()
 
   const [form, setForm] = useState(emptyForm)
+  const [loadingUser, setLoadingUser] = useState(false)
+
+  const userId = searchParams?.get('userId')
 
   const { data: departmentsData } = useApiList<Department>('departments', 'departments/', { page_size: 100 })
   const createMutation = useApiCreate<any>('hr/employees/', 'employees')
 
   const departments = departmentsData?.results ?? []
+
+  // Fetch user details if userId is provided
+  useEffect(() => {
+    if (userId) {
+      const fetchUser = async () => {
+        try {
+          setLoadingUser(true)
+          const user: any = await api.get(`users/${userId}/`)
+          setForm(prev => ({
+            ...prev,
+            user_id: userId,
+            first_name: user.first_name || '',
+            last_name: user.last_name || '',
+            email: user.email || '',
+            phone: user.phone || '',
+          }))
+        } catch (error) {
+          addToast({
+            type: 'error',
+            title: 'Error',
+            message: 'Failed to load user details.',
+          })
+        } finally {
+          setLoadingUser(false)
+        }
+      }
+      fetchUser()
+    }
+  }, [userId, addToast])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -65,14 +99,7 @@ export default function CreateEmployeePage() {
       return
     }
 
-    const payload = {
-      user: {
-        first_name: form.first_name,
-        last_name: form.last_name,
-        email: form.email,
-        phone: form.phone,
-        department: form.department || null,
-      },
+    const payload: any = {
       employment_type: form.employment_type,
       employment_status: form.employment_status,
       position: form.position,
@@ -84,6 +111,19 @@ export default function CreateEmployeePage() {
       bank_account_name: form.bank_account_name,
       next_of_kin: form.next_of_kin,
       next_of_kin_phone: form.next_of_kin_phone,
+    }
+
+    // If user_id is provided, link to existing user, otherwise create new user
+    if (form.user_id) {
+      payload.user_id = parseInt(form.user_id)
+    } else {
+      payload.user = {
+        first_name: form.first_name,
+        last_name: form.last_name,
+        email: form.email,
+        phone: form.phone,
+        department: form.department || null,
+      }
     }
 
     createMutation.mutate(payload, {
@@ -120,40 +160,59 @@ export default function CreateEmployeePage() {
             Back
           </Button>
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Add New Employee</h1>
-            <p className="text-gray-600 mt-1">Create a new employee record.</p>
+            <h1 className="text-3xl font-bold text-gray-900">
+              {form.user_id ? 'Create Employee Record for Existing User' : 'Add New Employee'}
+            </h1>
+            <p className="text-gray-600 mt-1">
+              {form.user_id ? 'Add employment details for the selected user.' : 'Create a new employee record.'}
+            </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
-            {/* Personal Information */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Personal Information</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      First Name <span className="text-red-500">*</span>
-                    </label>
-                    <Input
-                      value={form.first_name}
-                      onChange={(e) => setForm({ ...form, first_name: e.target.value })}
-                      placeholder="John"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Last Name <span className="text-red-500">*</span>
-                    </label>
-                    <Input
-                      value={form.last_name}
+        {loadingUser ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
+            <span className="ml-3 text-gray-500">Loading user details...</span>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <div className="space-y-6">
+              {/* Personal Information */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Personal Information</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {form.user_id && (
+                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+                      Creating employee record for existing system user. Personal details are read-only.
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        First Name <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        value={form.first_name}
+                        onChange={(e) => setForm({ ...form, first_name: e.target.value })}
+                        placeholder="John"
+                        required
+                        disabled={!!form.user_id}
+                        className={form.user_id ? 'bg-gray-100' : ''}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Last Name <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        value={form.last_name}
                       onChange={(e) => setForm({ ...form, last_name: e.target.value })}
                       placeholder="Doe"
                       required
+                      disabled={!!form.user_id}
+                      className={form.user_id ? 'bg-gray-100' : ''}
                     />
                   </div>
                 </div>
@@ -169,6 +228,8 @@ export default function CreateEmployeePage() {
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                       placeholder="john.doe@company.com"
                       required
+                      disabled={!!form.user_id}
+                      className={form.user_id ? 'bg-gray-100' : ''}
                     />
                   </div>
                   <div>
@@ -179,6 +240,8 @@ export default function CreateEmployeePage() {
                       value={form.phone}
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
                       placeholder="+234 800 000 0000"
+                      disabled={!!form.user_id}
+                      className={form.user_id ? 'bg-gray-100' : ''}
                     />
                   </div>
                 </div>
@@ -387,7 +450,22 @@ export default function CreateEmployeePage() {
             </div>
           </div>
         </form>
+        )}
       </div>
     </AppLayout>
+  )
+}
+
+export default function CreateEmployeePage() {
+  return (
+    <Suspense fallback={
+      <AppLayout>
+        <div className="flex items-center justify-center min-h-screen">
+          <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
+        </div>
+      </AppLayout>
+    }>
+      <CreateEmployeeForm />
+    </Suspense>
   )
 }

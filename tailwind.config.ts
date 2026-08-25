@@ -100,7 +100,7 @@ const config: Config = {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui'],
+        sans: ['Century Gothic', 'CenturyGothic', 'AppleGothic', 'sans-serif'],
       },
       backgroundImage: {
         // Bayscom Brand Gradients

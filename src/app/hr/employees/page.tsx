@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList } from '@/hooks/useApiQuery'
 import { formatDate } from '@/lib/utils'
+import api from '@/lib/api-client'
 import {
   Plus,
   Search,
@@ -20,12 +21,15 @@ import {
   Users,
   Eye,
   Filter,
+  UserPlus,
+  Edit2,
 } from 'lucide-react'
 
 interface Employee {
   id: number
   employee_number: string
   user: {
+    id: number
     first_name: string
     last_name: string
     email: string
@@ -38,6 +42,26 @@ interface Employee {
   manager_name?: string
 }
 
+interface User {
+  id: number
+  first_name: string
+  last_name: string
+  email: string
+  role: string
+  is_active: boolean
+}
+
+interface CombinedRecord {
+  userId: number
+  firstName: string
+  lastName: string
+  email: string
+  role: string
+  isActive: boolean
+  employee?: Employee
+  hasEmployeeRecord: boolean
+}
+
 const PAGE_SIZE = 10
 
 export default function EmployeesPage() {
@@ -48,20 +72,92 @@ export default function EmployeesPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [typeFilter, setTypeFilter] = useState<string>('all')
+  const [users, setUsers] = useState<User[]>([])
+  const [loadingUsers, setLoadingUsers] = useState(true)
 
   const params = useMemo(() => {
-    const p: Record<string, any> = { page, page_size: PAGE_SIZE }
+    const p: Record<string, any> = { page_size: 1000 }
     if (search) p.search = search
     if (statusFilter !== 'all') p.employment_status = statusFilter
     if (typeFilter !== 'all') p.employment_type = typeFilter
     return p
-  }, [page, search, statusFilter, typeFilter])
+  }, [search, statusFilter, typeFilter])
 
-  const { data, isLoading } = useApiList<Employee>('employees', 'hr/employees/', params)
+  const { data: employeesData, isLoading: employeesLoading, refetch } = useApiList<Employee>('employees', 'hr/employees/', params)
 
-  const employees = data?.results ?? []
-  const totalCount = data?.count ?? 0
+  const employees = employeesData?.results ?? []
+
+  // Fetch all users
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        setLoadingUsers(true)
+        const data: any = await api.get('users/', { params: { page_size: 1000 } })
+        setUsers(data.results || [])
+      } catch (error) {
+        console.error('Failed to fetch users:', error)
+      } finally {
+        setLoadingUsers(false)
+      }
+    }
+    fetchUsers()
+  }, [])
+
+  // Combine users and employees
+  const combinedRecords: CombinedRecord[] = useMemo(() => {
+    const records: CombinedRecord[] = []
+
+    // Add all users
+    users.forEach(user => {
+      const employee = employees.find(emp => emp.user.id === user.id)
+      records.push({
+        userId: user.id,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        email: user.email,
+        role: user.role,
+        isActive: user.is_active,
+        employee: employee,
+        hasEmployeeRecord: !!employee,
+      })
+    })
+
+    return records
+  }, [users, employees])
+
+  // Apply filters and pagination
+  const filteredRecords = useMemo(() => {
+    let filtered = combinedRecords
+
+    if (search) {
+      const searchLower = search.toLowerCase()
+      filtered = filtered.filter(record =>
+        record.firstName.toLowerCase().includes(searchLower) ||
+        record.lastName.toLowerCase().includes(searchLower) ||
+        record.email.toLowerCase().includes(searchLower)
+      )
+    }
+
+    if (statusFilter !== 'all') {
+      filtered = filtered.filter(record =>
+        record.employee?.employment_status === statusFilter
+      )
+    }
+
+    if (typeFilter !== 'all') {
+      filtered = filtered.filter(record =>
+        record.employee?.employment_type === typeFilter
+      )
+    }
+
+    return filtered
+  }, [combinedRecords, search, statusFilter, typeFilter])
+
+  const totalCount = filteredRecords.length
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
+  const paginatedRecords = filteredRecords.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  const isLoading = employeesLoading || loadingUsers
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, { color: string; label: string }> = {
@@ -155,67 +251,94 @@ export default function EmployeesPage() {
                 <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
                 <span className="ml-3 text-gray-500">Loading employees...</span>
               </div>
-            ) : employees.length === 0 ? (
+            ) : paginatedRecords.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-gray-500">
                 <Users className="w-12 h-12 mb-3 text-gray-300" />
-                <p className="text-lg font-medium">No employees found</p>
+                <p className="text-lg font-medium">No users found</p>
                 <p className="text-sm mt-1">
                   {search || statusFilter !== 'all' || typeFilter !== 'all'
                     ? 'Try adjusting your filters.'
-                    : 'Add your first employee.'}
+                    : 'No users in the system.'}
                 </p>
-                {!search && statusFilter === 'all' && typeFilter === 'all' && (
-                  <Button className="mt-4" onClick={() => router.push('/hr/employees/create')}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add Employee
-                  </Button>
-                )}
               </div>
             ) : (
               <>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Employee #</TableHead>
                       <TableHead>Name</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Employee #</TableHead>
                       <TableHead>Position</TableHead>
-                      <TableHead>Department</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Hire Date</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {employees.map((employee) => (
-                      <TableRow key={employee.id}>
-                        <TableCell className="font-mono text-xs text-gray-500">
-                          {employee.employee_number}
-                        </TableCell>
+                    {paginatedRecords.map((record) => (
+                      <TableRow key={record.userId} className={!record.hasEmployeeRecord ? 'bg-amber-50/30' : ''}>
                         <TableCell className="font-medium">
-                          {employee.user.first_name} {employee.user.last_name}
-                          <br />
-                          <span className="text-xs text-gray-500">{employee.user.email}</span>
+                          {record.firstName} {record.lastName}
+                          {!record.hasEmployeeRecord && (
+                            <Badge className="ml-2 bg-amber-600">No Employee Record</Badge>
+                          )}
                         </TableCell>
-                        <TableCell>{employee.position}</TableCell>
-                        <TableCell>{employee.department || '-'}</TableCell>
+                        <TableCell className="text-xs text-gray-500">{record.email}</TableCell>
                         <TableCell>
-                          <span className="text-sm text-gray-600">
-                            {getTypeBadge(employee.employment_type)}
-                          </span>
+                          <Badge className="bg-blue-600">{record.role}</Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-gray-500">
+                          {record.employee?.employee_number || '-'}
+                        </TableCell>
+                        <TableCell>{record.employee?.position || '-'}</TableCell>
+                        <TableCell>
+                          {record.employee ? (
+                            <span className="text-sm text-gray-600">
+                              {getTypeBadge(record.employee.employment_type)}
+                            </span>
+                          ) : '-'}
                         </TableCell>
                         <TableCell>
-                          {getStatusBadge(employee.employment_status)}
+                          {record.employee ? (
+                            getStatusBadge(record.employee.employment_status)
+                          ) : (
+                            <Badge className={record.isActive ? 'bg-[#164E20]' : 'bg-gray-400'}>
+                              {record.isActive ? 'Active User' : 'Inactive User'}
+                            </Badge>
+                          )}
                         </TableCell>
-                        <TableCell>{formatDate(employee.hire_date)}</TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => router.push(`/hr/employees/${employee.id}`)}
-                          >
-                            <Eye className="w-4 h-4" />
-                          </Button>
+                          {record.hasEmployeeRecord ? (
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => router.push(`/hr/employees/${record.employee!.id}`)}
+                              >
+                                <Eye className="w-4 h-4 mr-1" />
+                                View
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => router.push(`/hr/employees/${record.employee!.id}`)}
+                                className="bg-[#780E20] hover:bg-[#9a1a30]"
+                              >
+                                <Edit2 className="w-4 h-4 mr-1" />
+                                Edit
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button
+                              size="sm"
+                              onClick={() => router.push(`/hr/employees/create?userId=${record.userId}`)}
+                              className="bg-[#780E20] hover:bg-[#9a1a30]"
+                            >
+                              <UserPlus className="w-4 h-4 mr-1" />
+                              Create Record
+                            </Button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}

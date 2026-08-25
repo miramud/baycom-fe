@@ -123,7 +123,7 @@ export default function FinanceDashboard() {
       label: 'Pending Payments',
       count: summary?.pending_payments_count || 0,
       icon: CheckCircle,
-      href: '/finance/payables/vouchers',
+      href: '/procurement/payment-vouchers',
     },
   ], [summary])
 
@@ -148,7 +148,7 @@ export default function FinanceDashboard() {
       section: 'Payables',
       links: [
         { label: 'Supplier Invoices', href: '/finance/payables/invoices', icon: Truck },
-        { label: 'Payment Vouchers', href: '/finance/payables/vouchers', icon: Receipt },
+        { label: 'Payment Vouchers', href: '/procurement/payment-vouchers', icon: Receipt },
         { label: 'Supplier Aging', href: '/finance/payables/aging', icon: AlertTriangle },
       ],
     },
