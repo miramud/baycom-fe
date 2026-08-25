@@ -46,6 +46,8 @@ import {
   Building,
   Upload,
   Download,
+  CheckCircle,
+  Wallet,
 } from 'lucide-react'
 
 type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
@@ -316,6 +318,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         color: 'from-green-600 to-green-700',
         roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
         children: [
+          { label: 'Sales Verification', href: '/finance/receivables/sales-verification', icon: CheckCircle, badge: '0' },
           { label: 'Customer Sales', href: '/finance/receivables/sales', icon: ShoppingCart },
           { label: 'Invoices', href: '/finance/receivables/invoices', icon: Receipt },
           { label: 'Receipts & Lodgements', href: '/finance/receivables/receipts', icon: CreditCard },
@@ -344,6 +347,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         color: 'from-teal-600 to-teal-700',
         roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
         children: [
+          { label: 'Receipt Verification', href: '/finance/cash-bank/receipt-verification', icon: CheckCircle, badge: '0' },
           { label: 'Bank Accounts', href: '/finance/cash-bank/accounts', icon: Building },
           { label: 'Cash Transactions', href: '/finance/cash-bank/transactions', icon: DollarSign },
           { label: 'Bank Reconciliation', href: '/finance/cash-bank/reconciliation', icon: ArrowDownUp },
