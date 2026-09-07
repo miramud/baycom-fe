@@ -16,6 +16,7 @@ import { useToast } from '@/components/ui/Toast'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { useAuthStore } from '@/store/authStore'
 import {
   CheckCircle,
   XCircle,
@@ -30,21 +31,17 @@ import {
 } from 'lucide-react'
 
 interface PendingSale {
-  id: number
-  sale_date: string
-  customer_id: number
-  customer_name: string
+  sale_entry_id: number
+  date: string
   business_unit_id: number
   business_unit_name: string
-  product_name: string
-  quantity: number
-  unit_price: number
+  customer_id: number
+  customer_name: string
+  customer_phone: string | null
   total_amount: number
+  already_lodged: number
+  outstanding: number
   payment_status: string
-  verification_status: 'pending_verification' | 'verified' | 'rejected' | 'posted'
-  recorded_by_name?: string
-  recorded_at: string
-  notes?: string
 }
 
 interface VerificationStats {
@@ -83,20 +80,24 @@ function VerifyActionDialog({ sale, action, onClose, onConfirm, isLoading }: Ver
               <span className="font-semibold">{sale.customer_name}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-slate-600">Product:</span>
-              <span className="font-semibold">{sale.product_name}</span>
+              <span className="text-slate-600">Business Unit:</span>
+              <span className="font-semibold">{sale.business_unit_name}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-slate-600">Quantity:</span>
-              <span className="font-semibold">{sale.quantity.toLocaleString()} Litres</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-slate-600">Amount:</span>
+              <span className="text-slate-600">Total Amount:</span>
               <span className="font-semibold text-lg">{formatCurrency(sale.total_amount)}</span>
             </div>
             <div className="flex justify-between text-sm">
+              <span className="text-slate-600">Already Lodged:</span>
+              <span className="font-semibold">{formatCurrency(sale.already_lodged)}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-600">Outstanding:</span>
+              <span className="font-semibold text-red-600">{formatCurrency(sale.outstanding)}</span>
+            </div>
+            <div className="flex justify-between text-sm">
               <span className="text-slate-600">Date:</span>
-              <span className="font-semibold">{formatDate(sale.sale_date)}</span>
+              <span className="font-semibold">{formatDate(sale.date)}</span>
             </div>
           </div>
 
@@ -167,6 +168,7 @@ function VerifyActionDialog({ sale, action, onClose, onConfirm, isLoading }: Ver
 export default function SalesVerificationPage() {
   const { addToast } = useToast()
   const queryClient = useQueryClient()
+  const { user } = useAuthStore()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [businessUnit, setBusinessUnit] = useState('')
@@ -176,24 +178,38 @@ export default function SalesVerificationPage() {
   const [verifyAction, setVerifyAction] = useState<'approve' | 'reject' | null>(null)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
 
-  const queryParams = {
+  const queryParams: Record<string, any> = {
     page,
     page_size: 20,
     search,
-    verification_status: 'pending_verification',
+    payment_status: 'pending',
     ...(businessUnit && { business_unit: businessUnit }),
     ...(dateFrom && { date_from: dateFrom }),
     ...(dateTo && { date_to: dateTo }),
   }
 
+  // Filter by business units if user doesn't have all_unit_access
+  if (user && !user.has_all_unit_access && user.accessible_business_units_details) {
+    const businessUnitIds = user.accessible_business_units_details.map(bu => bu.id)
+    if (businessUnitIds.length > 0) {
+      queryParams.business_unit__in = businessUnitIds.join(',')
+    }
+  }
+
   const { data: salesData, isLoading } = useQuery({
     queryKey: ['pending-sales-verification', queryParams],
-    queryFn: () => api.get<{ count: number; results: PendingSale[] }>('sales/customer-sales/', queryParams),
+    queryFn: () => api.get<{ count: number; results: PendingSale[] }>('sales/lodgements/pending-sales/', queryParams),
   })
 
   const { data: stats } = useQuery({
     queryKey: ['sales-verification-stats'],
-    queryFn: () => api.get<VerificationStats>('sales/customer-sales/verification-stats/'),
+    queryFn: () => api.get<VerificationStats>('sales/lodgements/verification-stats/'),
+    retry: false,
+    meta: {
+      onError: () => {
+        // Silently fail if stats endpoint doesn't exist
+      }
+    }
   })
 
   const { data: businessUnitsData } = useQuery({
@@ -203,7 +219,7 @@ export default function SalesVerificationPage() {
 
   const verifyMutation = useMutation({
     mutationFn: ({ id, action, notes }: { id: number; action: 'approve' | 'reject'; notes: string }) =>
-      api.post(`sales/customer-sales/${id}/verify/`, { action, notes }),
+      api.post(`sales/lodgements/${id}/verify/`, { action, notes }),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['pending-sales-verification'] })
       queryClient.invalidateQueries({ queryKey: ['sales-verification-stats'] })
@@ -228,7 +244,7 @@ export default function SalesVerificationPage() {
 
   const bulkVerifyMutation = useMutation({
     mutationFn: (ids: number[]) =>
-      api.post('sales/customer-sales/bulk-verify/', { sale_ids: ids, action: 'approve' }),
+      api.post('sales/lodgements/bulk-verify/', { sale_ids: ids, action: 'approve' }),
     onSuccess: (_, ids) => {
       queryClient.invalidateQueries({ queryKey: ['pending-sales-verification'] })
       queryClient.invalidateQueries({ queryKey: ['sales-verification-stats'] })
@@ -260,7 +276,7 @@ export default function SalesVerificationPage() {
 
   const handleConfirmVerify = (notes: string) => {
     if (selectedSale && verifyAction) {
-      verifyMutation.mutate({ id: selectedSale.id, action: verifyAction, notes })
+      verifyMutation.mutate({ id: selectedSale.sale_entry_id, action: verifyAction, notes })
     }
   }
 
@@ -273,7 +289,7 @@ export default function SalesVerificationPage() {
     if (selectedIds.length === sales.length) {
       setSelectedIds([])
     } else {
-      setSelectedIds(sales.map(s => s.id))
+      setSelectedIds(sales.map(s => s.sale_entry_id))
     }
   }
 
@@ -478,7 +494,7 @@ export default function SalesVerificationPage() {
                         <TableHead className="w-12">
                           <input
                             type="checkbox"
-                            checked={selectedIds.length === sales.length}
+                            checked={selectedIds.length === sales.length && sales.length > 0}
                             onChange={toggleSelectAll}
                             className="rounded border-gray-300"
                           />
@@ -486,33 +502,34 @@ export default function SalesVerificationPage() {
                         <TableHead>Date</TableHead>
                         <TableHead>Customer</TableHead>
                         <TableHead>Business Unit</TableHead>
-                        <TableHead>Product</TableHead>
-                        <TableHead className="text-right">Quantity</TableHead>
-                        <TableHead className="text-right">Amount</TableHead>
-                        <TableHead>Payment Status</TableHead>
-                        <TableHead>Recorded By</TableHead>
+                        <TableHead className="text-right">Lodged</TableHead>
+                        <TableHead className="text-right">Outstanding</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead>Status</TableHead>
                         <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {sales.map((sale) => (
-                        <TableRow key={sale.id}>
+                        <TableRow key={sale.sale_entry_id}>
                           <TableCell>
                             <input
                               type="checkbox"
-                              checked={selectedIds.includes(sale.id)}
-                              onChange={() => toggleSelect(sale.id)}
+                              checked={selectedIds.includes(sale.sale_entry_id)}
+                              onChange={() => toggleSelect(sale.sale_entry_id)}
                               className="rounded border-gray-300"
                             />
                           </TableCell>
                           <TableCell className="text-sm">
-                            {formatDate(sale.sale_date)}
+                            {formatDate(sale.date)}
                           </TableCell>
                           <TableCell className="font-medium">{sale.customer_name}</TableCell>
                           <TableCell className="text-sm text-slate-600">{sale.business_unit_name}</TableCell>
-                          <TableCell className="text-sm">{sale.product_name}</TableCell>
                           <TableCell className="text-right font-mono text-sm">
-                            {sale.quantity.toLocaleString()} L
+                            {formatCurrency(sale.already_lodged)}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-sm">
+                            {formatCurrency(sale.outstanding)}
                           </TableCell>
                           <TableCell className="text-right font-mono font-semibold">
                             {formatCurrency(sale.total_amount)}
@@ -520,21 +537,18 @@ export default function SalesVerificationPage() {
                           <TableCell>
                             <Badge
                               variant={
-                                sale.payment_status === 'paid' ? 'default' :
+                                sale.payment_status === 'completed' ? 'default' :
                                 sale.payment_status === 'partial' ? 'outline' :
                                 'secondary'
                               }
                               className={
-                                sale.payment_status === 'paid' ? 'bg-green-100 text-green-700 border-green-300' :
+                                sale.payment_status === 'completed' ? 'bg-green-100 text-green-700 border-green-300' :
                                 sale.payment_status === 'partial' ? 'bg-yellow-100 text-yellow-700 border-yellow-300' :
-                                'bg-red-100 text-red-700 border-red-300'
+                                'bg-gray-100 text-gray-700 border-gray-300'
                               }
                             >
                               {sale.payment_status}
                             </Badge>
-                          </TableCell>
-                          <TableCell className="text-sm text-slate-600">
-                            {sale.recorded_by_name || 'Unknown'}
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-2">

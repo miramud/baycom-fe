@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/Label'
 import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
+import { useAuthStore } from '@/store/authStore'
 import {
   Search, Loader2, CheckCircle, Clock, FileText,
   Banknote, Upload, User, Building2, CreditCard, Eye,
@@ -85,6 +86,7 @@ export default function ConfirmPaymentsPage() {
 
   const { addToast } = useToast()
   const queryClient = useQueryClient()
+  const { user } = useAuthStore()
 
   const params = useMemo(() => {
     const p: Record<string, any> = {
@@ -95,8 +97,17 @@ export default function ConfirmPaymentsPage() {
     }
     if (search) p.search = search
     if (filterBU) p.business_unit = filterBU
+
+    // Filter by business units if user doesn't have all_unit_access
+    if (user && !user.has_all_unit_access && user.accessible_business_units_details) {
+      const businessUnitIds = user.accessible_business_units_details.map(bu => bu.id)
+      if (businessUnitIds.length > 0) {
+        p.business_unit__in = businessUnitIds.join(',')
+      }
+    }
+
     return p
-  }, [page, search, filterBU])
+  }, [page, search, filterBU, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const { data, isLoading } = useApiList<PaymentVoucher>(
     'approved-pvs-payment',

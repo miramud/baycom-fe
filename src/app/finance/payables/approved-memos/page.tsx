@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/Toast'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { useAuthStore } from '@/store/authStore'
 import {
   CheckCircle,
   Search,
@@ -72,10 +73,19 @@ function CreatePVDialog({ memo, onClose, onConfirm, isLoading }: CreatePVDialogP
     payment_method: 'Bank Transfer',
   })
 
-  if (!memo) return null
+  useEffect(() => {
+    if (memo) {
+      setFormData({
+        payee_name: memo.supplier_name,
+        amount: memo.total_amount,
+        payment_method: 'Bank Transfer',
+        description: `Payment for ${memo.title}`,
+      })
+    }
+  }, [memo])
 
   const handleSubmit = () => {
-    if (!formData.payee_name || !formData.amount || !formData.payment_method || !formData.description) {
+    if (!memo || !formData.payee_name || !formData.amount || !formData.payment_method || !formData.description) {
       return
     }
 
@@ -95,16 +105,7 @@ function CreatePVDialog({ memo, onClose, onConfirm, isLoading }: CreatePVDialogP
     })
   }
 
-  useEffect(() => {
-    if (memo) {
-      setFormData({
-        payee_name: memo.supplier_name,
-        amount: memo.total_amount,
-        payment_method: 'Bank Transfer',
-        description: `Payment for ${memo.title}`,
-      })
-    }
-  }, [memo])
+  if (!memo) return null
 
   return (
     <Dialog open={!!memo} onOpenChange={onClose}>
@@ -283,12 +284,13 @@ function CreatePVDialog({ memo, onClose, onConfirm, isLoading }: CreatePVDialogP
 export default function ApprovedMemosPage() {
   const { addToast } = useToast()
   const queryClient = useQueryClient()
+  const { user } = useAuthStore()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [businessUnit, setBusinessUnit] = useState('')
   const [selectedMemo, setSelectedMemo] = useState<ApprovedMemo | null>(null)
 
-  const queryParams = {
+  const queryParams: Record<string, any> = {
     page,
     page_size: 20,
     search,
@@ -297,9 +299,17 @@ export default function ApprovedMemosPage() {
     ...(businessUnit && { business_unit: businessUnit }),
   }
 
+  // Filter by business units if user doesn't have all_unit_access
+  if (user && !user.has_all_unit_access && user.accessible_business_units_details) {
+    const businessUnitIds = user.accessible_business_units_details.map(bu => bu.id)
+    if (businessUnitIds.length > 0) {
+      queryParams.business_unit__in = businessUnitIds.join(',')
+    }
+  }
+
   const { data: memosData, isLoading } = useQuery({
     queryKey: ['approved-memos-no-pv', queryParams],
-    queryFn: () => api.get<{ count: number; results: ApprovedMemo[] }>('procurement/memos/', queryParams),
+    queryFn: () => api.get<{ count: number; results: ApprovedMemo[] }>('memos/', queryParams),
   })
 
   const { data: businessUnitsData } = useQuery({

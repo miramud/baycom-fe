@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/Toast'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { useAuthStore } from '@/store/authStore'
 import {
   CheckCircle,
   XCircle,
@@ -211,6 +212,7 @@ function ApprovalDialog({ pv, action, onClose, onConfirm, isLoading }: ApprovalD
 export default function PVApprovalPage() {
   const { addToast } = useToast()
   const queryClient = useQueryClient()
+  const { user } = useAuthStore()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [businessUnit, setBusinessUnit] = useState('')
@@ -218,12 +220,20 @@ export default function PVApprovalPage() {
   const [approvalAction, setApprovalAction] = useState<'approve' | 'reject' | null>(null)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
 
-  const queryParams = {
+  const queryParams: Record<string, any> = {
     page,
     page_size: 20,
     search,
     status: 'pending_approval',
     ...(businessUnit && { business_unit: businessUnit }),
+  }
+
+  // Filter by business units if user doesn't have all_unit_access
+  if (user && !user.has_all_unit_access && user.accessible_business_units_details) {
+    const businessUnitIds = user.accessible_business_units_details.map(bu => bu.id)
+    if (businessUnitIds.length > 0) {
+      queryParams.business_unit__in = businessUnitIds.join(',')
+    }
   }
 
   const { data: pvsData, isLoading } = useQuery({
