@@ -15,7 +15,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { ACTIVITY_LABELS } from '@/constants/activities'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts'
@@ -115,6 +115,48 @@ export default function LodgementsPage() {
     enabled: !!businessUnit,
   })
 
+  // ── Whole-day deposit (one teller for the day's cash, no customer) ──────
+  const [dayOpen, setDayOpen] = useState(false)
+  const [daySalesDate, setDaySalesDate] = useState(todayISO())
+  const [dayAmount, setDayAmount] = useState('')
+  const [dayBank, setDayBank] = useState('')
+  const [dayRef, setDayRef] = useState('')
+  const [dayTellerDate, setDayTellerDate] = useState('')
+
+  const openDayDialog = () => {
+    setDaySalesDate(todayISO()); setDayAmount(''); setDayRef(''); setDayTellerDate('')
+    setDayOpen(true)
+  }
+
+  const submitDayDeposit = async () => {
+    if (!businessUnit || !dayAmount || !dayBank.trim() || !daySalesDate) {
+      addToast({ type: 'error', title: 'Required', message: 'Sales date, amount and bank are required.' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      const res = await api.post<{ expected_amount: string; status: string }>('sales/lodgements/', {
+        business_unit: businessUnit.id,
+        sales_date: daySalesDate,
+        lodgement_date: dayTellerDate || null,
+        bank_deposit: dayAmount,
+        bank_name: dayBank.trim(),
+        reference: dayRef,
+      })
+      const r = res as any
+      addToast({
+        type: 'success',
+        title: 'Day deposit recorded',
+        message: `Day's customer sales ${formatCurrency(Number(r.expected_amount))} — ${r.status}`,
+      })
+      setDayOpen(false)
+      refetch()
+      refetchSummary()
+    } catch (e: any) {
+      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not record deposit.') })
+    } finally { setSubmitting(false) }
+  }
+
   const sales = salesData?.results ?? []
   const totalCount = salesData?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
@@ -122,7 +164,7 @@ export default function LodgementsPage() {
   const openLodgementDialog = (sale: SaleForLodgement) => {
     setSelectedSale(sale)
     setFormDeposit(String(sale.outstanding))
-    setFormLodgementDate(new Date().toISOString().split('T')[0])
+    setFormLodgementDate(todayISO())
     setDialogOpen(true)
   }
 
@@ -181,6 +223,9 @@ export default function LodgementsPage() {
               </div>
             </div>
           </div>
+          <Button onClick={openDayDialog} disabled={!businessUnit}>
+            <Plus className="w-4 h-4 mr-2" />Record Day Deposit
+          </Button>
         </div>
 
         {/* ── Analytics ──────────────────────────────────────────────────── */}
@@ -432,6 +477,53 @@ export default function LodgementsPage() {
           <div className="px-7 py-4 bg-gray-50/80 rounded-b-2xl flex justify-end gap-3 border-t border-gray-100">
             <Button variant="outline" className="rounded-xl" onClick={() => setDialogOpen(false)} disabled={submitting}>Cancel</Button>
             <Button className="rounded-xl" onClick={handleSubmit} loading={submitting} disabled={!formDeposit || !formLodgementDate}>Save Lodgement</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* ── Whole-day deposit dialog ─────────────────────────────────────── */}
+      <Dialog open={dayOpen} onOpenChange={setDayOpen}>
+        <DialogContent className="max-w-md !p-0 overflow-hidden">
+          <div className="px-7 pt-7 pb-5 border-b border-gray-100">
+            <h2 className="text-lg font-semibold text-gray-900">Record Day Deposit</h2>
+            <p className="text-sm text-gray-400">
+              One bank deposit for a whole day&apos;s sales. It is reconciled against all customer
+              sales that day — company-truck fuel and inter-unit sales are not expected at the bank.
+            </p>
+          </div>
+          <div className="px-7 py-5 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="day-sales-date" className="block text-sm font-medium text-gray-700 mb-1">Sales date <span className="text-red-400">*</span></label>
+                <Input id="day-sales-date" type="date" value={daySalesDate} max={todayISO()} onChange={e => setDaySalesDate(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="day-teller-date" className="block text-sm font-medium text-gray-700 mb-1">Teller date</label>
+                <Input id="day-teller-date" type="date" value={dayTellerDate} max={todayISO()} onChange={e => setDayTellerDate(e.target.value)} />
+                <p className="text-[11px] text-gray-400 mt-1">Blank = same as sales date</p>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="day-amount" className="block text-sm font-medium text-gray-700 mb-1">Amount deposited <span className="text-red-400">*</span></label>
+              <Input id="day-amount" type="number" value={dayAmount} onChange={e => setDayAmount(e.target.value)} placeholder="0.00" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="day-bank" className="block text-sm font-medium text-gray-700 mb-1">Bank <span className="text-red-400">*</span></label>
+                <Input id="day-bank" list="lodgement-banks" value={dayBank} onChange={e => setDayBank(e.target.value)} placeholder="e.g. Fidelity" />
+                <datalist id="lodgement-banks">
+                  <option value="UBA" />
+                  <option value="Fidelity" />
+                </datalist>
+              </div>
+              <div>
+                <label htmlFor="day-ref" className="block text-sm font-medium text-gray-700 mb-1">Teller / reference</label>
+                <Input id="day-ref" value={dayRef} onChange={e => setDayRef(e.target.value)} />
+              </div>
+            </div>
+          </div>
+          <div className="px-7 py-4 bg-gray-50/80 flex justify-end gap-3 border-t border-gray-100">
+            <Button variant="outline" onClick={() => setDayOpen(false)} disabled={submitting}>Cancel</Button>
+            <Button onClick={submitDayDeposit} loading={submitting} disabled={!dayAmount || !dayBank.trim()}>Save Deposit</Button>
           </div>
         </DialogContent>
       </Dialog>

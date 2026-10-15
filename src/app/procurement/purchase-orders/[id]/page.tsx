@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { useToast } from '@/components/ui/Toast'
 import { useApiDetail } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   ArrowLeft,
@@ -183,6 +183,7 @@ export default function PurchaseOrderDetailPage() {
   const [waybillInputs, setWaybillInputs] = useState<Record<number, number>>({})
   const [receivedInputs, setReceivedInputs] = useState<Record<number, number>>({})
   const [deliveryNotes, setDeliveryNotes] = useState('')
+  const [receivedDate, setReceivedDate] = useState(todayISO())
   const [actionLoading, setActionLoading] = useState<string | null>(null)
 
   // Rating state
@@ -257,6 +258,7 @@ export default function PurchaseOrderDetailPage() {
     setWaybillInputs(initialWaybill)
     setReceivedInputs(initialReceived)
     setDeliveryNotes('')
+    setReceivedDate(todayISO())
     setReceiveDialogOpen(true)
   }
 
@@ -308,9 +310,18 @@ export default function PurchaseOrderDetailPage() {
       return
     }
 
+    if (!receivedDate || receivedDate > todayISO()) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Date received cannot be empty or in the future.' })
+      return
+    }
+
     setActionLoading('receive')
     try {
-      await api.post(`purchase-orders/${poId}/receive/`, { deliveries, notes: deliveryNotes })
+      await api.post(`purchase-orders/${poId}/receive/`, {
+        deliveries,
+        notes: deliveryNotes,
+        received_date: receivedDate,
+      })
       addToast({ type: 'success', title: 'Delivery Received', message: 'Delivery has been recorded successfully.' })
       setReceiveDialogOpen(false)
       refreshPO()
@@ -965,6 +976,24 @@ export default function PurchaseOrderDetailPage() {
                   </div>
                 )}
               </div>
+
+              {/* Date received */}
+              {items.filter((item) => item.quantity_remaining > 0).length > 0 && (
+                <div className="mt-4">
+                  <label htmlFor="po-received-date" className="block text-sm font-medium text-gray-700 mb-1">
+                    Date Received <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="po-received-date"
+                    type="date"
+                    value={receivedDate}
+                    max={todayISO()}
+                    onChange={(e) => setReceivedDate(e.target.value)}
+                    className="max-w-[12rem]"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">The day the truck discharged. Stock is added on this date.</p>
+                </div>
+              )}
 
               {/* Delivery Notes */}
               {items.filter((item) => item.quantity_remaining > 0).length > 0 && (

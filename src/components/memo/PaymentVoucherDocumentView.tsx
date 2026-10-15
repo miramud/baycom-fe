@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/Toast'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, todayISO } from '@/lib/utils'
 import api from '@/lib/api-client'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
@@ -115,6 +115,7 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
   const [payReference, setPayReference] = useState('')
   const [payNotes, setPayNotes] = useState('')
   const [grnNotes, setGrnNotes] = useState('')
+  const [receivedDate, setReceivedDate] = useState(todayISO())
   const [paying, setPaying] = useState(false)
 
   // Related PO + its items — fetched when dialog opens
@@ -167,6 +168,7 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
 
   const openPayDialog = async () => {
     setPayDialogOpen(true)
+    setReceivedDate(todayISO())
     setPoError(null)
     setPo(null)
     setDeliveryLines({})
@@ -228,6 +230,14 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
       })
       return
     }
+    if (!receivedDate || receivedDate > todayISO()) {
+      addToast({
+        type: 'error',
+        title: 'Invalid date',
+        message: 'Date received cannot be empty or in the future.',
+      })
+      return
+    }
 
     setPaying(true)
     try {
@@ -235,6 +245,7 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
         payment_reference: payReference.trim(),
         payment_notes: payNotes.trim(),
         grn_notes: grnNotes.trim(),
+        received_date: receivedDate,
         deliveries,
       })
       addToast({
@@ -578,6 +589,21 @@ export function PaymentVoucherDocumentView({ voucher, memo, onPaid, onBack }: Pr
                   placeholder="Internal note for finance"
                 />
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="voucher-received-date" className="block text-sm font-medium text-gray-700 mb-1">
+                Date Received <span className="text-red-500">*</span>
+              </label>
+              <Input
+                id="voucher-received-date"
+                type="date"
+                value={receivedDate}
+                max={todayISO()}
+                onChange={(e) => setReceivedDate(e.target.value)}
+                className="max-w-[12rem]"
+              />
+              <p className="text-xs text-gray-400 mt-1">The day the goods arrived. Stock is added on this date.</p>
             </div>
 
             <div>

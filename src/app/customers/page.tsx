@@ -56,7 +56,14 @@ interface Customer {
   current_balance: number
   status: string
   is_active: boolean
+  is_internal?: boolean
+  internal_vehicle?: number | null
+  internal_vehicle_plate?: string | null
+  internal_business_unit?: number | null
+  internal_business_unit_name?: string | null
 }
+
+type InternalKind = 'vehicle' | 'unit' | 'office'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -142,6 +149,10 @@ const emptyForm = {
   address: '',
   credit_limit: '',
   categories: [] as number[],
+  is_internal: false,
+  internal_kind: 'vehicle' as InternalKind,
+  internal_vehicle: '',
+  internal_business_unit: '',
 }
 
 // ── Page Component ───────────────────────────────────────────────────────────
@@ -210,6 +221,10 @@ export default function CustomersPage() {
 
   const { data, isLoading } = useApiList<Customer>('customers', 'customers/', params)
   const { data: categoriesData } = useApiList<CustomerCategory>('customer-categories', 'customers/categories/', { page_size: 100 })
+  const { data: vehiclesData } = useApiList<{ id: number; plate_number: string; vehicle_type: string }>(
+    'vehicles-all', 'vehicles/', { page_size: 500 },
+  )
+  const { data: unitsData } = useApiList<{ id: number; name: string }>('business-units-all', 'business-units/', { page_size: 100 })
   const createMutation = useApiCreate<Customer>('customers/', 'customers')
   const updateMutation = useApiUpdate<Customer>('customers/', 'customers')
   const deleteMutation = useApiDelete('customers/', 'customers')
@@ -236,6 +251,10 @@ export default function CustomersPage() {
       address: customer.address || '',
       credit_limit: String(customer.credit_limit || ''),
       categories: catIds,
+      is_internal: !!customer.is_internal,
+      internal_kind: customer.internal_business_unit ? 'unit' : customer.internal_vehicle ? 'vehicle' : (customer.is_internal ? 'office' : 'vehicle'),
+      internal_vehicle: customer.internal_vehicle ? String(customer.internal_vehicle) : '',
+      internal_business_unit: customer.internal_business_unit ? String(customer.internal_business_unit) : '',
     })
     setDialogOpen(true)
   }
@@ -254,8 +273,16 @@ export default function CustomersPage() {
       addToast({ type: 'error', title: 'Validation Error', message: 'Please select a customer type.' })
       return
     }
-    if (!form.name || !form.phone) {
+    if (!form.name || (!form.phone && !form.is_internal)) {
       addToast({ type: 'error', title: 'Validation Error', message: 'Name and phone are required.' })
+      return
+    }
+    if (form.is_internal && form.internal_kind === 'vehicle' && !form.internal_vehicle) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Select the company vehicle this account fuels.' })
+      return
+    }
+    if (form.is_internal && form.internal_kind === 'unit' && !form.internal_business_unit) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Select the business unit this account represents.' })
       return
     }
 
@@ -267,6 +294,9 @@ export default function CustomersPage() {
       address: form.address,
       credit_limit: form.credit_limit || '0',
       categories: form.categories,
+      is_internal: form.is_internal,
+      internal_vehicle: form.is_internal && form.internal_kind === 'vehicle' ? Number(form.internal_vehicle) : null,
+      internal_business_unit: form.is_internal && form.internal_kind === 'unit' ? Number(form.internal_business_unit) : null,
     }
 
     if (editing) {
@@ -465,6 +495,12 @@ export default function CustomersPage() {
                           >
                             {customer.display_name || customer.name}
                           </Link>
+                          {customer.is_internal && (
+                            <Badge variant="outline" className="ml-2 text-[10px] px-1.5 py-0 border-gray-300 text-gray-600">
+                              {customer.internal_business_unit_name ? `Unit: ${customer.internal_business_unit_name}`
+                                : customer.internal_vehicle_plate ? `Company truck ${customer.internal_vehicle_plate}` : 'Company use'}
+                            </Badge>
+                          )}
                         </TableCell>
                         <TableCell className="font-mono text-xs text-gray-500">{customer.code}</TableCell>
                         <TableCell>{customerTypeBadge(customer.customer_type)}</TableCell>
@@ -581,7 +617,7 @@ export default function CustomersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Phone <span className="text-red-500">*</span>
+                    Phone {!form.is_internal && <span className="text-red-500">*</span>}
                   </label>
                   <Input
                     value={form.phone}
@@ -616,6 +652,72 @@ export default function CustomersPage() {
                   onChange={(e) => setForm({ ...form, credit_limit: e.target.value })}
                   placeholder="0.00"
                 />
+              </div>
+
+              {/* Internal account: company truck, office or another business unit */}
+              <div className="rounded-lg border border-gray-200 p-3 space-y-3">
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.is_internal}
+                    onChange={(e) => setForm({ ...form, is_internal: e.target.checked })}
+                    className="mt-0.5 rounded border-gray-300 text-[#780E20] focus:ring-[#780E20]"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-gray-700">Company account</span>
+                    <span className="block text-xs text-gray-500">
+                      A company truck, office or other business unit, not an outside buyer.
+                      Product it draws is not counted as a sale to a customer.
+                    </span>
+                  </span>
+                </label>
+                {form.is_internal && (
+                  <div className="space-y-3 pl-6">
+                    <div className="grid grid-cols-3 gap-2">
+                      {([['vehicle', 'Company truck'], ['office', 'Office / other'], ['unit', 'Another unit']] as [InternalKind, string][]).map(([k, label]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setForm({ ...form, internal_kind: k })}
+                          className={`rounded-md border px-2 py-1.5 text-xs font-medium ${form.internal_kind === k ? 'border-[#780E20] bg-[#780E20]/5 text-[#780E20]' : 'border-gray-200 text-gray-600'}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {form.internal_kind === 'vehicle' && (
+                      <select
+                        aria-label="Company vehicle"
+                        value={form.internal_vehicle}
+                        onChange={(e) => setForm({ ...form, internal_vehicle: e.target.value })}
+                        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">Select vehicle…</option>
+                        {(vehiclesData?.results ?? []).map(v => (
+                          <option key={v.id} value={v.id}>{v.plate_number} — {v.vehicle_type}</option>
+                        ))}
+                      </select>
+                    )}
+                    {form.internal_kind === 'unit' && (
+                      <select
+                        aria-label="Business unit"
+                        value={form.internal_business_unit}
+                        onChange={(e) => setForm({ ...form, internal_business_unit: e.target.value })}
+                        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">Select business unit…</option>
+                        {(unitsData?.results ?? []).map(u => (
+                          <option key={u.id} value={u.id}>{u.name}</option>
+                        ))}
+                      </select>
+                    )}
+                    <p className="text-xs text-gray-500">
+                      {form.internal_kind === 'unit'
+                        ? 'Sales are revenue for this unit, owed by the other unit and settled internally. Never expected at the bank.'
+                        : 'Product is issued at cost and booked as an expense (truck fuelling for a vehicle). Nothing is owed or lodged.'}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Categories multi-select checkboxes */}

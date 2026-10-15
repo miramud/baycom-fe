@@ -15,7 +15,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   Plus,
@@ -177,6 +177,7 @@ export default function ExpensesPage() {
   const [formDescription, setFormDescription] = useState('')
   const [formVendor, setFormVendor] = useState('')
   const [formCategory, setFormCategory] = useState('')
+  const [formDate, setFormDate] = useState(todayISO())
   const [vehicleEntries, setVehicleEntries] = useState<VehicleEntryForm[]>([emptyVehicleEntry()])
 
   // API
@@ -299,6 +300,7 @@ export default function ExpensesPage() {
     setFormDescription('')
     setFormVendor('')
     setFormCategory('')
+    setFormDate(todayISO())
     setVehicleEntries([emptyVehicleEntry()])
     setDialogOpen(true)
   }
@@ -306,6 +308,10 @@ export default function ExpensesPage() {
   const handleSubmit = () => {
     if (!formCategory) {
       addToast({ type: 'error', title: 'Validation Error', message: 'Please select a category.' })
+      return
+    }
+    if (!formDate || formDate > todayISO()) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Expense date cannot be empty or in the future.' })
       return
     }
 
@@ -331,6 +337,7 @@ export default function ExpensesPage() {
       description: formDescription,
       payment_method: formPaymentMethod,
       vendor_name: formVendor,
+      date: formDate,
     }
 
     if (isVehicleCategory) {
@@ -645,6 +652,22 @@ export default function ExpensesPage() {
                   )}
                 </div>
               )}
+
+              {/* Date */}
+              <div>
+                <label htmlFor="expense-date" className="block text-sm font-medium text-gray-700 mb-1">
+                  Expense Date <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="expense-date"
+                  type="date"
+                  value={formDate}
+                  max={todayISO()}
+                  onChange={(e) => setFormDate(e.target.value)}
+                  className="max-w-[12rem]"
+                />
+                <p className="text-xs text-gray-400 mt-1">The day the money was spent. Change it to record a past expense.</p>
+              </div>
 
               {/* Payment Method + Vendor */}
               <div className="grid grid-cols-2 gap-4">

@@ -19,7 +19,7 @@ import { VehicleSelect, type VehicleOption } from '@/components/ui/VehicleSelect
 import { ImportDialog } from '@/components/ui/ImportDialog'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import Link from 'next/link'
 import {
@@ -88,6 +88,9 @@ interface SaleEntryItem {
   batch: number | null
   batch_number: string | null
   created_at: string
+  sale_type?: 'customer' | 'internal_use' | 'inter_unit'
+  list_unit_price?: number | null
+  waybill_quantity?: number | null
 }
 
 interface DailyActivityRecord {
@@ -96,7 +99,9 @@ interface DailyActivityRecord {
   date: string
   opening_stock: number
   waybill_quantity: number
+  transit_loss?: number
   quantity_sold: number
+  transfer_out_quantity?: number
   closing_stock: number
   unit_price: number
   revenue: number
@@ -154,9 +159,12 @@ export default function OperationsActivityPage() {
   const [selectedDepotId, setSelectedDepotId] = useState<number | null>(null)
   const [entryBatch, setEntryBatch] = useState('')
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null)
+  const [entryWaybill, setEntryWaybill] = useState('')
   // Truck (all activity types)
   const [entryVehicle, setEntryVehicle] = useState('')
   const [selectedVehicleId, setSelectedVehicleId] = useState<number | null>(null)
+  // Sale date — defaults to today; set a past date to back-fill an earlier day
+  const [entryDate, setEntryDate] = useState(todayISO())
   const isTrading = type === 'trading'
 
   // History pagination
@@ -314,7 +322,8 @@ export default function OperationsActivityPage() {
   useEffect(() => { fetchToday(true) }, [activityType])
 
   const formatNum = (n: number) => new Intl.NumberFormat('en-NG').format(n)
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = todayISO()
+  const isBackdated = entryDate !== todayStr
   const isToday = (date: string) => date === todayStr
   const availableStock = Number(openingData?.available_stock || 0)
 
@@ -339,6 +348,10 @@ export default function OperationsActivityPage() {
       addToast({ type: 'error', title: 'Required', message: 'Enter quantity and price.' })
       return
     }
+    if (!entryDate || entryDate > todayStr) {
+      addToast({ type: 'error', title: 'Invalid date', message: 'Sale date cannot be empty or in the future.' })
+      return
+    }
 
     setAddingEntry(true)
     try {
@@ -353,17 +366,25 @@ export default function OperationsActivityPage() {
       if (isTrading) {
         if (selectedDepotId) payload.depot_id = selectedDepotId
         if (selectedBatchId) payload.batch_id = selectedBatchId
+        if (entryWaybill) payload.waybill_quantity = entryWaybill
       }
       if (selectedVehicleId) payload.vehicle_id = selectedVehicleId
+      if (isBackdated) payload.date = entryDate
       const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', payload)
-      setTodayActivity(res as any)
+      // A back-dated entry returns that past day's record — keep today's panel as is
+      if (!isBackdated) setTodayActivity(res as any)
       setEntryCustomer('')
       setEntryQuantity('')
       setEntryAmountPaid('')
+      setEntryWaybill('')
       setSelectedCustomerId(null)
       // Keep depot — usually same depot for the day
       // Keep price — usually same for the day
-      addToast({ type: 'success', title: 'Sale Recorded', message: `${entryCustomer.trim()} — ${entryQuantity} ${unit}` })
+      addToast({
+        type: 'success',
+        title: 'Sale Recorded',
+        message: `${entryCustomer.trim()} — ${entryQuantity} ${unit}${isBackdated ? ` on ${formatDate(entryDate)}` : ''}`,
+      })
       refetchHistory()
       // Refresh available stock
       fetchToday()
@@ -546,9 +567,9 @@ export default function OperationsActivityPage() {
             <Button variant="outline" onClick={() => {
               setShowOpeningStock(true)
               // Default to first day of current month
-              const today = new Date()
-              const firstDay = new Date(today.getFullYear(), today.getMonth(), 1)
-              setOpeningStockDate(firstDay.toISOString().split('T')[0])
+              // Local YYYY-MM-01 — toISOString() would shift local midnight
+              // back into the previous month in UTC+1
+              setOpeningStockDate(`${todayISO().slice(0, 8)}01`)
             }}>
               <Warehouse className="w-4 h-4 mr-2" />
               Set Opening Stock
@@ -705,10 +726,30 @@ export default function OperationsActivityPage() {
                         placeholder="Search batch..."
                       />
                     </div>
+                    <div className="w-full sm:w-40">
+                      <Input
+                        type="number"
+                        value={entryWaybill}
+                        onChange={(e) => setEntryWaybill(e.target.value)}
+                        placeholder={`Loaded qty (${unit})`}
+                        title="Waybill quantity loaded for this customer, when more than was delivered"
+                      />
+                    </div>
                   </div>
                 )}
-                {/* Truck row — all activity types */}
+                {/* Truck + sale date row — all activity types */}
                 <div className="flex flex-col sm:flex-row gap-3 mt-3">
+                  <div className="w-full sm:w-44">
+                    <label htmlFor="entry-date" className="sr-only">Sale date</label>
+                    <Input
+                      id="entry-date"
+                      type="date"
+                      value={entryDate}
+                      max={todayStr}
+                      onChange={(e) => setEntryDate(e.target.value)}
+                      title="Sale date"
+                    />
+                  </div>
                   <div className="flex-1">
                     <VehicleSelect
                       vehicles={vehicles}
@@ -722,6 +763,21 @@ export default function OperationsActivityPage() {
                     />
                   </div>
                 </div>
+                {isBackdated && entryDate && (
+                  <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-amber-700 bg-amber-50 rounded-md px-3 py-2">
+                    <span>
+                      Recording for <span className="font-semibold">{formatDate(entryDate)}</span>, not today.
+                      Later days&apos; opening stock will be recalculated.
+                    </span>
+                    <button
+                      type="button"
+                      className="font-semibold underline"
+                      onClick={() => setEntryDate(todayStr)}
+                    >
+                      Back to today
+                    </button>
+                  </div>
+                )}
                 {entryQuantity && entryPrice && (
                   <div className="flex items-center gap-4 text-xs text-gray-400 mt-2">
                     <span>Total: <span className="font-semibold text-gray-600">{formatCurrency(Number(entryQuantity) * Number(entryPrice))}</span></span>
@@ -777,6 +833,19 @@ export default function OperationsActivityPage() {
                                 <Input className="h-8 text-sm" value={editCustomer} onChange={(e) => setEditCustomer(e.target.value)} />
                               ) : (
                                 <span className="font-medium text-gray-900">{entry.customer_name}</span>
+                              )}
+                              {!isEditing && entry.sale_type === 'internal_use' && (
+                                <span className="block text-[11px] text-gray-500 mt-0.5">
+                                  Company use, at cost{entry.list_unit_price ? ` (pump ${formatCurrency(Number(entry.list_unit_price))})` : ''}, booked as expense
+                                </span>
+                              )}
+                              {!isEditing && entry.sale_type === 'inter_unit' && (
+                                <span className="block text-[11px] text-gray-500 mt-0.5">Inter-unit, settled internally</span>
+                              )}
+                              {!isEditing && entry.waybill_quantity && Number(entry.waybill_quantity) > Number(entry.quantity) && (
+                                <span className="block text-[11px] text-red-600 mt-0.5">
+                                  Loaded {formatNum(Number(entry.waybill_quantity))}, short {formatNum(Number(entry.waybill_quantity) - Number(entry.quantity))}
+                                </span>
                               )}
                             </TableCell>
                             {isTrading && (
@@ -926,6 +995,7 @@ export default function OperationsActivityPage() {
                           <TableHead className="text-right">Revenue</TableHead>
                           <TableHead className="text-right">Opening</TableHead>
                           <TableHead className="text-right">Receipt</TableHead>
+                          <TableHead className="text-right">Sent Out</TableHead>
                           <TableHead className="text-right">Closing</TableHead>
                           <TableHead className="text-right">Physical</TableHead>
                           <TableHead className="text-right">Shortage</TableHead>
@@ -957,7 +1027,15 @@ export default function OperationsActivityPage() {
                             <TableCell className="text-right font-semibold text-sm" style={{ color: accent }}>{formatNum(entry.quantity_sold)}</TableCell>
                             <TableCell className="text-right font-bold text-sm">{formatCurrency(entry.revenue)}</TableCell>
                             <TableCell className="text-right font-mono text-sm text-gray-600">{formatNum(entry.opening_stock)}</TableCell>
-                            <TableCell className="text-right font-mono text-sm text-green-600">{entry.waybill_quantity > 0 ? `+${formatNum(entry.waybill_quantity)}` : '-'}</TableCell>
+                            <TableCell className="text-right font-mono text-sm text-green-600">
+                              {entry.waybill_quantity > 0 ? `+${formatNum(entry.waybill_quantity)}` : '-'}
+                              {Number(entry.transit_loss || 0) > 0 && (
+                                <span className="block text-[10px] text-red-600 font-sans">{formatNum(Number(entry.transit_loss))} lost in transit</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right font-mono text-sm text-[#780E20]">
+                              {Number(entry.transfer_out_quantity || 0) > 0 ? `-${formatNum(Number(entry.transfer_out_quantity))}` : '-'}
+                            </TableCell>
                             <TableCell className="text-right font-mono text-sm text-gray-600">{formatNum(entry.closing_stock)}</TableCell>
                             <TableCell className="text-right text-sm">
                               {entry.physical_closing_stock !== null ? (

@@ -24,6 +24,17 @@ export function formatDate(date: string | Date): string {
   }).format(new Date(date))
 }
 
+/**
+ * Today as YYYY-MM-DD in the user's local timezone — the value an
+ * `<input type="date">` expects. `toISOString()` would give the UTC date,
+ * which in Lagos is still yesterday between midnight and 1am.
+ */
+export function todayISO(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 export function formatDateTime(date: string | Date): string {
   if (!date) return 'N/A'
   const dateObj = new Date(date)
