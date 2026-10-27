@@ -37,7 +37,7 @@ const PAGE_SIZE = 20
 const PRODUCT_LABELS: Record<string, string> = {
   ago: 'AGO', pms: 'PMS', dpk: 'DPK', lpg: 'LPG', lubricant: 'Lubricant',
 }
-const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
+const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading', retail: 'Retail' }
 
 const UOM_CHOICES = [
   { value: 'liters', label: 'Liters' },
