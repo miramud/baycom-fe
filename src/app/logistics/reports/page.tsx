@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { logisticsApi, MonthlyPL, ProductBreakdown, TruckPerformance, Trip } from '@/lib/logistics-api'
+import { logisticsApi, MonthlyPL, ProductBreakdown, TruckPerformance } from '@/lib/logistics-api'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -45,10 +45,10 @@ export default function LogisticsReportsPage() {
     queryFn: () => logisticsApi.getTruckPerformance(),
   })
 
-  // Fetch all trips for company breakdown
-  const { data: tripsData, isLoading: isLoadingTrips } = useQuery({
-    queryKey: ['trips-all'],
-    queryFn: () => logisticsApi.getTrips({ page_size: 10000 }),
+  // Company breakdown: server totals over all completed trips
+  const { data: tripsSummary, isLoading: isLoadingTrips } = useQuery({
+    queryKey: ['trips', 'summary', { status: 'completed' }],
+    queryFn: () => logisticsApi.getTripsSummary({ status: 'completed' }),
   })
 
   const formatCurrency = (amount: number | string) => {
@@ -62,25 +62,18 @@ export default function LogisticsReportsPage() {
 
   // Calculate company breakdown
   const companyBreakdown = useMemo(() => {
-    if (!tripsData?.results) return []
-
-    const trips = tripsData.results
-
-    const bayscomTrips = trips.filter(t => t.business_entity === 'BAYSCOM')
-    const shafaTrips = trips.filter(t => t.business_entity === 'AYM-SHAFA')
-
-    const calculateMetrics = (companyTrips: Trip[]) => {
-      const revenue = companyTrips.reduce((sum, t) => sum + parseFloat(t.total_revenue || '0'), 0)
-      const expenses = companyTrips.reduce((sum, t) => sum + parseFloat(t.total_expenses || '0'), 0)
-      const profit = revenue - expenses
-      return { trips: companyTrips.length, revenue, expenses, profit }
-    }
-
-    return [
-      { company: 'BAYSCOM' as const, ...calculateMetrics(bayscomTrips) },
-      { company: 'AYM-SHAFA' as const, ...calculateMetrics(shafaTrips) },
-    ]
-  }, [tripsData])
+    if (!tripsSummary) return []
+    return (['BAYSCOM', 'AYM-SHAFA'] as const).map(company => {
+      const t = tripsSummary.by_company[company]
+      return {
+        company,
+        trips: t.trips,
+        revenue: parseFloat(t.revenue),
+        expenses: parseFloat(t.expenses),
+        profit: parseFloat(t.profit),
+      }
+    })
+  }, [tripsSummary])
 
   const isLoading = isLoadingPL || isLoadingProducts || isLoadingTrucks || isLoadingTrips
 

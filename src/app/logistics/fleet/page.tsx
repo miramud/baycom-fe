@@ -55,7 +55,7 @@ export default function FleetManagementPage() {
   // Fetch vehicles
   const { data: vehiclesData, isLoading, isError, error } = useQuery({
     queryKey: ['vehicles'],
-    queryFn: () => logisticsApi.getVehicles(),
+    queryFn: () => logisticsApi.getVehicles({ page_size: 200 }),
   })
 
   // Create mutation

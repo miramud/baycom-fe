@@ -15,6 +15,9 @@ export interface Vehicle {
   roi_percentage: number
   is_active: boolean
   fleet_manager: string
+  fleet: '' | 'main' | 'chinese'
+  default_driver: number | null
+  default_driver_name: string | null
   business_entity: 'BAYSCOM' | 'AYM-SHAFA'
   created_at: string
   updated_at: string
@@ -26,14 +29,18 @@ export interface Trip {
   waybill_number: string
   vehicle: number
   vehicle_registration: string
-  product: number
+  driver: number
+  product: number | null
   product_name: string
   product_code: string
   business_entity: 'BAYSCOM' | 'AYM-SHAFA'
   loading_depot: string
+  origin: string
+  destination: string
   origin_state: string
   destination_state: string
   volume_liters: string
+  quantity_unit: 'litres' | 'tonnes'
   rate_per_liter: string
   total_revenue: string
   fuel_expenses: string
@@ -53,6 +60,27 @@ export interface Trip {
   created_by_name: string
   created_at: string
   updated_at: string
+}
+
+export interface TripTotals {
+  trips: number
+  completed: number
+  revenue: string
+  expenses: string
+  profit: string
+}
+
+export interface TripsSummary extends TripTotals {
+  by_company: Record<'BAYSCOM' | 'AYM-SHAFA', TripTotals>
+}
+
+export interface LogisticsDriver {
+  id: number
+  name: string
+  phone: string
+  license_number: string
+  status: 'active' | 'on_trip' | 'inactive'
+  assigned_plates: string[]
 }
 
 export interface TripRate {
@@ -176,6 +204,11 @@ export interface PaginatedResponse<T> {
 
 // Logistics API
 export const logisticsApi = {
+  // Drivers
+  getDrivers: async (params?: Record<string, any>): Promise<PaginatedResponse<LogisticsDriver>> => {
+    return apiClient.get('/logistics/drivers/', { params })
+  },
+
   // Vehicles (Fleet Management)
   getVehicles: async (params?: Record<string, any>): Promise<PaginatedResponse<Vehicle>> => {
     return apiClient.get('/logistics/vehicles/', { params })
@@ -204,6 +237,11 @@ export const logisticsApi = {
   // Trips
   getTrips: async (params?: Record<string, any>): Promise<PaginatedResponse<Trip>> => {
     return apiClient.get('/logistics/trips/', { params })
+  },
+
+  // Totals over every trip matching the same filters as getTrips (all pages)
+  getTripsSummary: async (params?: Record<string, any>): Promise<TripsSummary> => {
+    return apiClient.get('/logistics/trips/summary/', { params })
   },
 
   getTrip: async (id: number): Promise<Trip> => {

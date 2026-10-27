@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { logisticsApi, Trip } from '@/lib/logistics-api'
-import api from '@/lib/api-client'
+import { useApiList } from '@/hooks/useApiQuery'
+import type { Product } from '@/types'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -33,6 +34,8 @@ import {
   AlertCircle,
   Loader2,
   Activity,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 
 const nigerianStates = [
@@ -43,15 +46,17 @@ const nigerianStates = [
   'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara', 'Port Harcourt', 'Warri'
 ]
 
+const TRIPS_PAGE_SIZE = 25
+
 const emptyForm = {
   vehicle: '',
+  driver: '',
   product: '',
-  business_entity: '', // Now stores customer ID from logistics customers
+  business_entity: 'AYM-SHAFA' as 'BAYSCOM' | 'AYM-SHAFA',
   origin_state: '',
   destination_state: '',
   volume_liters: 0,
-  driver_name: '',
-  driver_phone: '',
+  rate_per_liter: '',
   trip_date: '',
 }
 
@@ -62,6 +67,8 @@ export default function TripManagementPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [companyFilter, setCompanyFilter] = useState<string>('all')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
@@ -74,23 +81,42 @@ export default function TripManagementPage() {
   const [expensesPreview, setExpensesPreview] = useState<any[]>([])
   const [expensesFile, setExpensesFile] = useState<File | null>(null)
 
-  // Fetch trips
-  const { data: tripsData, isLoading, isError, error } = useQuery({
-    queryKey: ['trips'],
-    queryFn: () => logisticsApi.getTrips(),
+  // Trips are paged, searched and filtered on the server; the cards use the server's
+  // totals over every matching trip, not just the page on screen.
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [search])
+  useEffect(() => { setPage(1) }, [debouncedSearch, statusFilter, companyFilter])
+
+  const tripFilters: Record<string, string> = {
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+    ...(companyFilter !== 'all' ? { business_entity: companyFilter } : {}),
+  }
+  const { data: tripsData, isLoading, isError, error, isFetching } = useQuery({
+    queryKey: ['trips', 'list', tripFilters, page],
+    queryFn: () => logisticsApi.getTrips({ ...tripFilters, page, page_size: TRIPS_PAGE_SIZE, ordering: '-trip_date,-id' }),
+    placeholderData: keepPreviousData,
+  })
+  const { data: tripsSummary } = useQuery({
+    queryKey: ['trips', 'summary', tripFilters],
+    queryFn: () => logisticsApi.getTripsSummary(tripFilters),
+    placeholderData: keepPreviousData,
   })
 
   // Fetch vehicles for the dropdown
   const { data: vehiclesData } = useQuery({
     queryKey: ['vehicles'],
-    queryFn: () => logisticsApi.getVehicles(),
+    queryFn: () => logisticsApi.getVehicles({ page_size: 200 }),
   })
 
-  // Fetch logistics customers for company selection
-  const { data: logisticsCustomersData } = useQuery<{ results: any[] }>({
-    queryKey: ['logistics-customers'],
-    queryFn: () => api.get('customers/', { customer_type: 'logistics', page_size: 100 }),
+  // Drivers and products for the trip form
+  const { data: driversData } = useQuery({
+    queryKey: ['logistics-drivers'],
+    queryFn: () => logisticsApi.getDrivers({ page_size: 200 }),
   })
+  const { data: productsData } = useApiList<Product>('products-list', '/products/', { page_size: 200 })
 
   // Create mutation
   const createMutation = useMutation({
@@ -166,57 +192,49 @@ export default function TripManagementPage() {
     },
   })
 
-  const tripsList = tripsData?.results || []
+  const trips = tripsData?.results || []
+  const tripCount = tripsData?.count || 0
+  const pageCount = Math.max(1, Math.ceil(tripCount / TRIPS_PAGE_SIZE))
   const vehiclesList = vehiclesData?.results || []
-  const logisticsCustomers = logisticsCustomersData?.results || []
+  const driversList = (driversData?.results || []).filter(d => d.status !== 'inactive')
+  const productsList = productsData?.results || []
 
-  // Helper function to map customer name/ID to business entity code
-  const getBusinessEntityCode = (customerNameOrId: string): 'BAYSCOM' | 'AYM-SHAFA' => {
-    const customer = logisticsCustomers.find(c =>
-      c.id.toString() === customerNameOrId ||
-      c.name === customerNameOrId ||
-      c.display_name === customerNameOrId
-    )
+  // Fill the rate from the route's active trip rate when one is set up and none is typed yet
+  useEffect(() => {
+    if (!dialogOpen || form.rate_per_liter || !form.product || !form.origin_state || !form.destination_state) return
+    let cancelled = false
+    logisticsApi.getActiveTripRate({
+      origin_state: form.origin_state,
+      destination_state: form.destination_state,
+      product: parseInt(form.product),
+      date: form.trip_date || undefined,
+    })
+      .then(rate => {
+        if (!cancelled && rate?.rate_per_liter) setForm(f => (f.rate_per_liter ? f : { ...f, rate_per_liter: String(rate.rate_per_liter) }))
+      })
+      .catch(() => {})  // no rate set up for this route: the user types it
+    return () => { cancelled = true }
+  }, [dialogOpen, form.product, form.origin_state, form.destination_state, form.trip_date, form.rate_per_liter])
 
-    const name = (customer?.name || customer?.display_name || customerNameOrId).toLowerCase()
-
-    // Map customer names to business entity codes
-    if (name.includes('shafa') || name.includes('aym')) {
-      return 'AYM-SHAFA'
-    }
-    // Default to BAYSCOM for Bayscom customers or unknown
-    return 'BAYSCOM'
-  }
-
-  // Filtered data
-  const trips = tripsList.filter(t => {
-    const matchesSearch = t.trip_number.toLowerCase().includes(search.toLowerCase()) ||
-      t.vehicle_registration.toLowerCase().includes(search.toLowerCase()) ||
-      t.origin_state.toLowerCase().includes(search.toLowerCase()) ||
-      t.destination_state.toLowerCase().includes(search.toLowerCase())
-
-    const matchesStatus = statusFilter === 'all' || t.status === statusFilter
-    const matchesCompany = companyFilter === 'all' || t.business_entity === companyFilter
-
-    return matchesSearch && matchesStatus && matchesCompany
-  })
-
-  const totalRevenue = trips.reduce((sum, t) => sum + parseFloat(t.total_revenue), 0)
-  const totalExpenses = trips.reduce((sum, t) => sum + parseFloat(t.total_expenses), 0)
-  const totalProfit = totalRevenue - totalExpenses
-  const completedTrips = trips.filter(t => t.status === 'completed').length
+  // Totals over every trip matching the filters
+  const amount = (v?: string) => parseFloat(v || '0')
+  const totalTrips = tripsSummary?.trips ?? 0
+  const totalRevenue = amount(tripsSummary?.revenue)
+  const totalExpenses = amount(tripsSummary?.expenses)
+  const totalProfit = amount(tripsSummary?.profit)
+  const completedTrips = tripsSummary?.completed ?? 0
 
   // Company-specific metrics
-  const bayscomTrips = trips.filter(t => t.business_entity === 'BAYSCOM')
-  const shafaTrips = trips.filter(t => t.business_entity === 'AYM-SHAFA')
-
-  const bayscomRevenue = bayscomTrips.reduce((sum, t) => sum + parseFloat(t.total_revenue), 0)
-  const bayscomExpenses = bayscomTrips.reduce((sum, t) => sum + parseFloat(t.total_expenses), 0)
-  const bayscomProfit = bayscomRevenue - bayscomExpenses
-
-  const shafaRevenue = shafaTrips.reduce((sum, t) => sum + parseFloat(t.total_revenue), 0)
-  const shafaExpenses = shafaTrips.reduce((sum, t) => sum + parseFloat(t.total_expenses), 0)
-  const shafaProfit = shafaRevenue - shafaExpenses
+  const bayscom = tripsSummary?.by_company?.BAYSCOM
+  const shafa = tripsSummary?.by_company?.['AYM-SHAFA']
+  const bayscomTripCount = bayscom?.trips ?? 0
+  const bayscomRevenue = amount(bayscom?.revenue)
+  const bayscomExpenses = amount(bayscom?.expenses)
+  const bayscomProfit = amount(bayscom?.profit)
+  const shafaTripCount = shafa?.trips ?? 0
+  const shafaRevenue = amount(shafa?.revenue)
+  const shafaExpenses = amount(shafa?.expenses)
+  const shafaProfit = amount(shafa?.profit)
 
   const handleCreate = () => {
     setEditingTrip(null)
@@ -226,53 +244,64 @@ export default function TripManagementPage() {
 
   const handleEdit = (trip: Trip) => {
     setEditingTrip(trip)
-
-    // Find the corresponding logistics customer based on business_entity
-    let customerSelection = ''
-    if (trip.business_entity) {
-      const matchingCustomer = logisticsCustomers.find(c => {
-        const name = (c.name || c.display_name || '').toLowerCase()
-        if (trip.business_entity === 'AYM-SHAFA') {
-          return name.includes('shafa') || name.includes('aym')
-        } else if (trip.business_entity === 'BAYSCOM') {
-          return name.includes('bayscom')
-        }
-        return false
-      })
-      customerSelection = matchingCustomer ? matchingCustomer.id.toString() : ''
-    }
-
     setForm({
       vehicle: trip.vehicle.toString(),
-      product: trip.product.toString(),
-      business_entity: customerSelection,
+      driver: trip.driver ? trip.driver.toString() : '',
+      product: trip.product ? trip.product.toString() : '',
+      business_entity: trip.business_entity || 'AYM-SHAFA',
       origin_state: trip.origin_state,
       destination_state: trip.destination_state,
       volume_liters: parseFloat(trip.volume_liters),
-      driver_name: trip.driver_name,
-      driver_phone: trip.driver_phone,
-      trip_date: trip.trip_date,
+      rate_per_liter: trip.rate_per_liter ? String(parseFloat(trip.rate_per_liter)) : '',
+      trip_date: trip.trip_date || '',
     })
     setDialogOpen(true)
   }
 
+  // Picking a truck picks its default driver, unless a driver is already chosen
+  const handleVehicleChange = (vehicleId: string) => {
+    const vehicle = vehiclesList.find(v => v.id.toString() === vehicleId)
+    setForm(f => ({
+      ...f,
+      vehicle: vehicleId,
+      driver: f.driver || (vehicle?.default_driver ? vehicle.default_driver.toString() : ''),
+    }))
+  }
+
   const handleSubmit = () => {
+    const missing = [
+      !form.vehicle && 'truck',
+      !form.driver && 'driver',
+      !form.product && 'product',
+      !form.origin_state && 'origin',
+      !form.destination_state && 'destination',
+      !form.volume_liters && 'volume',
+      !form.rate_per_liter && 'rate',
+      !form.trip_date && 'trip date',
+    ].filter(Boolean)
+    if (missing.length) {
+      addToast({ type: 'error', title: 'Missing details', message: `Please fill in: ${missing.join(', ')}.` })
+      return
+    }
+
     const tripData = {
       vehicle: parseInt(form.vehicle),
+      driver: parseInt(form.driver),
       product: parseInt(form.product),
-      business_entity: getBusinessEntityCode(form.business_entity),
+      business_entity: form.business_entity,
+      origin: form.origin_state,
+      destination: form.destination_state,
       origin_state: form.origin_state,
       destination_state: form.destination_state,
       volume_liters: form.volume_liters.toString(),
-      driver_name: form.driver_name,
-      driver_phone: form.driver_phone,
+      rate_per_liter: form.rate_per_liter,
       trip_date: form.trip_date,
     }
 
     if (editingTrip) {
-      updateMutation.mutate({ id: editingTrip.id, data: tripData })
+      updateMutation.mutate({ id: editingTrip.id, data: tripData as Partial<Trip> })
     } else {
-      createMutation.mutate(tripData)
+      createMutation.mutate(tripData as Partial<Trip>)
     }
   }
 
@@ -341,41 +370,68 @@ export default function TripManagementPage() {
     reader.readAsText(file)
   }
 
+  // CSV rows name the truck, product and driver; the API wants their ids
+  const plateKey = (plate: string) => plate.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const findProduct = (label: string) => {
+    const l = label.trim().toLowerCase()
+    const initials = (name: string) => name.split(/\s+/).map(w => w[0] || '').join('').toLowerCase()
+    return productsList.find(p => p.code.toLowerCase() === l || p.name.toLowerCase() === l)
+      || productsList.find(p => initials(p.name) === l || p.name.toLowerCase().startsWith(l))
+  }
+
   const handleConfirmImport = async () => {
-    try {
-      // Import each trip using the API
-      for (const row of importPreview) {
-        const tripData = {
-          trip_number: row.trip_number,
-          vehicle: row.vehicle,
-          product: row.product,
+    const problems: string[] = []
+    let created = 0
+    for (const row of importPreview) {
+      const vehicle = vehiclesList.find(v => plateKey(v.registration_number) === plateKey(row.truck_registration))
+      const product = findProduct(row.product_type)
+      const driver = driversList.find(d => d.name.toLowerCase() === row.driver_name.toLowerCase())
+        || (vehicle?.default_driver ? driversList.find(d => d.id === vehicle.default_driver) : undefined)
+      const missing = [
+        !vehicle && `truck "${row.truck_registration}" not found`,
+        !product && `product "${row.product_type}" not found`,
+        !driver && `driver "${row.driver_name}" not found and the truck has no assigned driver`,
+      ].filter(Boolean)
+      if (!vehicle || !product || !driver) {
+        problems.push(`Row ${row.row}: ${missing.join('; ')}`)
+        continue
+      }
+      try {
+        const trip = await logisticsApi.createTrip({
+          vehicle: vehicle.id,
+          driver: driver.id,
+          product: product.id,
+          origin: row.origin_state,
+          destination: row.destination_state,
           origin_state: row.origin_state,
           destination_state: row.destination_state,
           volume_liters: row.volume_liters.toString(),
           rate_per_liter: row.rate_per_liter.toString(),
+          other_expenses: row.total_expenses.toString(),
           trip_date: row.trip_date,
-          driver_name: row.driver_name,
-          driver_phone: row.driver_phone || '',
-          status: row.status || 'draft',
+        } as Partial<Trip>)
+        if (row.status && row.status !== 'draft') {
+          await logisticsApi.updateTripStatus(trip.id, row.status)
         }
-        await createMutation.mutateAsync(tripData)
+        created++
+      } catch (error: any) {
+        problems.push(`Row ${row.row}: ${error.message || 'could not be saved'}`)
       }
-
-      addToast({
-        type: 'success',
-        title: 'Success',
-        message: `Successfully imported ${importPreview.length} trip(s)!`
-      })
-      setImportDialogOpen(false)
-      setImportPreview([])
-      setImportFile(null)
-    } catch (error: any) {
-      addToast({
-        type: 'error',
-        title: 'Import Failed',
-        message: error.message || 'Failed to import some trips. Please try again.'
-      })
     }
+
+    queryClient.invalidateQueries({ queryKey: ['trips'] })
+    if (problems.length) {
+      addToast({
+        type: created ? 'warning' : 'error',
+        title: created ? `Imported ${created} of ${importPreview.length} trips` : 'Import failed',
+        message: problems.slice(0, 5).join(' • ') + (problems.length > 5 ? ` • and ${problems.length - 5} more` : ''),
+      })
+      return
+    }
+    addToast({ type: 'success', title: 'Success', message: `Successfully imported ${created} trip(s)!` })
+    setImportDialogOpen(false)
+    setImportPreview([])
+    setImportFile(null)
   }
 
   const handleDownloadTemplate = () => {
@@ -435,39 +491,56 @@ TRP-2024-003,GHI-789-BC,LPG,Port Harcourt,Kano,Mike Johnson,45000,18,350000,2024
     reader.readAsText(file)
   }
 
+  const EXPENSE_TYPES = ['fuel', 'driver_allowance', 'maintenance', 'tolls_levies', 'other']
+
   const handleConfirmExpensesImport = async () => {
-    try {
-      // Import each expense using the API
-      for (const expense of expensesPreview) {
-        const expenseData = {
-          trip: expense.trip,
-          expense_type: expense.expense_type,
+    const problems: string[] = []
+    const tripIds: Record<string, number | null> = {}
+    let created = 0
+    for (const expense of expensesPreview) {
+      const type = expense.expense_type.trim().toLowerCase().replace(/[\s&]+/g, '_')
+      if (!(expense.trip_number in tripIds)) {
+        const found = await logisticsApi.getTrips({ trip_number: expense.trip_number }).catch(() => null)
+        tripIds[expense.trip_number] = found?.results?.[0]?.id ?? null
+      }
+      const tripId = tripIds[expense.trip_number]
+      if (!tripId) {
+        problems.push(`Row ${expense.row}: trip "${expense.trip_number}" not found`)
+        continue
+      }
+      if (!EXPENSE_TYPES.includes(type)) {
+        problems.push(`Row ${expense.row}: expense type "${expense.expense_type}" should be one of ${EXPENSE_TYPES.join(', ')}`)
+        continue
+      }
+      try {
+        await logisticsApi.createTripExpense({
+          trip: tripId,
+          expense_type: type,
           amount: expense.amount.toString(),
           description: expense.description || '',
           receipt_number: expense.receipt_number || '',
-          date: expense.date,
-        }
-        await logisticsApi.createTripExpense(expenseData)
+          date: expense.expense_date,
+        } as any)
+        created++
+      } catch (error: any) {
+        problems.push(`Row ${expense.row}: ${error.message || 'could not be saved'}`)
       }
-
-      // Refresh trips data to show updated totals
-      queryClient.invalidateQueries({ queryKey: ['trips'] })
-
-      addToast({
-        type: 'success',
-        title: 'Success',
-        message: `Successfully imported ${expensesPreview.length} expense(s)!`
-      })
-      setImportExpensesDialogOpen(false)
-      setExpensesPreview([])
-      setExpensesFile(null)
-    } catch (error: any) {
-      addToast({
-        type: 'error',
-        title: 'Import Failed',
-        message: error.message || 'Failed to import some expenses. Please try again.'
-      })
     }
+
+    // Refresh trips data to show updated totals
+    queryClient.invalidateQueries({ queryKey: ['trips'] })
+    if (problems.length) {
+      addToast({
+        type: created ? 'warning' : 'error',
+        title: created ? `Imported ${created} of ${expensesPreview.length} expenses` : 'Import failed',
+        message: problems.slice(0, 5).join(' • ') + (problems.length > 5 ? ` • and ${problems.length - 5} more` : ''),
+      })
+      return
+    }
+    addToast({ type: 'success', title: 'Success', message: `Successfully imported ${created} expense(s)!` })
+    setImportExpensesDialogOpen(false)
+    setExpensesPreview([])
+    setExpensesFile(null)
   }
 
   const handleDownloadExpensesTemplate = () => {
@@ -582,7 +655,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-medium text-slate-600">Total Trips</p>
-                  <p className="text-2xl font-bold text-slate-900 mt-1">{trips.length}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{totalTrips.toLocaleString()}</p>
                   <p className="text-xs text-green-600 mt-1">{completedTrips} completed</p>
                 </div>
                 <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
@@ -656,7 +729,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   </div>
                   <div>
                     <h3 className="font-semibold text-slate-900">Bayscom Energy</h3>
-                    <p className="text-xs text-slate-600">{bayscomTrips.length} trips</p>
+                    <p className="text-xs text-slate-600">{bayscomTripCount.toLocaleString()} trips</p>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -691,7 +764,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   </div>
                   <div>
                     <h3 className="font-semibold text-slate-900">Shafa Holdings</h3>
-                    <p className="text-xs text-slate-600">{shafaTrips.length} trips</p>
+                    <p className="text-xs text-slate-600">{shafaTripCount.toLocaleString()} trips</p>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -883,6 +956,24 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                 )}
               </TableBody>
             </Table>
+            {tripCount > 0 && (
+              <div className="flex items-center justify-between pt-4 text-sm text-slate-600">
+                <span>
+                  Showing {((page - 1) * TRIPS_PAGE_SIZE + 1).toLocaleString()}–
+                  {Math.min(page * TRIPS_PAGE_SIZE, tripCount).toLocaleString()} of {tripCount.toLocaleString()} trips
+                  {isFetching && <Loader2 className="inline w-3 h-3 ml-2 animate-spin" />}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+                    <ChevronLeft className="w-4 h-4" /> Previous
+                  </Button>
+                  <span>Page {page} of {pageCount}</span>
+                  <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => setPage(p => p + 1)}>
+                    Next <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -898,7 +989,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Select Truck <span className="text-red-500">*</span>
                   </label>
-                  <Select value={form.vehicle} onValueChange={(v) => setForm({ ...form, vehicle: v })}>
+                  <Select value={form.vehicle} onValueChange={handleVehicleChange}>
                     <SelectTrigger>
                       <SelectValue placeholder="Choose truck" />
                     </SelectTrigger>
@@ -921,9 +1012,15 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                       <SelectValue placeholder="Select product" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="1">AGO (Automotive Gas Oil)</SelectItem>
-                      <SelectItem value="2">PMS (Premium Motor Spirit)</SelectItem>
-                      <SelectItem value="3">LPG (Liquefied Petroleum Gas)</SelectItem>
+                      {productsList.length === 0 ? (
+                        <div className="p-2 text-xs text-slate-500">No products found.</div>
+                      ) : (
+                        productsList.map((product) => (
+                          <SelectItem key={product.id} value={product.id.toString()}>
+                            {product.name}
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -933,25 +1030,19 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Company <span className="text-red-500">*</span>
                 </label>
-                <Select value={form.business_entity} onValueChange={(v) => setForm({ ...form, business_entity: v })}>
+                <Select
+                  value={form.business_entity}
+                  onValueChange={(v) => setForm({ ...form, business_entity: v as 'BAYSCOM' | 'AYM-SHAFA' })}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Select company" />
                   </SelectTrigger>
                   <SelectContent>
-                    {logisticsCustomers.length === 0 ? (
-                      <div className="p-2 text-xs text-slate-500">
-                        No logistics customers found. Create one first.
-                      </div>
-                    ) : (
-                      logisticsCustomers.map((customer) => (
-                        <SelectItem key={customer.id} value={customer.id.toString()}>
-                          {customer.display_name || customer.name}
-                        </SelectItem>
-                      ))
-                    )}
+                    <SelectItem value="AYM-SHAFA">AYM-Shafa Holdings</SelectItem>
+                    <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-slate-500 mt-1">Select from logistics customers</p>
+                <p className="text-xs text-slate-500 mt-1">Who the trip was hauled for</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -997,10 +1088,30 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                     type="number"
                     placeholder="45000"
                     value={form.volume_liters || ''}
-                    onChange={(e) => setForm({ ...form, volume_liters: parseFloat(e.target.value) })}
+                    onChange={(e) => setForm({ ...form, volume_liters: parseFloat(e.target.value) || 0 })}
                   />
-                  <p className="text-xs text-slate-500 mt-1">Rate will be auto-calculated based on route</p>
                 </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Rate (₦ per litre) <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    type="number"
+                    step="any"
+                    placeholder="61"
+                    value={form.rate_per_liter}
+                    onChange={(e) => setForm({ ...form, rate_per_liter: e.target.value })}
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    {form.volume_liters && form.rate_per_liter
+                      ? `Trip income ₦${(form.volume_liters * parseFloat(form.rate_per_liter)).toLocaleString()}`
+                      : 'Filled from the route rate when one is set up'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -1017,24 +1128,25 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Driver Name <span className="text-red-500">*</span>
+                    Driver <span className="text-red-500">*</span>
                   </label>
-                  <Input
-                    placeholder="Enter driver name"
-                    value={form.driver_name}
-                    onChange={(e) => setForm({ ...form, driver_name: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Driver Phone
-                  </label>
-                  <Input
-                    placeholder="Enter driver phone"
-                    value={form.driver_phone}
-                    onChange={(e) => setForm({ ...form, driver_phone: e.target.value })}
-                  />
+                  <Select value={form.driver} onValueChange={(v) => setForm({ ...form, driver: v })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select driver" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {driversList.length === 0 ? (
+                        <div className="p-2 text-xs text-slate-500">No drivers found. Add one under Fleet first.</div>
+                      ) : (
+                        driversList.map((driver) => (
+                          <SelectItem key={driver.id} value={driver.id.toString()}>
+                            {driver.name}{driver.assigned_plates.length ? ` — ${driver.assigned_plates.join(', ')}` : ''}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-500 mt-1">Defaults to the truck's assigned driver</p>
                 </div>
               </div>
             </div>
