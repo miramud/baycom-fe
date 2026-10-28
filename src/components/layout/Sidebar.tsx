@@ -163,18 +163,6 @@ const generateStationMenu = (station: FillingStation): NavItem => {
 
 const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   {
-    title: 'DASHBOARDS',
-    items: [
-      {
-        label: 'Executive Dashboard',
-        href: '/reports/executive-dashboard',
-        icon: BarChart3,
-        color: 'from-[#780E20] to-[#9a1a30]',
-        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
-      },
-    ] as NavItem[],
-  },
-  {
     title: 'OPERATIONS',
     items: [
       {

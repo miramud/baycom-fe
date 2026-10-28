@@ -4,7 +4,12 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { useQuery } from '@tanstack/react-query'
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell, Legend, AreaChart, Area,
+} from 'recharts'
 import api from '@/lib/api-client'
 import { formatCurrency, formatNumber } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
@@ -81,6 +86,27 @@ interface DashboardStats {
   previous_month_expenses?: number
   low_stock_count?: number
   pending_payments?: number
+}
+
+// Consolidated analytics from reports/executive-dashboard/ (MD-level endpoint)
+interface ExecAnalytics {
+  kpis: { total_customer_debt: number }
+  unit_performance: { unit: string; code: string; activity_type: string; revenue: number; expenses: number; cost_of_goods: number; gross_profit: number; net_profit: number }[]
+  daily_revenue_trend: { date: string; revenue: number }[]
+  expense_by_category: { category: string; amount: number }[]
+  customers_owing: { name: string; code: string; customer_type: string; current_balance: number }[]
+  stock_levels: { product: string; business_unit: string; available: number }[]
+}
+
+// Mirrors IsManagingDirector on the backend
+const EXEC_ROLES = ['admin', 'managing_director']
+
+const CHART_COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1']
+
+const fmtK = (v: number) => {
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`
+  if (v >= 1_000) return `${(v / 1_000).toFixed(0)}K`
+  return String(v)
 }
 
 const activityColors: Record<string, string> = {
@@ -163,6 +189,20 @@ export default function DashboardPage() {
     refetchInterval: 5 * 60 * 1000,
   })
 
+  const canViewExecAnalytics = useMemo(() => {
+    if (!user) return false
+    const u = user as any
+    const role = u.role ?? user.roles?.[0]?.name
+    return Boolean(u.is_superuser) || EXEC_ROLES.includes(role)
+  }, [user])
+
+  const { data: exec, isLoading: execLoading } = useQuery<ExecAnalytics>({
+    queryKey: ['report-executive-dashboard'],
+    queryFn: () => api.get('reports/executive-dashboard/'),
+    enabled: canViewExecAnalytics,
+    staleTime: 60_000,
+  })
+
   const currentMonth = new Date().toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
 
   // Get user's business unit names for display
@@ -216,12 +256,6 @@ export default function DashboardPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
-            <Link href="/reports/executive-dashboard">
-              <Button size="sm">
-                <BarChart3 className="w-4 h-4 mr-2" />
-                Full Report
-              </Button>
-            </Link>
           </div>
         </div>
 
@@ -509,6 +543,210 @@ export default function DashboardPage() {
                   </div>
                 </CardContent>
               </Card>
+            )}
+
+            {/* ── Consolidated Analytics (MD-level) ─────────────────────────── */}
+            {canViewExecAnalytics && execLoading && (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-6 h-6 animate-spin text-[#780E20]" />
+                <span className="ml-3 text-sm text-gray-500">Loading analytics...</span>
+              </div>
+            )}
+
+            {canViewExecAnalytics && exec && (
+              <>
+                {/* Charts Row */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Revenue Trend (Area Chart) */}
+                  <Card className="lg:col-span-2 border-0 shadow-sm ring-1 ring-gray-100">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">Daily Revenue Trend (30 days)</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="h-72">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <AreaChart data={exec.daily_revenue_trend}>
+                            <defs>
+                              <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="#780E20" stopOpacity={0.15} />
+                                <stop offset="95%" stopColor="#780E20" stopOpacity={0} />
+                              </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                            <XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={(v) => new Date(v).getDate().toString()} />
+                            <YAxis tick={{ fontSize: 10 }} tickFormatter={fmtK} />
+                            <Tooltip formatter={(v: number) => formatCurrency(v)} labelFormatter={(l) => new Date(l).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })} />
+                            <Area type="monotone" dataKey="revenue" stroke="#780E20" strokeWidth={2} fill="url(#revGrad)" />
+                          </AreaChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Expense Breakdown (Pie Chart) */}
+                  <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base">Expense Breakdown</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {exec.expense_by_category.length > 0 ? (
+                        <div className="h-72">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                              <Pie data={exec.expense_by_category} dataKey="amount" nameKey="category" cx="50%" cy="50%" innerRadius={50} outerRadius={90} paddingAngle={2}>
+                                {exec.expense_by_category.map((_, i) => (
+                                  <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                                ))}
+                              </Pie>
+                              <Tooltip formatter={(v: number) => formatCurrency(v)} />
+                              <Legend iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+                            </PieChart>
+                          </ResponsiveContainer>
+                        </div>
+                      ) : (
+                        <div className="h-72 flex items-center justify-center text-gray-400 text-sm">No expense data</div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* BU Performance (Bar Chart + Table) */}
+                <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">Business Unit Performance</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {exec.unit_performance.length > 0 ? (
+                      <>
+                        <div className="h-72 mb-6">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={exec.unit_performance} barGap={4}>
+                              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                              <XAxis dataKey="code" tick={{ fontSize: 10 }} />
+                              <YAxis tick={{ fontSize: 10 }} tickFormatter={fmtK} />
+                              <Tooltip formatter={(v: number) => formatCurrency(v)} />
+                              <Legend iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+                              <Bar dataKey="revenue" name="Revenue" fill="#780E20" radius={[4, 4, 0, 0]} />
+                              <Bar dataKey="expenses" name="Expenses" fill="#D6892E" radius={[4, 4, 0, 0]} />
+                              <Bar dataKey="net_profit" name="Net Profit" fill="#164E20" radius={[4, 4, 0, 0]} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Business Unit</TableHead>
+                                <TableHead className="text-right">Revenue</TableHead>
+                                <TableHead className="text-right">CoG</TableHead>
+                                <TableHead className="text-right">Gross Profit</TableHead>
+                                <TableHead className="text-right">Expenses</TableHead>
+                                <TableHead className="text-right">Net Profit</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {exec.unit_performance.map((u, i) => (
+                                <TableRow key={i}>
+                                  <TableCell>
+                                    <div><span className="font-medium text-gray-900">{u.unit}</span></div>
+                                    <span className="text-[10px] text-gray-400 font-mono">{u.code}</span>
+                                  </TableCell>
+                                  <TableCell className="text-right font-semibold text-[#780E20]">{formatCurrency(u.revenue)}</TableCell>
+                                  <TableCell className="text-right text-sm text-gray-600">{formatCurrency(u.cost_of_goods)}</TableCell>
+                                  <TableCell className="text-right text-sm font-semibold">{formatCurrency(u.gross_profit)}</TableCell>
+                                  <TableCell className="text-right text-sm text-[#D6892E]">{formatCurrency(u.expenses)}</TableCell>
+                                  <TableCell className={`text-right font-bold ${u.net_profit >= 0 ? 'text-[#164E20]' : 'text-red-600'}`}>{formatCurrency(u.net_profit)}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="py-12 text-center text-gray-400 text-sm">No unit performance data</div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Customers Owing + Stock Levels */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center justify-between">
+                        <CardTitle className="text-base flex items-center gap-2">
+                          <AlertTriangle className="w-4 h-4 text-red-500" /> Customers Owing
+                        </CardTitle>
+                        <span className="text-sm font-bold text-red-600">{formatCurrency(exec.kpis.total_customer_debt)}</span>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      {exec.customers_owing.length > 0 ? (
+                        <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Customer</TableHead>
+                                <TableHead>Type</TableHead>
+                                <TableHead className="text-right">Balance Owed</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {exec.customers_owing.map((c, i) => (
+                                <TableRow key={i}>
+                                  <TableCell>
+                                    <span className="font-medium text-gray-900">{c.name}</span>
+                                    <span className="text-[10px] text-gray-400 font-mono ml-2">{c.code}</span>
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">{c.customer_type}</Badge>
+                                  </TableCell>
+                                  <TableCell className="text-right font-semibold text-red-600">{formatCurrency(Number(c.current_balance))}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      ) : (
+                        <div className="py-8 text-center text-gray-400 text-sm">No outstanding debts</div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base flex items-center gap-2">
+                        <Package className="w-4 h-4 text-gray-400" /> Current Stock Levels
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {exec.stock_levels.length > 0 ? (
+                        <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Product</TableHead>
+                                <TableHead>Business Unit</TableHead>
+                                <TableHead className="text-right">Available</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {exec.stock_levels.map((s, i) => (
+                                <TableRow key={i}>
+                                  <TableCell className="font-medium text-gray-900">{s.product}</TableCell>
+                                  <TableCell className="text-sm text-gray-600">{s.business_unit}</TableCell>
+                                  <TableCell className="text-right font-semibold">{formatNumber(s.available)}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      ) : (
+                        <div className="py-8 text-center text-gray-400 text-sm">No stock data</div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+              </>
             )}
 
             {/* Quick Actions */}
