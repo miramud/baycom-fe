@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment, useState } from 'react'
+import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -27,10 +28,30 @@ interface Summary {
   lodged: N; lodgement_variance: N
   settled_since: number; still_owed: number; settlements_received: number
   internal_use: number; inter_unit: number; exception_days: number; days_traded?: number
+  shortfall: N; fully_lodged_days: number; partially_lodged_days: number; not_lodged_days: number
+  over_lodged_days: number; lodged_without_sales_days: number
+}
+type Status = 'fully_lodged' | 'partially_lodged' | 'not_lodged' | 'over_lodged' | 'lodged_without_sales'
+interface Owing {
+  sale_id: number; customer_id: number | null; customer: string; total: number
+  credit: number; settled_since: number; balance: number
 }
 interface Day {
   date: string; sales: number; paid_at_sale: number; credit: number; lodged: number; settled: number
-  internal_use: number; inter_unit: number; variance: N
+  internal_use: number; inter_unit: number; variance: N; status: Status | null; shortfall: N; owing: Owing[]
+}
+
+const STATUS: Record<Status, [string, string]> = {
+  fully_lodged: ['Fully lodged', 'border-green-300 text-green-700 bg-green-50'],
+  partially_lodged: ['Part lodged', 'border-amber-300 text-amber-700 bg-amber-50'],
+  not_lodged: ['Not lodged', 'border-red-300 text-red-700 bg-red-50'],
+  over_lodged: ['Over lodged', 'border-blue-300 text-blue-700 bg-blue-50'],
+  lodged_without_sales: ['No sales', 'border-gray-300 text-gray-600 bg-gray-50'],
+}
+function StatusBadge({ status }: { status: Status | null }) {
+  if (!status) return <span className="text-gray-300">—</span>
+  const [label, cls] = STATUS[status]
+  return <Badge variant="outline" className={`text-[10px] px-1.5 py-0 whitespace-nowrap ${cls}`}>{label}</Badge>
 }
 interface Exception extends Day {
   sales_lines: { customer: string; quantity: number; unit_price: number; total: number; paid_at_sale: number; balance: number }[]
@@ -168,6 +189,7 @@ function YearView({ data, onOpen }: { data: YearReport; onOpen: (m: number) => v
               <TableHead className="text-right">Settled since</TableHead>
               <TableHead className="text-right">Still owed</TableHead>
               <TableHead className="text-right">Payments received</TableHead>
+              {lodges && <TableHead className="text-center whitespace-nowrap">Days: full / part / none</TableHead>}
               {lodges && <TableHead className="text-center">Exceptions</TableHead>}
             </TableRow>
           </TableHeader>
@@ -191,6 +213,15 @@ function YearView({ data, onOpen }: { data: YearReport; onOpen: (m: number) => v
                   <TableCell className={`text-right tabular-nums ${m.still_owed ? 'text-amber-700 font-medium' : ''}`}>{amt(m.still_owed)}</TableCell>
                   <TableCell className="text-right tabular-nums">{amt(m.settlements_received)}</TableCell>
                   {lodges && (
+                    <TableCell className="text-center text-sm tabular-nums whitespace-nowrap">
+                      {empty ? '—' : <>
+                        <span className="text-[#164E20]">{m.fully_lodged_days}</span>{' / '}
+                        <span className="text-amber-700">{m.partially_lodged_days}</span>{' / '}
+                        <span className="text-red-600">{m.not_lodged_days}</span>
+                      </>}
+                    </TableCell>
+                  )}
+                  {lodges && (
                     <TableCell className="text-center">
                       {empty ? '—' : m.exception_days
                         ? <Badge variant="outline" className="border-red-300 text-red-700 bg-red-50">{m.exception_days} day{m.exception_days > 1 ? 's' : ''}</Badge>
@@ -210,6 +241,11 @@ function YearView({ data, onOpen }: { data: YearReport; onOpen: (m: number) => v
               <TableCell className="text-right tabular-nums">{formatCurrency(t.settled_since)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatCurrency(t.still_owed)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatCurrency(t.settlements_received)}</TableCell>
+              {lodges && (
+                <TableCell className="text-center tabular-nums whitespace-nowrap">
+                  {t.fully_lodged_days} / {t.partially_lodged_days} / {t.not_lodged_days}
+                </TableCell>
+              )}
               {lodges && <TableCell className="text-center">{t.exception_days || '—'}</TableCell>}
             </TableRow>
           </TableBody>
@@ -249,12 +285,14 @@ function MonthView({ data }: { data: MonthReport }) {
             <Row label="Sold on credit" value={formatCurrency(s.credit_at_sale)} />
             <Row label="   settled since" value={formatCurrency(s.settled_since)} tone="good" />
             <Row label="   still owed" value={formatCurrency(s.still_owed)} strong tone={s.still_owed ? 'warn' : 'good'} />
-            {(s.internal_use > 0 || s.inter_unit > 0) && (
+            {s.inter_unit > 0 && (
               <p className="text-[11px] text-gray-400 mt-2">
-                Not cash sales, never expected at the bank:
-                {s.internal_use > 0 && <> company use {formatCurrency(s.internal_use)} at cost</>}
-                {s.internal_use > 0 && s.inter_unit > 0 && ';'}
-                {s.inter_unit > 0 && <> other units {formatCurrency(s.inter_unit)}</>}.
+                Includes {formatCurrency(s.inter_unit)} sold to other units (e.g. the LPG truck), who pay or owe like a customer.
+              </p>
+            )}
+            {s.internal_use > 0 && (
+              <p className="text-[11px] text-gray-400 mt-1">
+                Not included: company use of {formatCurrency(s.internal_use)} at cost, never expected at the bank.
               </p>
             )}
           </CardContent>
@@ -265,9 +303,18 @@ function MonthView({ data }: { data: MonthReport }) {
           <CardContent>
             {lodges ? (
               <>
-                <Row label="Cash taken at sales" value={formatCurrency(s.paid_at_sale)} />
+                <Row label="Sales (expected lodgement)" value={formatCurrency(s.customer_sales)} />
                 <Row label="Lodged against these sales dates" value={formatCurrency(s.lodged ?? 0)} />
-                <Row label="Over / (under) lodged" value={signed(s.lodgement_variance)} strong
+                <Row label="Not lodged (owed by debtors)" value={formatCurrency(s.shortfall ?? 0)} strong
+                     tone={s.shortfall ? 'warn' : 'good'} />
+                <div className="flex flex-wrap gap-1.5 my-2">
+                  <Badge variant="outline" className={STATUS.fully_lodged[1]}>{s.fully_lodged_days} fully lodged</Badge>
+                  <Badge variant="outline" className={STATUS.partially_lodged[1]}>{s.partially_lodged_days} part lodged</Badge>
+                  <Badge variant="outline" className={STATUS.not_lodged[1]}>{s.not_lodged_days} not lodged</Badge>
+                  {s.over_lodged_days > 0 && <Badge variant="outline" className={STATUS.over_lodged[1]}>{s.over_lodged_days} over lodged</Badge>}
+                </div>
+                <Row label="Cash taken at sales" value={formatCurrency(s.paid_at_sale)} />
+                <Row label="Lodged − cash taken" value={signed(s.lodgement_variance)} strong
                      tone={s.lodgement_variance ? 'bad' : 'good'} />
                 <p className={`text-xs mt-3 flex items-center gap-1.5 ${s.exception_days ? 'text-red-600' : 'text-[#164E20]'}`}>
                   {s.exception_days
@@ -363,45 +410,67 @@ function MonthView({ data }: { data: MonthReport }) {
               <TableRow>
                 <TableHead className="w-6" />
                 <TableHead>Date</TableHead>
-                <TableHead className="text-right">Customer sales</TableHead>
-                <TableHead className="text-right">Paid at sale</TableHead>
-                <TableHead className="text-right">Credit</TableHead>
+                <TableHead className="text-right">Sales{lodges ? ' (expected)' : ''}</TableHead>
                 {lodges && <TableHead className="text-right">Lodged</TableHead>}
-                {lodges && <TableHead className="text-right">Lodged − paid</TableHead>}
+                {lodges && <TableHead>Status</TableHead>}
+                <TableHead className="text-right">{lodges ? 'Not lodged' : 'Credit'}</TableHead>
+                {lodges && <TableHead className="text-right">Lodged − cash taken</TableHead>}
                 <TableHead className="text-right">Payments received</TableHead>
-                <TableHead className="text-right">Company / inter-unit</TableHead>
+                <TableHead className="text-right">Company use</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.days.map(d => {
                 const flagged = exceptionDates.has(d.date)
                 const exc = flagged ? data.exceptions.find(e => e.date === d.date) : undefined
+                const expandable = flagged || d.owing.length > 0
                 const isOpen = open === d.date
+                const tint = flagged ? 'bg-red-50/60' : d.status === 'not_lodged' ? 'bg-red-50/30'
+                  : d.status === 'partially_lodged' ? 'bg-amber-50/40' : ''
                 return (
                   <Fragment key={d.date}>
-                    <TableRow className={flagged ? 'bg-red-50/60 cursor-pointer' : ''}
-                              onClick={() => flagged && setOpen(isOpen ? null : d.date)}>
-                      <TableCell>{flagged && (isOpen ? <ChevronDown className="w-3.5 h-3.5 text-red-500" /> : <ChevronRight className="w-3.5 h-3.5 text-red-500" />)}</TableCell>
+                    <TableRow className={`${tint} ${expandable ? 'cursor-pointer' : ''}`}
+                              onClick={() => expandable && setOpen(isOpen ? null : d.date)}>
+                      <TableCell>{expandable && (isOpen ? <ChevronDown className="w-3.5 h-3.5 text-gray-500" /> : <ChevronRight className="w-3.5 h-3.5 text-gray-500" />)}</TableCell>
                       <TableCell className="text-sm whitespace-nowrap">{formatDate(d.date)}</TableCell>
                       <TableCell className="text-right text-sm tabular-nums">{amt(d.sales)}</TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">{amt(d.paid_at_sale)}</TableCell>
-                      <TableCell className="text-right text-sm tabular-nums text-amber-700">{amt(d.credit)}</TableCell>
                       {lodges && <TableCell className="text-right text-sm tabular-nums">{amt(d.lodged)}</TableCell>}
+                      {lodges && <TableCell><StatusBadge status={d.status} /></TableCell>}
+                      <TableCell className="text-right text-sm tabular-nums text-amber-700">{amt(lodges ? d.shortfall ?? 0 : d.credit)}</TableCell>
                       {lodges && (
-                        <TableCell className={`text-right text-sm tabular-nums font-medium ${d.variance ? 'text-red-600' : 'text-gray-400'}`}>
+                        <TableCell className={`text-right text-sm tabular-nums font-medium ${d.variance ? 'text-red-600' : 'text-gray-300'}`}>
                           {d.variance ? signed(d.variance) : '✓'}
                         </TableCell>
                       )}
                       <TableCell className="text-right text-sm tabular-nums text-[#164E20]">{amt(d.settled)}</TableCell>
-                      <TableCell className="text-right text-sm tabular-nums text-gray-500">{amt(d.internal_use + d.inter_unit)}</TableCell>
+                      <TableCell className="text-right text-sm tabular-nums text-gray-500">{amt(d.internal_use)}</TableCell>
                     </TableRow>
-                    {isOpen && exc && (
-                      <TableRow className="bg-red-50/30">
+                    {isOpen && (
+                      <TableRow className="bg-gray-50/60">
                         <TableCell />
-                        <TableCell colSpan={lodges ? 8 : 6} className="text-xs text-gray-600">
-                          {exc.sales_lines.map(l => `${l.customer} ${formatCurrency(l.paid_at_sale)} paid`).join(' · ') || 'No customer sales'}
-                          {' — lodged: '}
-                          {exc.deposits.map(x => `${formatCurrency(x.amount)} ${x.bank}`).join(', ') || 'nothing'}
+                        <TableCell colSpan={lodges ? 8 : 5} className="text-xs text-gray-600 space-y-1.5 py-3">
+                          {d.owing.length > 0 && (
+                            <div>
+                              <p className="text-gray-400 uppercase font-medium mb-1">Owed by</p>
+                              {d.owing.map(o => (
+                                <p key={o.sale_id}>
+                                  {o.customer_id
+                                    ? <Link href={`/finance/receivables/debtors/${o.customer_id}`} className="text-[#780E20] hover:underline font-medium">{o.customer}</Link>
+                                    : <span className="font-medium">{o.customer}</span>}
+                                  {' '}— credit {formatCurrency(o.credit)}, settled since {formatCurrency(o.settled_since)},{' '}
+                                  <span className={o.balance > 0 ? 'text-red-600 font-medium' : 'text-[#164E20]'}>
+                                    {o.balance > 0 ? `still owes ${formatCurrency(o.balance)}` : 'cleared'}
+                                  </span>
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                          {exc && (
+                            <p className="text-red-700">
+                              Cash taken {formatCurrency(exc.paid_at_sale)} but lodged{' '}
+                              {exc.deposits.map(x => `${formatCurrency(x.amount)} ${x.bank}`).join(', ') || 'nothing'}.
+                            </p>
+                          )}
                         </TableCell>
                       </TableRow>
                     )}
