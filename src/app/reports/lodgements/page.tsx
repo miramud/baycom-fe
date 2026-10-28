@@ -28,6 +28,7 @@ interface Summary {
   lodged: N; lodgement_variance: N
   settled_since: number; still_owed: number; settlements_received: number
   internal_use: number; inter_unit: number; exception_days: number; days_traded?: number
+  paid_out: number
   shortfall: N; fully_lodged_days: number; partially_lodged_days: number; not_lodged_days: number
   over_lodged_days: number; lodged_without_sales_days: number
 }
@@ -39,6 +40,7 @@ interface Owing {
 interface Day {
   date: string; sales: number; paid_at_sale: number; credit: number; lodged: number; settled: number
   internal_use: number; inter_unit: number; variance: N; status: Status | null; shortfall: N; owing: Owing[]
+  paid_out: number; paid_out_lines: { amount: number; category: string; description: string }[]
 }
 
 const STATUS: Record<Status, [string, string]> = {
@@ -59,6 +61,7 @@ interface Exception extends Day {
 }
 interface MonthReport {
   business_unit: string; year: number; month: number; uses_lodgements: boolean
+  pays_from_takings: boolean; rounding: number
   summary: Summary; days: Day[]; exceptions: Exception[]
   debtors: { customer: string; amount: number; sales: number; oldest: string }[]
 }
@@ -165,6 +168,7 @@ export default function LodgementReconciliationPage() {
 
 function YearView({ data, onOpen }: { data: YearReport; onOpen: (m: number) => void }) {
   const lodges = data.uses_lodgements
+  const takings = lodges && data.totals.paid_out > 0      // expenses paid out of takings (Garki)
   const t = data.totals
   return (
     <Card className="border-0 shadow-sm ring-1 ring-gray-100">
@@ -184,7 +188,8 @@ function YearView({ data, onOpen }: { data: YearReport; onOpen: (m: number) => v
               <TableHead className="text-right">Customer sales</TableHead>
               <TableHead className="text-right">Paid at sale</TableHead>
               {lodges && <TableHead className="text-right">Lodged</TableHead>}
-              {lodges && <TableHead className="text-right">Lodged − paid</TableHead>}
+              {takings && <TableHead className="text-right">Expenses from takings</TableHead>}
+              {lodges && <TableHead className="text-right">{takings ? 'Unexplained' : 'Lodged − paid'}</TableHead>}
               <TableHead className="text-right">Credit at sale</TableHead>
               <TableHead className="text-right">Settled since</TableHead>
               <TableHead className="text-right">Still owed</TableHead>
@@ -203,6 +208,7 @@ function YearView({ data, onOpen }: { data: YearReport; onOpen: (m: number) => v
                   <TableCell className="text-right tabular-nums">{amt(m.customer_sales)}</TableCell>
                   <TableCell className="text-right tabular-nums">{amt(m.paid_at_sale)}</TableCell>
                   {lodges && <TableCell className="text-right tabular-nums">{amt(m.lodged ?? 0)}</TableCell>}
+                  {takings && <TableCell className="text-right tabular-nums">{amt(m.paid_out)}</TableCell>}
                   {lodges && (
                     <TableCell className={`text-right tabular-nums font-medium ${m.lodgement_variance ? 'text-red-600' : 'text-[#164E20]'}`}>
                       {empty ? '—' : signed(m.lodgement_variance)}
@@ -236,6 +242,7 @@ function YearView({ data, onOpen }: { data: YearReport; onOpen: (m: number) => v
               <TableCell className="text-right tabular-nums">{formatCurrency(t.customer_sales)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatCurrency(t.paid_at_sale)}</TableCell>
               {lodges && <TableCell className="text-right tabular-nums">{formatCurrency(t.lodged ?? 0)}</TableCell>}
+              {takings && <TableCell className="text-right tabular-nums">{formatCurrency(t.paid_out)}</TableCell>}
               {lodges && <TableCell className={`text-right tabular-nums ${t.lodgement_variance ? 'text-red-600' : ''}`}>{signed(t.lodgement_variance)}</TableCell>}
               <TableCell className="text-right tabular-nums">{formatCurrency(t.credit_at_sale)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatCurrency(t.settled_since)}</TableCell>
@@ -270,6 +277,7 @@ function Row({ label, value, strong, tone }: { label: string; value: string; str
 function MonthView({ data }: { data: MonthReport }) {
   const s = data.summary
   const lodges = data.uses_lodgements
+  const takings = lodges && data.pays_from_takings
   const [open, setOpen] = useState<string | null>(null)
   const exceptionDates = new Set(data.exceptions.map(e => e.date))
   const label = monthName(data.year, data.month)
@@ -305,8 +313,17 @@ function MonthView({ data }: { data: MonthReport }) {
               <>
                 <Row label="Sales (expected lodgement)" value={formatCurrency(s.customer_sales)} />
                 <Row label="Lodged against these sales dates" value={formatCurrency(s.lodged ?? 0)} />
-                <Row label="Not lodged (owed by debtors)" value={formatCurrency(s.shortfall ?? 0)} strong
-                     tone={s.shortfall ? 'warn' : 'good'} />
+                {data.pays_from_takings && (
+                  <Row label="Expenses paid from takings" value={formatCurrency(s.paid_out)} />
+                )}
+                <Row label={data.pays_from_takings ? 'Not lodged and not spent' : 'Not lodged (owed by debtors)'}
+                     value={formatCurrency(s.shortfall ?? 0)} strong tone={s.shortfall ? 'warn' : 'good'} />
+                {data.pays_from_takings && (
+                  <p className="text-[11px] text-gray-400 -mt-0.5 mb-1">
+                    The station pays its expenses out of the day&apos;s takings and banks the rest; a day balances when
+                    lodged + expenses = sales (±{formatCurrency(data.rounding)} rounding).
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-1.5 my-2">
                   <Badge variant="outline" className={STATUS.fully_lodged[1]}>{s.fully_lodged_days} fully lodged</Badge>
                   <Badge variant="outline" className={STATUS.partially_lodged[1]}>{s.partially_lodged_days} part lodged</Badge>
@@ -314,7 +331,8 @@ function MonthView({ data }: { data: MonthReport }) {
                   {s.over_lodged_days > 0 && <Badge variant="outline" className={STATUS.over_lodged[1]}>{s.over_lodged_days} over lodged</Badge>}
                 </div>
                 <Row label="Cash taken at sales" value={formatCurrency(s.paid_at_sale)} />
-                <Row label="Lodged − cash taken" value={signed(s.lodgement_variance)} strong
+                <Row label={data.pays_from_takings ? 'Lodged + expenses − cash taken' : 'Lodged − cash taken'}
+                     value={signed(s.lodgement_variance)} strong
                      tone={s.lodgement_variance ? 'bad' : 'good'} />
                 <p className={`text-xs mt-3 flex items-center gap-1.5 ${s.exception_days ? 'text-red-600' : 'text-[#164E20]'}`}>
                   {s.exception_days
@@ -412,9 +430,10 @@ function MonthView({ data }: { data: MonthReport }) {
                 <TableHead>Date</TableHead>
                 <TableHead className="text-right">Sales{lodges ? ' (expected)' : ''}</TableHead>
                 {lodges && <TableHead className="text-right">Lodged</TableHead>}
+                {takings && <TableHead className="text-right">Expenses</TableHead>}
                 {lodges && <TableHead>Status</TableHead>}
-                <TableHead className="text-right">{lodges ? 'Not lodged' : 'Credit'}</TableHead>
-                {lodges && <TableHead className="text-right">Lodged − cash taken</TableHead>}
+                <TableHead className="text-right">{takings ? 'Unexplained' : lodges ? 'Not lodged' : 'Credit'}</TableHead>
+                {lodges && <TableHead className="text-right">{takings ? 'Accounted − cash taken' : 'Lodged − cash taken'}</TableHead>}
                 <TableHead className="text-right">Payments received</TableHead>
                 <TableHead className="text-right">Company use</TableHead>
               </TableRow>
@@ -423,7 +442,7 @@ function MonthView({ data }: { data: MonthReport }) {
               {data.days.map(d => {
                 const flagged = exceptionDates.has(d.date)
                 const exc = flagged ? data.exceptions.find(e => e.date === d.date) : undefined
-                const expandable = flagged || d.owing.length > 0
+                const expandable = flagged || d.owing.length > 0 || d.paid_out_lines.length > 0
                 const isOpen = open === d.date
                 const tint = flagged ? 'bg-red-50/60' : d.status === 'not_lodged' ? 'bg-red-50/30'
                   : d.status === 'partially_lodged' ? 'bg-amber-50/40' : ''
@@ -435,6 +454,7 @@ function MonthView({ data }: { data: MonthReport }) {
                       <TableCell className="text-sm whitespace-nowrap">{formatDate(d.date)}</TableCell>
                       <TableCell className="text-right text-sm tabular-nums">{amt(d.sales)}</TableCell>
                       {lodges && <TableCell className="text-right text-sm tabular-nums">{amt(d.lodged)}</TableCell>}
+                      {takings && <TableCell className="text-right text-sm tabular-nums text-gray-600">{amt(d.paid_out)}</TableCell>}
                       {lodges && <TableCell><StatusBadge status={d.status} /></TableCell>}
                       <TableCell className="text-right text-sm tabular-nums text-amber-700">{amt(lodges ? d.shortfall ?? 0 : d.credit)}</TableCell>
                       {lodges && (
@@ -448,7 +468,15 @@ function MonthView({ data }: { data: MonthReport }) {
                     {isOpen && (
                       <TableRow className="bg-gray-50/60">
                         <TableCell />
-                        <TableCell colSpan={lodges ? 8 : 5} className="text-xs text-gray-600 space-y-1.5 py-3">
+                        <TableCell colSpan={(lodges ? 8 : 5) + (takings ? 1 : 0)} className="text-xs text-gray-600 space-y-1.5 py-3">
+                          {d.paid_out_lines.length > 0 && (
+                            <div>
+                              <p className="text-gray-400 uppercase font-medium mb-1">Paid out of takings</p>
+                              {d.paid_out_lines.map((x, i) => (
+                                <p key={i}>{formatCurrency(x.amount)} — {x.category}{x.description ? `: ${x.description.replace(/^\[[^\]]+\]\s*/, '')}` : ''}</p>
+                              ))}
+                            </div>
+                          )}
                           {d.owing.length > 0 && (
                             <div>
                               <p className="text-gray-400 uppercase font-medium mb-1">Owed by</p>
@@ -468,7 +496,8 @@ function MonthView({ data }: { data: MonthReport }) {
                           {exc && (
                             <p className="text-red-700">
                               Cash taken {formatCurrency(exc.paid_at_sale)} but lodged{' '}
-                              {exc.deposits.map(x => `${formatCurrency(x.amount)} ${x.bank}`).join(', ') || 'nothing'}.
+                              {exc.deposits.map(x => `${formatCurrency(x.amount)} ${x.bank}`).join(', ') || 'nothing'}
+                              {takings ? ` and ${formatCurrency(exc.paid_out)} spent on expenses` : ''}.
                             </p>
                           )}
                         </TableCell>
