@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import Link from 'next/link'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -18,13 +19,11 @@ import api from '@/lib/api-client'
 import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { ACTIVITY_LABELS } from '@/constants/activities'
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts'
 import {
-  Plus, Search, Loader2, Landmark,
-  CheckCircle, Clock, AlertTriangle, Calendar, TrendingUp, Fuel,
+  Plus, Search, Loader2, Landmark, Wallet,
+  CheckCircle, Clock, AlertTriangle, Calendar, TrendingUp, Fuel, XCircle,
 } from 'lucide-react'
 
-const COLORS = ['#D6892E', '#780E20', '#164E20', '#3b82f6', '#8b5cf6', '#14b8a6']
 const PAGE_SIZE = 15
 
 interface BusinessUnit {
@@ -33,36 +32,44 @@ interface BusinessUnit {
   activity_type: string | null
 }
 
-interface SaleForLodgement {
+interface SaleRow {
   sale_entry_id: number
   date: string
   business_unit_id: number
   business_unit_name: string
-  customer_id: number
+  customer_id: number | null
   customer_name: string
   customer_phone: string | null
+  sale_type: 'customer' | 'inter_unit'
   total_amount: number
-  already_lodged: number
+  paid_at_sale: number
+  already_lodged: number     // covered by the day's deposits
+  settled: number            // paid later
   outstanding: number
-  payment_status: string
+  customer_owes: number
+  cash_not_lodged: number    // cash taken but not banked
+  payment_status: 'completed' | 'partial' | 'pending'
 }
 
 interface Summary {
-  total_deposited: number
   total_sales: number
+  total_deposited: number
+  total_lodged_against_sales: number
+  total_settled: number
   total_remaining: number
+  customers_owe: number
+  cash_not_lodged: number
   completed_days: number
-  pending_days: number
+  partial_days: number
+  not_lodged_days: number
   lodgement_rate_pct: number
-  by_business_unit: { name: string; deposited: number }[]
 }
 
-const statusBadge = (s: string) => {
+const statusBadge = (s: SaleRow['payment_status']) => {
   switch (s) {
-    case 'completed': return <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-green-300 text-green-700 bg-green-50"><CheckCircle className="w-3 h-3 mr-1" />Completed</Badge>
-    case 'partial': return <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-amber-300 text-amber-700 bg-amber-50"><Clock className="w-3 h-3 mr-1" />Partial</Badge>
-    case 'pending': return <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-gray-300 text-gray-600"><Clock className="w-3 h-3 mr-1" />Pending</Badge>
-    default: return <Badge variant="secondary" className="text-[10px]">{s}</Badge>
+    case 'completed': return <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-green-300 text-green-700 bg-green-50"><CheckCircle className="w-3 h-3 mr-1" />Paid &amp; lodged</Badge>
+    case 'partial': return <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-amber-300 text-amber-700 bg-amber-50"><Clock className="w-3 h-3 mr-1" />Part received</Badge>
+    default: return <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-red-300 text-red-700 bg-red-50"><XCircle className="w-3 h-3 mr-1" />Nothing received</Badge>
   }
 }
 
@@ -76,16 +83,12 @@ export default function LodgementsPage() {
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
 
   const { addToast } = useToast()
+  const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [filterStatus, setFilterStatus] = useState('pending')
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const [filterStatus, setFilterStatus] = useState('outstanding')
+  const [month, setMonth] = useState('')
   const [submitting, setSubmitting] = useState(false)
-
-  // Selected sale for lodgement
-  const [selectedSale, setSelectedSale] = useState<SaleForLodgement | null>(null)
-  const [formDeposit, setFormDeposit] = useState('')
-  const [formLodgementDate, setFormLodgementDate] = useState('')
 
   // Fetch business unit for this activity type
   const { data: buData } = useApiList<BusinessUnit>(`bus-${activityType}`, 'business-units/', {
@@ -94,26 +97,32 @@ export default function LodgementsPage() {
   })
   const businessUnit = buData?.results?.[0]
 
-  // Build query params
   const queryParams = useMemo(() => {
     const p: Record<string, any> = { page, page_size: PAGE_SIZE }
     if (search) p.search = search
     if (businessUnit) p.business_unit = businessUnit.id
     if (filterStatus) p.payment_status = filterStatus
+    if (month) p.month = month
     return p
-  }, [page, search, businessUnit, filterStatus])
+  }, [page, search, businessUnit, filterStatus, month])
 
-  const { data: salesData, isLoading, refetch } = useQuery<{ count: number; results: SaleForLodgement[] }>({
-    queryKey: [`sales-for-lodgement-${activityType}`, page, search, filterStatus, businessUnit?.id],
+  const { data: salesData, isLoading } = useQuery<{ count: number; results: SaleRow[] }>({
+    queryKey: ['sales-for-lodgement', activityType, page, search, filterStatus, month, businessUnit?.id],
     queryFn: () => api.get('sales/lodgements/pending-sales/', queryParams),
     enabled: !!businessUnit,
   })
 
-  const { data: summary, refetch: refetchSummary } = useQuery<Summary>({
-    queryKey: [`lodgements-summary-${activityType}`, businessUnit?.id],
-    queryFn: () => api.get('sales/lodgements/summary/', businessUnit ? { business_unit: businessUnit.id } : {}),
+  const { data: summary } = useQuery<Summary>({
+    queryKey: ['lodgements-summary', activityType, businessUnit?.id, month],
+    queryFn: () => api.get('sales/lodgements/summary/', { business_unit: businessUnit!.id, ...(month ? { month } : {}) }),
     enabled: !!businessUnit,
   })
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['sales-for-lodgement', activityType] })
+    qc.invalidateQueries({ queryKey: ['lodgements-summary', activityType] })
+    qc.invalidateQueries({ queryKey: ['debtors-report'] })
+  }
 
   // ── Whole-day deposit (one teller for the day's cash, no customer) ──────
   const [dayOpen, setDayOpen] = useState(false)
@@ -123,8 +132,8 @@ export default function LodgementsPage() {
   const [dayRef, setDayRef] = useState('')
   const [dayTellerDate, setDayTellerDate] = useState('')
 
-  const openDayDialog = () => {
-    setDaySalesDate(todayISO()); setDayAmount(''); setDayRef(''); setDayTellerDate('')
+  const openDayDialog = (salesDate = todayISO(), amount = '') => {
+    setDaySalesDate(salesDate); setDayAmount(amount); setDayRef(''); setDayTellerDate('')
     setDayOpen(true)
   }
 
@@ -135,173 +144,153 @@ export default function LodgementsPage() {
     }
     setSubmitting(true)
     try {
-      const res = await api.post<{ expected_amount: string; status: string }>('sales/lodgements/', {
+      const r = await api.post<{ expected_amount: string; status: string }>('sales/lodgements/', {
         business_unit: businessUnit.id,
         sales_date: daySalesDate,
         lodgement_date: dayTellerDate || null,
         bank_deposit: dayAmount,
         bank_name: dayBank.trim(),
         reference: dayRef,
-      })
-      const r = res as any
+      }) as any
       addToast({
         type: 'success',
         title: 'Day deposit recorded',
-        message: `Day's customer sales ${formatCurrency(Number(r.expected_amount))} — ${r.status}`,
+        message: `Day's sales ${formatCurrency(Number(r.expected_amount))} — ${r.status}`,
       })
       setDayOpen(false)
-      refetch()
-      refetchSummary()
+      refresh()
     } catch (e: any) {
       addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e, 'Could not record deposit.') })
+    } finally { setSubmitting(false) }
+  }
+
+  // ── Customer paying for a credit sale (settles the sale's balance) ──────
+  const [paySale, setPaySale] = useState<SaleRow | null>(null)
+  const [payAmount, setPayAmount] = useState('')
+  const [payDate, setPayDate] = useState(todayISO())
+  const [payRef, setPayRef] = useState('')
+
+  const openPayment = (sale: SaleRow) => {
+    setPaySale(sale); setPayAmount(String(sale.customer_owes)); setPayDate(todayISO()); setPayRef('')
+  }
+
+  const submitPayment = async () => {
+    if (!paySale?.customer_id || !Number(payAmount) || !payDate) return
+    setSubmitting(true)
+    try {
+      await api.post('payments/customer-settlement/', {
+        customer: paySale.customer_id,
+        amount: Number(payAmount).toFixed(2),
+        date: payDate,
+        sales_date: paySale.date,
+        reference: payRef.trim(),
+      })
+      addToast({ type: 'success', title: 'Payment recorded', message: `${formatCurrency(Number(payAmount))} from ${paySale.customer_name} applied to the ${formatDate(paySale.date)} sale first.` })
+      setPaySale(null)
+      refresh()
+    } catch (e: any) {
+      addToast({ type: 'error', title: 'Payment not recorded', message: extractErrorMessage(e) })
     } finally { setSubmitting(false) }
   }
 
   const sales = salesData?.results ?? []
   const totalCount = salesData?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
-
-  const openLodgementDialog = (sale: SaleForLodgement) => {
-    setSelectedSale(sale)
-    setFormDeposit(String(sale.outstanding))
-    setFormLodgementDate(todayISO())
-    setDialogOpen(true)
-  }
-
-  const handleSubmit = async () => {
-    if (!selectedSale || !formDeposit || !formLodgementDate) {
-      addToast({ type: 'error', title: 'Required', message: 'Deposit amount and lodgement date are required.' })
-      return
-    }
-    setSubmitting(true)
-    try {
-      const fd = new FormData()
-      fd.append('sale_entry_id', String(selectedSale.sale_entry_id))
-      fd.append('business_unit', String(selectedSale.business_unit_id))
-      fd.append('customer', String(selectedSale.customer_id))
-      fd.append('sales_date', selectedSale.date)
-      fd.append('bank_deposit', formDeposit)
-      fd.append('lodgement_date', formLodgementDate)
-      fd.append('bank_name', 'N/A')
-      fd.append('account_number', '')
-      fd.append('reference', '')
-      fd.append('notes', '')
-
-      const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
-      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : ''
-      const r = await fetch(`${baseUrl}/sales/lodgements/`, {
-        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd,
-      })
-      if (!r.ok) {
-        const { extractFetchErrorMessage } = await import('@/lib/errorUtils')
-        const message = await extractFetchErrorMessage(r, 'Could not record lodgement.')
-        throw new Error(message)
-      }
-
-      addToast({ type: 'success', title: 'Lodgement Recorded' })
-      setDialogOpen(false)
-      refetch()
-      refetchSummary()
-    } catch (e: any) {
-      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) })
-    } finally { setSubmitting(false) }
-  }
+  const filtersOn = search || filterStatus !== 'outstanding' || month
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <div className="w-10 h-10 rounded-lg bg-[#D6892E]/10 flex items-center justify-center">
-                <Fuel className="w-5 h-5 text-[#D6892E]" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - Lodgements</h1>
-                <p className="text-gray-500 text-sm mt-0.5">Bank deposits reconciliation against customer sales.</p>
-              </div>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-[#D6892E]/10 flex items-center justify-center">
+              <Fuel className="w-5 h-5 text-[#D6892E]" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - Lodgements</h1>
+              <p className="text-gray-500 text-sm mt-0.5">
+                Each sale against the day&apos;s bank deposit, what customers paid later and what is still outstanding.
+              </p>
             </div>
           </div>
-          <Button onClick={openDayDialog} disabled={!businessUnit}>
+          <Button onClick={() => openDayDialog()} disabled={!businessUnit}>
             <Plus className="w-4 h-4 mr-2" />Record Day Deposit
           </Button>
         </div>
 
         {/* ── Analytics ──────────────────────────────────────────────────── */}
         {summary && (
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-            {/* KPIs */}
-            <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-3 gap-4">
-              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-xs font-medium text-gray-500 uppercase">Total Sales</p>
-                    <Landmark className="w-4 h-4 text-gray-300" />
-                  </div>
-                  <p className="text-lg font-bold text-gray-900">{formatCurrency(summary.total_sales)}</p>
-                </CardContent>
-              </Card>
-              <Card className="border-0 shadow-sm ring-1 ring-green-100">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-xs font-medium text-gray-500 uppercase">Deposited</p>
-                    <CheckCircle className="w-4 h-4 text-green-400" />
-                  </div>
-                  <p className="text-lg font-bold text-[#164E20]">{formatCurrency(summary.total_deposited)}</p>
-                  <div className="mt-2 w-full bg-gray-100 rounded-full h-1.5">
-                    <div className="h-1.5 rounded-full bg-[#164E20]" style={{ width: `${Math.min(summary.lodgement_rate_pct, 100)}%` }} />
-                  </div>
-                  <p className="text-[10px] text-gray-400 mt-1">{summary.lodgement_rate_pct}% lodged</p>
-                </CardContent>
-              </Card>
-              <Card className={`border-0 shadow-sm ring-1 ${summary.total_remaining > 0 ? 'ring-red-100' : 'ring-green-100'}`}>
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-xs font-medium text-gray-500 uppercase">Outstanding</p>
-                    {summary.total_remaining > 0 ? <AlertTriangle className="w-4 h-4 text-red-400" /> : <CheckCircle className="w-4 h-4 text-green-400" />}
-                  </div>
-                  <p className={`text-lg font-bold ${summary.total_remaining > 0 ? 'text-red-600' : 'text-green-600'}`}>{formatCurrency(summary.total_remaining)}</p>
-                </CardContent>
-              </Card>
-              <Card className="border-0 shadow-sm ring-1 ring-green-100">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-green-50 flex items-center justify-center"><CheckCircle className="w-4 h-4 text-green-500" /></div>
-                  <div><p className="text-base font-bold text-green-700">{summary.completed_days}</p><p className="text-[10px] text-gray-500">Completed Days</p></div>
-                </CardContent>
-              </Card>
-              <Card className="border-0 shadow-sm ring-1 ring-amber-100">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-amber-50 flex items-center justify-center"><Clock className="w-4 h-4 text-amber-500" /></div>
-                  <div><p className="text-base font-bold text-amber-700">{summary.pending_days}</p><p className="text-[10px] text-gray-500">Pending Days</p></div>
-                </CardContent>
-              </Card>
-              <Card className="border-0 shadow-sm ring-1 ring-[#D6892E]/20">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[#D6892E]/10 flex items-center justify-center"><TrendingUp className="w-4 h-4 text-[#D6892E]" /></div>
-                  <div><p className="text-base font-bold text-gray-900">{summary.lodgement_rate_pct}%</p><p className="text-[10px] text-gray-500">Collection Rate</p></div>
-                </CardContent>
-              </Card>
-            </div>
-            {/* Pie Chart */}
-            {summary.by_business_unit.length > 0 && (
-              <Card className="border-0 shadow-sm ring-1 ring-gray-100">
-                <CardHeader className="pb-1"><CardTitle className="text-xs uppercase text-gray-500 font-medium tracking-wide">By Unit</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="h-48">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={summary.by_business_unit} dataKey="deposited" nameKey="name" cx="50%" cy="50%" innerRadius={35} outerRadius={65} paddingAngle={2}>
-                          {summary.by_business_unit.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                        </Pie>
-                        <Tooltip formatter={(v: number) => formatCurrency(v)} />
-                        <Legend iconSize={6} wrapperStyle={{ fontSize: 9 }} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-medium text-gray-500 uppercase">Sales</p>
+                  <Landmark className="w-4 h-4 text-gray-300" />
+                </div>
+                <p className="text-lg font-bold text-gray-900">{formatCurrency(summary.total_sales)}</p>
+                <p className="text-[11px] text-gray-400 mt-1">{month ? new Date(`${month}-01`).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }) : 'All dates'}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-0 shadow-sm ring-1 ring-green-100">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-medium text-gray-500 uppercase">Lodged on the day</p>
+                  <CheckCircle className="w-4 h-4 text-green-400" />
+                </div>
+                <p className="text-lg font-bold text-[#164E20]">{formatCurrency(summary.total_lodged_against_sales)}</p>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  Deposits recorded {formatCurrency(summary.total_deposited)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="border-0 shadow-sm ring-1 ring-blue-100">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-medium text-gray-500 uppercase">Paid later</p>
+                  <Wallet className="w-4 h-4 text-blue-400" />
+                </div>
+                <p className="text-lg font-bold text-blue-700">{formatCurrency(summary.total_settled)}</p>
+                <p className="text-[11px] text-gray-400 mt-1">Credit sales customers have settled</p>
+              </CardContent>
+            </Card>
+            <Card className={`border-0 shadow-sm ring-1 ${summary.total_remaining > 0 ? 'ring-red-100' : 'ring-green-100'}`}>
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-medium text-gray-500 uppercase">Outstanding</p>
+                  {summary.total_remaining > 0 ? <AlertTriangle className="w-4 h-4 text-red-400" /> : <CheckCircle className="w-4 h-4 text-green-400" />}
+                </div>
+                <p className={`text-lg font-bold ${summary.total_remaining > 0 ? 'text-red-600' : 'text-green-600'}`}>{formatCurrency(summary.total_remaining)}</p>
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Customers owe {formatCurrency(summary.customers_owe)}
+                  {summary.cash_not_lodged > 0 && <> · <span className="text-red-600">not banked {formatCurrency(summary.cash_not_lodged)}</span></>}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="border-0 shadow-sm ring-1 ring-green-100">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-green-50 flex items-center justify-center"><CheckCircle className="w-4 h-4 text-green-500" /></div>
+                <div><p className="text-base font-bold text-green-700">{summary.completed_days}</p><p className="text-[10px] text-gray-500">Days fully lodged</p></div>
+              </CardContent>
+            </Card>
+            <Card className="border-0 shadow-sm ring-1 ring-amber-100">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-amber-50 flex items-center justify-center"><Clock className="w-4 h-4 text-amber-500" /></div>
+                <div><p className="text-base font-bold text-amber-700">{summary.partial_days}</p><p className="text-[10px] text-gray-500">Days part lodged (credit)</p></div>
+              </CardContent>
+            </Card>
+            <Card className="border-0 shadow-sm ring-1 ring-red-100">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-red-50 flex items-center justify-center"><XCircle className="w-4 h-4 text-red-500" /></div>
+                <div><p className="text-base font-bold text-red-700">{summary.not_lodged_days}</p><p className="text-[10px] text-gray-500">Days nothing lodged</p></div>
+              </CardContent>
+            </Card>
+            <Card className="border-0 shadow-sm ring-1 ring-[#D6892E]/20">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-[#D6892E]/10 flex items-center justify-center"><TrendingUp className="w-4 h-4 text-[#D6892E]" /></div>
+                <div><p className="text-base font-bold text-gray-900">{summary.lodgement_rate_pct}%</p><p className="text-[10px] text-gray-500">Collected (lodged + paid later)</p></div>
+              </CardContent>
+            </Card>
           </div>
         )}
 
@@ -310,47 +299,56 @@ export default function LodgementsPage() {
           <div className="flex-1 min-w-[200px] max-w-sm">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <Input className="pl-9 h-9 text-sm" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="Search customer..." />
+              <Input aria-label="Search customer" className="pl-9 h-9 text-sm" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} placeholder="Search customer..." />
             </div>
           </div>
-          <div className="w-40">
+          <div className="w-48">
             <Select value={filterStatus} onValueChange={(v) => { setFilterStatus(v); setPage(1) }}>
               <SelectTrigger className="h-9 text-sm">
-                <SelectValue placeholder="All Status" />
+                <SelectValue placeholder="All sales" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Status</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="partial">Partial</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="outstanding">Outstanding</SelectItem>
+                <SelectItem value="pending">Nothing received</SelectItem>
+                <SelectItem value="partial">Part received</SelectItem>
+                <SelectItem value="completed">Paid &amp; lodged</SelectItem>
+                <SelectItem value="">All sales</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          {(search || filterStatus) && (
-            <Button variant="outline" size="sm" className="h-9" onClick={() => { setSearch(''); setFilterStatus('pending'); setPage(1) }}>Reset</Button>
+          <div>
+            <label htmlFor="lodg-month" className="sr-only">Month</label>
+            <Input id="lodg-month" type="month" className="h-9 w-44 text-sm" value={month} onChange={(e) => { setMonth(e.target.value); setPage(1) }} />
+          </div>
+          {filtersOn && (
+            <Button variant="outline" size="sm" className="h-9" onClick={() => { setSearch(''); setFilterStatus('outstanding'); setMonth(''); setPage(1) }}>Reset</Button>
           )}
         </div>
 
-        {/* ── Sales for Lodgement ─────────────────────────────────────────── */}
+        {/* ── Sales ─────────────────────────────────────────────────────── */}
         <Card className="border-0 shadow-sm ring-1 ring-gray-100">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
               <Landmark className="w-4 h-4 text-gray-400" />
-              Sales Records for Lodgement
+              Sales and lodgements
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {isLoading ? (
+            {isLoading || !businessUnit ? (
               <div className="flex items-center justify-center py-20">
                 <Loader2 className="w-8 h-8 animate-spin text-[#D6892E]" />
                 <span className="ml-3 text-gray-500">Loading lodgement records...</span>
               </div>
             ) : sales.length === 0 ? (
               <div className="text-center py-20">
-                <Landmark className="w-14 h-14 mx-auto mb-4 text-gray-200" />
-                <p className="text-lg font-medium text-gray-600">No sales found</p>
+                <CheckCircle className="w-14 h-14 mx-auto mb-4 text-gray-200" />
+                <p className="text-lg font-medium text-gray-600">
+                  {filterStatus === 'outstanding' && !search ? 'Nothing outstanding' : 'No sales found'}
+                </p>
                 <p className="text-sm text-gray-400 mt-1">
-                  {search || filterStatus ? 'Try adjusting your filters.' : 'Sales records will appear here once customer sales are recorded.'}
+                  {filterStatus === 'outstanding' && !search
+                    ? 'Every sale here was lodged on the day or paid for later.'
+                    : 'Try adjusting your filters.'}
                 </p>
               </div>
             ) : (
@@ -361,8 +359,9 @@ export default function LodgementsPage() {
                       <TableRow>
                         <TableHead>Date</TableHead>
                         <TableHead>Customer</TableHead>
-                        <TableHead className="text-right">Sales Amount</TableHead>
-                        <TableHead className="text-right">Lodged</TableHead>
+                        <TableHead className="text-right">Sale</TableHead>
+                        <TableHead className="text-right">Lodged on the day</TableHead>
+                        <TableHead className="text-right">Paid later</TableHead>
                         <TableHead className="text-right">Outstanding</TableHead>
                         <TableHead className="text-center">Status</TableHead>
                         <TableHead className="text-right">Action</TableHead>
@@ -374,26 +373,39 @@ export default function LodgementsPage() {
                           <TableCell>
                             <div className="flex items-center gap-1.5">
                               <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                              <span className="text-sm">{formatDate(sale.date)}</span>
+                              <span className="text-sm whitespace-nowrap">{formatDate(sale.date)}</span>
                             </div>
                           </TableCell>
                           <TableCell>
                             <div>
-                              <p className="font-medium text-gray-900 text-sm">{sale.customer_name}</p>
+                              {sale.customer_id
+                                ? <Link href={`/finance/receivables/debtors/${sale.customer_id}`} className="font-medium text-gray-900 text-sm hover:text-[#780E20] hover:underline">{sale.customer_name}</Link>
+                                : <p className="font-medium text-gray-900 text-sm">{sale.customer_name}</p>}
+                              {sale.sale_type === 'inter_unit' && <Badge variant="outline" className="ml-1.5 text-[10px] px-1.5 py-0">Other unit</Badge>}
                               {sale.customer_phone && (
                                 <p className="text-xs text-gray-400 mt-0.5">{sale.customer_phone}</p>
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="text-right font-semibold text-sm">
+                          <TableCell className="text-right font-semibold text-sm tabular-nums">
                             {formatCurrency(sale.total_amount)}
                           </TableCell>
-                          <TableCell className="text-right text-sm text-[#164E20] font-medium">
+                          <TableCell className="text-right text-sm tabular-nums text-[#164E20] font-medium">
                             {sale.already_lodged > 0 ? formatCurrency(sale.already_lodged) : <span className="text-gray-300">—</span>}
                           </TableCell>
-                          <TableCell className="text-right text-sm">
+                          <TableCell className="text-right text-sm tabular-nums text-blue-700">
+                            {sale.settled > 0 ? formatCurrency(sale.settled) : <span className="text-gray-300">—</span>}
+                          </TableCell>
+                          <TableCell className="text-right text-sm tabular-nums">
                             {sale.outstanding > 0 ? (
-                              <span className="font-semibold text-red-600">{formatCurrency(sale.outstanding)}</span>
+                              <div>
+                                <span className="font-semibold text-red-600">{formatCurrency(sale.outstanding)}</span>
+                                <p className="text-[11px] text-gray-400 whitespace-nowrap">
+                                  {sale.customer_owes > 0 && sale.cash_not_lodged > 0
+                                    ? `owes ${formatCurrency(sale.customer_owes)} · not banked ${formatCurrency(sale.cash_not_lodged)}`
+                                    : sale.cash_not_lodged > 0 ? 'cash taken, not banked' : 'customer owes'}
+                                </p>
+                              </div>
                             ) : (
                               <span className="text-gray-300">—</span>
                             )}
@@ -402,12 +414,18 @@ export default function LodgementsPage() {
                             {statusBadge(sale.payment_status)}
                           </TableCell>
                           <TableCell className="text-right">
-                            {sale.outstanding > 0 && (
-                              <Button variant="outline" size="sm" onClick={() => openLodgementDialog(sale)}>
-                                <Plus className="w-3.5 h-3.5 mr-1.5" />
-                                Record Lodgement
-                              </Button>
-                            )}
+                            <div className="flex justify-end gap-1.5">
+                              {sale.customer_owes > 0 && sale.customer_id && (
+                                <Button variant="outline" size="sm" onClick={() => openPayment(sale)}>
+                                  <Wallet className="w-3.5 h-3.5 mr-1.5" />Record payment
+                                </Button>
+                              )}
+                              {sale.cash_not_lodged > 0 && (
+                                <Button variant="outline" size="sm" onClick={() => openDayDialog(sale.date, String(sale.cash_not_lodged))}>
+                                  <Landmark className="w-3.5 h-3.5 mr-1.5" />Record deposit
+                                </Button>
+                              )}
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -423,71 +441,61 @@ export default function LodgementsPage() {
         </Card>
       </div>
 
-      {/* ── Create Lodgement Dialog ──────────────────────────────────────── */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      {/* ── Customer payment dialog ──────────────────────────────────────── */}
+      <Dialog open={!!paySale} onOpenChange={(o) => !o && setPaySale(null)}>
         <DialogContent className="max-w-md !p-0 overflow-hidden">
           <div className="px-7 pt-7 pb-5 border-b border-gray-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#D6892E]/10 flex items-center justify-center"><Landmark className="w-5 h-5 text-[#D6892E]" /></div>
-              <div><h2 className="text-lg font-semibold text-gray-900">Record Lodgement</h2><p className="text-sm text-gray-400">Bank deposit for sale</p></div>
+              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center"><Wallet className="w-5 h-5 text-blue-600" /></div>
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">Record customer payment</h2>
+                <p className="text-sm text-gray-400">Money paid later for a credit sale</p>
+              </div>
             </div>
           </div>
-          {selectedSale && (
-            <div className="px-7 py-5 space-y-4 max-h-[60vh] overflow-y-auto">
-              {/* Sale Info */}
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 space-y-1.5">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Customer</span>
-                  <span className="font-bold text-gray-900">{selectedSale.customer_name}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Sales Date</span>
-                  <span className="font-semibold text-gray-700">{formatDate(selectedSale.date)}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Business Unit</span>
-                  <span className="font-semibold text-gray-700">{selectedSale.business_unit_name}</span>
-                </div>
-                <div className="flex justify-between text-sm border-t border-gray-200 pt-1.5">
-                  <span className="text-gray-500">Sales Amount</span>
-                  <span className="font-bold text-gray-900">{formatCurrency(selectedSale.total_amount)}</span>
-                </div>
-                {selectedSale.already_lodged > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">Already Lodged</span>
-                    <span className="font-semibold text-[#164E20]">{formatCurrency(selectedSale.already_lodged)}</span>
-                  </div>
+          {paySale && (
+            <div className="px-7 py-5 space-y-4">
+              <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 space-y-1.5 text-sm">
+                <div className="flex justify-between"><span className="text-gray-500">Customer</span><span className="font-bold text-gray-900">{paySale.customer_name}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Sale of</span><span className="font-semibold text-gray-700">{formatDate(paySale.date)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Sale</span><span className="font-semibold text-gray-700">{formatCurrency(paySale.total_amount)}</span></div>
+                {paySale.settled > 0 && (
+                  <div className="flex justify-between"><span className="text-gray-500">Paid already</span><span className="font-semibold text-blue-700">{formatCurrency(paySale.settled)}</span></div>
                 )}
-                <div className="flex justify-between text-sm border-t border-gray-200 pt-1.5">
-                  <span className="font-medium text-gray-700">Outstanding</span>
-                  <span className="font-bold text-[#D6892E]">{formatCurrency(selectedSale.outstanding)}</span>
+                <div className="flex justify-between border-t border-gray-200 pt-1.5"><span className="font-medium text-gray-700">Owed</span><span className="font-bold text-red-600">{formatCurrency(paySale.customer_owes)}</span></div>
+              </div>
+              <div>
+                <label htmlFor="pay-amount" className="block text-sm font-medium text-gray-700 mb-1">Amount paid <span className="text-red-400">*</span></label>
+                <Input id="pay-amount" type="number" value={payAmount} onChange={e => setPayAmount(e.target.value)} placeholder="0.00" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="pay-date" className="block text-sm font-medium text-gray-700 mb-1">Date paid <span className="text-red-400">*</span></label>
+                  <Input id="pay-date" type="date" value={payDate} max={todayISO()} onChange={e => setPayDate(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="pay-ref" className="block text-sm font-medium text-gray-700 mb-1">Teller / reference</label>
+                  <Input id="pay-ref" value={payRef} onChange={e => setPayRef(e.target.value)} />
                 </div>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Deposit Amount <span className="text-red-400">*</span></label>
-                <Input type="number" value={formDeposit} onChange={e => setFormDeposit(e.target.value)} placeholder="0.00" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Lodgement Date <span className="text-red-400">*</span></label>
-                <Input type="date" value={formLodgementDate} onChange={e => setFormLodgementDate(e.target.value)} />
-              </div>
+              <p className="text-[11px] text-gray-400">It clears this sale first; anything over goes to the customer&apos;s oldest unpaid sales.</p>
             </div>
           )}
-          <div className="px-7 py-4 bg-gray-50/80 rounded-b-2xl flex justify-end gap-3 border-t border-gray-100">
-            <Button variant="outline" className="rounded-xl" onClick={() => setDialogOpen(false)} disabled={submitting}>Cancel</Button>
-            <Button className="rounded-xl" onClick={handleSubmit} loading={submitting} disabled={!formDeposit || !formLodgementDate}>Save Lodgement</Button>
+          <div className="px-7 py-4 bg-gray-50/80 flex justify-end gap-3 border-t border-gray-100">
+            <Button variant="outline" onClick={() => setPaySale(null)} disabled={submitting}>Cancel</Button>
+            <Button onClick={submitPayment} loading={submitting} disabled={!Number(payAmount) || !payDate}>Save payment</Button>
           </div>
         </DialogContent>
       </Dialog>
+
       {/* ── Whole-day deposit dialog ─────────────────────────────────────── */}
       <Dialog open={dayOpen} onOpenChange={setDayOpen}>
         <DialogContent className="max-w-md !p-0 overflow-hidden">
           <div className="px-7 pt-7 pb-5 border-b border-gray-100">
             <h2 className="text-lg font-semibold text-gray-900">Record Day Deposit</h2>
             <p className="text-sm text-gray-400">
-              One bank deposit for a whole day&apos;s sales. It is reconciled against all customer
-              sales that day — company-truck fuel and inter-unit sales are not expected at the bank.
+              One bank deposit for a whole day&apos;s cash sales. It is reconciled against all sales
+              that day — company-truck fuel is not expected at the bank.
             </p>
           </div>
           <div className="px-7 py-5 space-y-4">
