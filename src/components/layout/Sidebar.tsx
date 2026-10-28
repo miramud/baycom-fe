@@ -765,13 +765,63 @@ interface SidebarProps {
   collapsed: boolean
 }
 
+type NavSection = { title: string; items: NavItem[] }
+
+const MAIN_MENU: NavSection = {
+  title: 'MAIN MENU',
+  items: [{ label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard }],
+}
+
+const matchesPath = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(href + '/')
+
+// The one link to highlight: the longest href that matches the current path,
+// so /operations/peddling/ago/lodgements lights up Lodgements, not Daily Sales.
+const findActiveHref = (sections: NavSection[], pathname: string) => {
+  let best = ''
+  const visit = (item: NavItem) => {
+    if (matchesPath(pathname, item.href) && item.href.length > best.length) best = item.href
+    item.children?.forEach(visit)
+  }
+  sections.forEach(section => section.items.forEach(visit))
+  return best
+}
+
+const containsHref = (item: NavItem, href: string): boolean =>
+  !!item.children?.some(child => child.href === href || containsHref(child, href))
+
+// Ids of the menus that lead to the active link, so they open on navigation
+const findOpenIds = (sections: NavSection[], href: string) => {
+  const ids: string[] = []
+  const visit = (item: NavItem, parentId: string) => {
+    const id = `${parentId}/${item.label}`
+    if (item.children?.length && containsHref(item, href)) {
+      ids.push(id)
+      item.children.forEach(child => visit(child, id))
+    }
+  }
+  sections.forEach(section => section.items.forEach(item => visit(item, section.title)))
+  return ids
+}
+
+const firstLink = (item: NavItem): string =>
+  item.children?.length ? firstLink(item.children[0]) : item.href
+
+function NavBadge({ value }: { value?: string }) {
+  if (!value || value === '0') return null
+  return (
+    <span className="ml-auto rounded-full bg-[#780E20]/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#780E20]">
+      {value}
+    </span>
+  )
+}
+
 export function Sidebar({ collapsed }: SidebarProps) {
   const pathname = usePathname()
   const { user } = useAuthStore()
   const { stations } = useStation()
-  const [expandedItems, setExpandedItems] = useState<string[]>([])
-  const [expandedSections, setExpandedSections] = useState<string[]>([])
-  const activeItemRef = useRef<HTMLDivElement>(null)
+  const [openIds, setOpenIds] = useState<string[]>([])
+  const activeLinkRef = useRef<HTMLAnchorElement>(null)
 
   const userRole = useMemo(() => {
     if (!user) return undefined
@@ -780,168 +830,130 @@ export function Sidebar({ collapsed }: SidebarProps) {
     return 'admin'
   }, [user])
 
-  const filteredNavigationSections = useMemo(() => {
-    const sections = getNavigationSections(stations)
+  const sections = useMemo<NavSection[]>(() => {
     const userBusinessUnits = user?.accessible_business_units_details
     const hasAllAccess = user?.has_all_unit_access
-    return filterNavigationSections(sections, userRole, userBusinessUnits, hasAllAccess)
+    return [
+      MAIN_MENU,
+      ...filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess),
+    ]
   }, [userRole, stations.length, user?.accessible_business_units_details, user?.has_all_unit_access])
 
-  const toggleExpanded = (href: string) => {
-    setExpandedItems(prev =>
-      prev.includes(href) ? prev.filter(item => item !== href) : [...prev, href]
-    )
-  }
+  const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])
 
-  const toggleSection = (sectionTitle: string) => {
-    setExpandedSections(prev =>
-      prev.includes(sectionTitle) ? prev.filter(s => s !== sectionTitle) : [...prev, sectionTitle]
-    )
-  }
-
-  // FIX: Recursively expand all parent menus and sections that contain the current active page
+  // Open the menus leading to the current page, then bring its link into view
   useEffect(() => {
-    const toExpand: string[] = []
-    const sectionsToExpand: string[] = []
+    setOpenIds(findOpenIds(sections, activeHref))
+    const timer = setTimeout(() => {
+      activeLinkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }, 60)
+    return () => clearTimeout(timer)
+  }, [sections, activeHref])
 
-    // Recursive function to check if an item or its descendants are active
-    const checkAndExpandActive = (item: NavItem): boolean => {
-      // Check if this item's href matches the current path
-      const isDirectMatch = pathname === item.href || pathname.startsWith(item.href + '/')
+  const toggle = (id: string) =>
+    setOpenIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
 
-      if (item.children && item.children.length > 0) {
-        // Check if any child (recursively) is active
-        const hasActiveChild = item.children.some(child => checkAndExpandActive(child))
+  // Links below the top level: plain text on a vertical guide line
+  const renderSubItem = (item: NavItem, parentId: string) => {
+    const id = `${parentId}/${item.label}`
+    const hasChildren = !!item.children?.length
 
-        // If this item has an active child, expand it
-        if (hasActiveChild) {
-          toExpand.push(item.href)
-          return true
-        }
-      }
-
-      return isDirectMatch
-    }
-
-    // Check all navigation items and auto-expand sections with active items
-    filteredNavigationSections.forEach((section: { title: string; items: NavItem[] }) => {
-      const hasActiveItem = section.items.some((item: NavItem) => checkAndExpandActive(item))
-      if (hasActiveItem) {
-        sectionsToExpand.push(section.title)
-      }
-    })
-
-    // Update expanded items
-    setExpandedItems(prev => {
-      const sortedPrev = [...prev].sort()
-      const sortedNew = [...toExpand].sort()
-      if (sortedPrev.length !== sortedNew.length || !sortedPrev.every((item, i) => item === sortedNew[i])) {
-        return toExpand
-      }
-      return prev
-    })
-
-    // Update expanded sections
-    setExpandedSections(prev => {
-      const sortedPrev = [...prev].sort()
-      const sortedNew = [...sectionsToExpand].sort()
-      if (sortedPrev.length !== sortedNew.length || !sortedPrev.every((item, i) => item === sortedNew[i])) {
-        return sectionsToExpand
-      }
-      return prev
-    })
-  }, [pathname, filteredNavigationSections])
-
-  // Auto-scroll active item into view
-  useEffect(() => {
-    if (activeItemRef.current) {
-      activeItemRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      })
-    }
-  }, [pathname])
-
-  const renderNavItem = (item: NavItem, depth = 0, keyPrefix = '') => {
-    const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
-    const hasChildren = item.children && item.children.length > 0
-    const isExpanded = expandedItems.includes(item.href)
-    const Icon = item.icon
-    const uniqueKey = keyPrefix ? `${keyPrefix}-${item.href}` : item.href
-
-    return (
-      <div key={uniqueKey}>
-        <div
-          ref={isActive ? activeItemRef : null}
-          className={cn(
-            'relative flex items-center group cursor-pointer transition-all duration-200',
-            depth === 0 ? 'mx-2 mb-1' : 'ml-6 mr-2 mb-0.5',
-            collapsed && depth === 0 ? 'justify-center' : 'justify-between'
-          )}
-          onClick={() => hasChildren ? toggleExpanded(item.href) : null}
-        >
-          <Link
-            href={hasChildren ? '#' : item.href}
+    if (hasChildren) {
+      const isOpen = openIds.includes(id)
+      const inPath = containsHref(item, activeHref)
+      return (
+        <div key={id}>
+          <button
+            type="button"
+            onClick={() => toggle(id)}
             className={cn(
-              'relative flex items-center w-full rounded-lg transition-all duration-200',
-              isActive
-                ? `bg-gradient-to-r ${item.color || 'from-[#780E20] to-[#9a1a30]'} text-white shadow-md`
-                : 'text-slate-700 hover:bg-slate-100',
-              depth === 0 ? 'px-3 py-2.5' : 'px-3 py-2',
+              'flex w-full items-center gap-2 py-1.5 pl-4 pr-2 text-left text-[13px] transition-colors',
+              inPath ? 'font-medium text-slate-900' : 'text-slate-600 hover:text-slate-900'
             )}
-            onClick={(e) => hasChildren && e.preventDefault()}
           >
-            <div className={cn(
-              'flex items-center justify-center rounded-md transition-all flex-shrink-0',
-              isActive
-                ? 'bg-white/20 text-white'
-                : 'bg-slate-100 text-slate-600',
-              depth === 0 ? 'w-9 h-9' : 'w-7 h-7',
-              collapsed && depth === 0 ? 'mr-0' : depth > 0 ? 'mr-2.5' : 'mr-3'
-            )}>
-              <Icon className={cn(
-                depth === 0 ? 'w-5 h-5' : 'w-4 h-4',
-              )} />
-            </div>
-
-            {(!collapsed || depth > 0) && (
-              <div className="flex items-center justify-between flex-1 min-w-0">
-                <span className={cn(
-                  'truncate font-medium',
-                  depth === 0 ? 'text-sm' : 'text-xs',
-                )}>{item.label}</span>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  {item.badge && (
-                    <span className={cn(
-                      'bg-red-500 text-white font-bold rounded-full text-center',
-                      depth > 0 ? 'text-[10px] px-1.5 py-0.5 min-w-[18px]' : 'text-xs px-2 py-0.5'
-                    )}>
-                      {item.badge}
-                    </span>
-                  )}
-                  {hasChildren && (
-                    <ChevronDown className={cn(
-                      'transition-transform duration-200',
-                      depth === 0 ? 'w-4 h-4' : 'w-3.5 h-3.5',
-                      isExpanded && 'rotate-180',
-                      isActive ? 'text-white/80' : 'text-slate-400'
-                    )} />
-                  )}
-                </div>
-              </div>
-            )}
-          </Link>
-
-          {collapsed && depth === 0 && (
-            <div className="absolute left-full ml-2 px-2 py-1.5 bg-slate-900 text-white text-xs rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 whitespace-nowrap shadow-lg">
-              {item.label}
+            <span className="flex-1 truncate">{item.label}</span>
+            <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200', isOpen && 'rotate-180')} />
+          </button>
+          {isOpen && (
+            <div className="mb-1 ml-4 border-l border-slate-200">
+              {item.children!.map(child => renderSubItem(child, id))}
             </div>
           )}
         </div>
+      )
+    }
 
-        {hasChildren && isExpanded && !collapsed && (
-          <div className="pl-4 mt-1 mb-2 space-y-0.5">
-            {item.children?.map((child, idx) => renderNavItem(child, depth + 1, `${uniqueKey}-${idx}`))}
+    const isActive = item.href === activeHref
+    return (
+      <Link
+        key={id}
+        href={item.href}
+        ref={isActive ? activeLinkRef : undefined}
+        className={cn(
+          'relative flex items-center gap-2 py-1.5 pl-4 pr-2 text-[13px] transition-colors',
+          isActive ? 'font-medium text-[#780E20]' : 'text-slate-500 hover:text-slate-900'
+        )}
+      >
+        {isActive && <span className="absolute -left-px top-1 bottom-1 w-0.5 rounded-full bg-[#780E20]" />}
+        <span className="flex-1 truncate">{item.label}</span>
+        <NavBadge value={item.badge} />
+      </Link>
+    )
+  }
+
+  // Top-level rows: icon + label, grey pill when the current page is inside
+  const renderTopItem = (item: NavItem, sectionTitle: string) => {
+    const id = `${sectionTitle}/${item.label}`
+    const hasChildren = !!item.children?.length
+    const isOpen = openIds.includes(id)
+    const inPath = item.href === activeHref || containsHref(item, activeHref)
+    const Icon = item.icon
+
+    const rowClass = cn(
+      'group flex h-9 w-full items-center gap-2.5 rounded-md text-[13.5px] transition-colors',
+      collapsed ? 'justify-center px-0' : 'px-3',
+      inPath
+        ? 'bg-slate-100 font-semibold text-slate-900'
+        : 'font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+    )
+    const icon = (
+      <Icon
+        className={cn(
+          'h-4 w-4 shrink-0',
+          inPath ? 'text-[#780E20]' : 'text-slate-500 group-hover:text-slate-700'
+        )}
+      />
+    )
+
+    return (
+      <div key={id}>
+        {hasChildren && !collapsed ? (
+          <button type="button" onClick={() => toggle(id)} className={rowClass}>
+            {icon}
+            <span className="flex-1 truncate text-left">{item.label}</span>
+            <NavBadge value={item.badge} />
+            <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200', isOpen && 'rotate-180')} />
+          </button>
+        ) : (
+          <Link
+            href={collapsed ? firstLink(item) : item.href}
+            ref={!hasChildren && item.href === activeHref ? activeLinkRef : undefined}
+            title={collapsed ? item.label : undefined}
+            className={rowClass}
+          >
+            {icon}
+            {!collapsed && (
+              <>
+                <span className="flex-1 truncate">{item.label}</span>
+                <NavBadge value={item.badge} />
+              </>
+            )}
+          </Link>
+        )}
+
+        {hasChildren && isOpen && !collapsed && (
+          <div className="mb-2 ml-5 mt-1 border-l border-slate-200">
+            {item.children!.map(child => renderSubItem(child, id))}
           </div>
         )}
       </div>
@@ -949,104 +961,60 @@ export function Sidebar({ collapsed }: SidebarProps) {
   }
 
   return (
-    <div className={cn(
-      'relative h-full flex flex-col transition-all duration-300',
-      'bg-white border-r border-slate-200',
-      collapsed ? 'w-20' : 'w-72'
-    )}>
-      <div className="relative h-full flex flex-col">
-        {/* Logo */}
-        <div className={cn(
-          'flex items-center border-b border-slate-200',
-          collapsed ? 'px-3 py-5 justify-center' : 'px-5 py-5'
-        )}>
-          {!collapsed ? (
-            <div className="flex items-center gap-3">
-              <div className="relative w-20 h-20 rounded-lg overflow-hidden shadow-sm">
-                <Image
-                  src="/bayscom-logo.jpg"
-                  alt="Bayscom Energy"
-                  width={80}
-                  height={80}
-                  className="object-cover"
-                />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-slate-900">Bayscom</h1>
-                <p className="text-base text-slate-500 font-medium">Energy ERP</p>
-              </div>
-            </div>
-          ) : (
-            <div className="relative w-16 h-16 rounded-lg overflow-hidden shadow-sm">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom"
-                width={64}
-                height={64}
-                className="object-cover"
-              />
+    <aside
+      className={cn(
+        'relative flex h-full shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-300',
+        collapsed ? 'w-[72px]' : 'w-[260px]'
+      )}
+    >
+      {/* Logo */}
+      <div className={cn('flex h-[72px] shrink-0 items-center border-b border-slate-100', collapsed ? 'justify-center' : 'px-5')}>
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <Image
+            src="/bayscom-logo.jpg"
+            alt="Bayscom Energy"
+            width={36}
+            height={36}
+            className="h-9 w-9 rounded-md object-cover"
+          />
+          {!collapsed && (
+            <div className="leading-tight">
+              <p className="text-[17px] font-bold tracking-tight text-slate-900">
+                Bays<span className="text-[#780E20]">com</span>
+              </p>
+              <p className="text-[11px] font-medium text-slate-400">Energy ERP</p>
             </div>
           )}
-        </div>
+        </Link>
+      </div>
 
-        {/* Dashboard */}
-        <div className={cn('pt-3', collapsed ? 'px-2' : 'px-3')}>
-          {renderNavItem({
-            label: 'Dashboard',
-            href: '/dashboard',
-            icon: LayoutDashboard,
-            color: 'from-[#780E20] to-[#9a1a30]',
-          })}
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 py-2 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent">
-          <div className={cn('space-y-1', collapsed ? 'px-2' : 'px-3')}>
-            {!collapsed && filteredNavigationSections.map((section: { title: string; items: NavItem[] }, idx: number) => {
-              const isSectionExpanded = expandedSections.includes(section.title)
-
-              return (
-                <div key={section.title} className={cn('mt-5', idx === 0 && 'mt-3')}>
-                  <div
-                    className="px-2 mb-2 flex items-center justify-between cursor-pointer group hover:bg-slate-50 rounded py-1.5 transition-colors"
-                    onClick={() => toggleSection(section.title)}
-                  >
-                    <h3 className="text-[10px] font-bold text-[#780E20] uppercase tracking-wider">
-                      {section.title}
-                    </h3>
-                    <ChevronDown className={cn(
-                      'w-3.5 h-3.5 text-[#780E20] transition-transform duration-200',
-                      isSectionExpanded && 'rotate-180'
-                    )} />
-                  </div>
-                  {isSectionExpanded && (
-                    <div className="space-y-0.5">
-                      {section.items.map((item: NavItem, idx: number) => renderNavItem(item as NavItem, 0, `${section.title}-${idx}`))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-
-            {collapsed && filteredNavigationSections.flatMap((s: { title: string; items: NavItem[] }) => s.items).map((item: NavItem, idx: number) => renderNavItem(item as NavItem, 0, `collapsed-${idx}`))}
-          </div>
-        </nav>
-
-        {/* Footer */}
-        {!collapsed && (
-          <div className="p-4 border-t border-slate-200">
-            <div className="rounded-lg bg-gradient-to-r from-emerald-50 to-green-50 border border-emerald-200 p-3">
-              <div className="flex items-center gap-3">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                <div className="flex-1">
-                  <p className="text-xs font-semibold text-slate-800">System Online</p>
-                  <p className="text-[10px] text-slate-600">All services running</p>
-                </div>
-              </div>
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 pb-6 scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent">
+        {sections.map(section => (
+          <div key={section.title}>
+            {collapsed ? (
+              <div className="mx-2 my-3 border-t border-slate-100" />
+            ) : (
+              <p className="px-3 pb-1.5 pt-5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                {section.title}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {section.items.map(item => renderTopItem(item, section.title))}
             </div>
           </div>
-        )}
-      </div>
-    </div>
+        ))}
+      </nav>
+
+      {/* Footer */}
+      {!collapsed && (
+        <div className="shrink-0 border-t border-slate-100 px-5 py-3">
+          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            All services running
+          </div>
+        </div>
+      )}
+    </aside>
   )
 }
