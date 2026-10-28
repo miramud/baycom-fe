@@ -8,6 +8,7 @@ import {
   ShoppingCart,
   TrendingUp,
   LayoutDashboard,
+  Landmark,
   ArrowRight,
 } from 'lucide-react'
 
@@ -35,6 +36,14 @@ const reportTypes = [
     icon: TrendingUp,
     color: '#164E20',
     bgColor: 'bg-[#164E20]/10',
+  },
+  {
+    title: 'Lodgement Reconciliation',
+    description: 'Daily cash sales against bank lodgements per unit, with credit settled later, exceptions and what customers still owe.',
+    href: '/reports/lodgements',
+    icon: Landmark,
+    color: '#D6892E',
+    bgColor: 'bg-[#D6892E]/10',
   },
   {
     title: 'Executive Dashboard',
