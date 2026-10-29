@@ -294,28 +294,6 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         ],
       },
       {
-        label: 'Retail',
-        href: '/operations/retail/lpg',
-        icon: Building2,
-        color: 'from-[#164E20] to-[#1d6629]',
-        children: [
-          {
-            label: 'LPG Retail (Garki)',
-            href: '/operations/retail/lpg',
-            icon: Flame,
-            children: [
-              { label: 'Daily Sales', href: '/operations/retail/lpg', icon: ShoppingCart },
-              { label: 'Lodgements', href: '/operations/retail/lpg/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/retail/lpg/transfers', icon: Repeat },
-              { label: 'Stock Ledger', href: '/operations/retail/lpg/stock-ledger', icon: BookOpen },
-              { label: 'Daily Stock Control', href: '/operations/retail/lpg/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/retail/lpg/monthly', icon: CalendarRange },
-              { label: 'Expenses', href: '/operations/retail/lpg/expenses', icon: DollarSign },
-            ],
-          },
-        ],
-      },
-      {
         label: 'Stations',
         href: '/stations',
         icon: Building2,

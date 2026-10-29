@@ -64,7 +64,7 @@ const PRODUCT_UNITS: Record<string, string> = {
   ago: 'Liters', pms: 'Liters', dpk: 'Liters', lpg: 'Kg', lubricant: 'Liters',
 }
 
-const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading', retail: 'Retail' }
+const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

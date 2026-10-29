@@ -35,7 +35,7 @@ import {
 const PRODUCT_SHORT: Record<string, string> = { ago: 'AGO', pms: 'PMS', dpk: 'DPK', lpg: 'LPG', lubricant: 'Lubricant' }
 const PRODUCT_ICONS: Record<string, typeof Fuel> = { ago: Fuel, pms: Fuel, dpk: Flame, lpg: Flame, lubricant: Droplets }
 const PRODUCT_UNITS: Record<string, string> = { ago: 'Liters', pms: 'Liters', dpk: 'Liters', lpg: 'Kg', lubricant: 'Liters' }
-const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading', retail: 'Retail' }
+const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
