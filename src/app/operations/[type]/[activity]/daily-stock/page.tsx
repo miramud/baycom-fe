@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useOperationParams } from '@/hooks/useOperationParams'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Pagination } from '@/components/ui/Pagination'
 import { useApiList } from '@/hooks/useApiQuery'
 import { useToast } from '@/components/ui/Toast'
 import api from '@/lib/api-client'
@@ -37,9 +38,21 @@ interface ComputedStockRecord {
 
 interface ComputedResponse {
   count: number
+  next: string | null
+  previous: string | null
   date_from: string
   date_to: string
   results: ComputedStockRecord[]
+  /** Over the whole date range, not just this page */
+  summary: {
+    total_records: number
+    total_sales: number
+    total_receipts: number
+    shortages: number
+    overages: number
+    closed_days: number
+    open_days: number
+  }
 }
 
 interface BusinessUnit {
@@ -61,6 +74,9 @@ export default function DailyStockPage() {
 
   const [dateFrom, setDateFrom] = useState(thirtyDaysAgo)
   const [dateTo, setDateTo] = useState(today)
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 25
+  const unit = activity === 'lpg' ? 'kg' : 'L'
 
   // Inline editing state
   const [editingKey, setEditingKey] = useState<string | null>(null)
@@ -76,37 +92,36 @@ export default function DailyStockPage() {
   const businessUnit = buData?.results?.[0]
 
   // Build query params
+  // A new range or unit starts again at page 1
+  useEffect(() => { setPage(1) }, [dateFrom, dateTo, businessUnit?.id])
+
   const queryParams = useMemo(() => {
-    const params: Record<string, string> = { date_from: dateFrom, date_to: dateTo }
+    const params: Record<string, string> = {
+      date_from: dateFrom, date_to: dateTo, page: String(page), page_size: String(PAGE_SIZE),
+    }
     if (businessUnit) params.business_unit = String(businessUnit.id)
     return params
-  }, [dateFrom, dateTo, businessUnit])
+  }, [dateFrom, dateTo, businessUnit, page])
 
   const { data, isLoading, refetch } = useQuery<ComputedResponse>({
-    queryKey: ['daily-stock-computed', activityType, dateFrom, dateTo, businessUnit?.id],
+    queryKey: ['daily-stock-computed', activityType, dateFrom, dateTo, businessUnit?.id, page],
     queryFn: () => api.get('inventory/daily-stock/computed/', queryParams),
     enabled: !!businessUnit,
   })
 
   const records = data?.results || []
 
-  const summary = useMemo(() => {
-    let totalSales = 0
-    let totalReceipts = 0
-    let shortages = 0
-    let overages = 0
-    let closedDays = 0
-    records.forEach((r) => {
-      totalSales += r.sales
-      totalReceipts += r.receipts
-      if (r.variance !== null) {
-        closedDays++
-        if (r.variance > 0) shortages += r.variance
-        else if (r.variance < 0) overages += Math.abs(r.variance)
-      }
-    })
-    return { totalSales, totalReceipts, shortages, overages, closedDays, openDays: records.length - closedDays }
-  }, [records])
+  const totalCount = data?.count ?? 0
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  // The cards cover the whole date range (from the server), not just this page
+  const summary = {
+    totalSales: data?.summary?.total_sales ?? 0,
+    totalReceipts: data?.summary?.total_receipts ?? 0,
+    shortages: data?.summary?.shortages ?? 0,
+    overages: data?.summary?.overages ?? 0,
+    closedDays: data?.summary?.closed_days ?? 0,
+    openDays: data?.summary?.open_days ?? 0,
+  }
 
   const handleEdit = (recordKey: string, field: 'opening' | 'physical', currentValue: number | null) => {
     setEditingKey(recordKey)
@@ -195,7 +210,7 @@ export default function DailyStockPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Total Sales</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">{formatNumber(summary.totalSales)} L</p>
+                  <p className="text-2xl font-bold text-gray-900 mt-1">{formatNumber(summary.totalSales)} {unit}</p>
                 </div>
                 <div className="p-3 bg-blue-50 rounded-lg">
                   <TrendingUp className="w-6 h-6 text-blue-600" />
@@ -209,7 +224,7 @@ export default function DailyStockPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Total Receipts</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">{formatNumber(summary.totalReceipts)} L</p>
+                  <p className="text-2xl font-bold text-gray-900 mt-1">{formatNumber(summary.totalReceipts)} {unit}</p>
                 </div>
                 <div className="p-3 bg-green-50 rounded-lg">
                   <Fuel className="w-6 h-6 text-green-600" />
@@ -223,7 +238,7 @@ export default function DailyStockPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Shortages</p>
-                  <p className="text-2xl font-bold text-red-600 mt-1">{formatNumber(summary.shortages)} L</p>
+                  <p className="text-2xl font-bold text-red-600 mt-1">{formatNumber(summary.shortages)} {unit}</p>
                 </div>
                 <div className="p-3 bg-red-50 rounded-lg">
                   <AlertTriangle className="w-6 h-6 text-red-600" />
@@ -237,7 +252,7 @@ export default function DailyStockPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Closed Days</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">{summary.closedDays} / {records.length}</p>
+                  <p className="text-2xl font-bold text-gray-900 mt-1">{summary.closedDays} / {totalCount}</p>
                 </div>
                 <div className="p-3 bg-purple-50 rounded-lg">
                   <CheckCircle className="w-6 h-6 text-purple-600" />
@@ -382,6 +397,16 @@ export default function DailyStockPage() {
                   </TableBody>
                 </Table>
               </div>
+            )}
+            {totalCount > PAGE_SIZE && (
+              <Pagination
+                className="mt-4"
+                currentPage={page}
+                totalPages={totalPages}
+                totalCount={totalCount}
+                pageSize={PAGE_SIZE}
+                onPageChange={setPage}
+              />
             )}
           </CardContent>
         </Card>
