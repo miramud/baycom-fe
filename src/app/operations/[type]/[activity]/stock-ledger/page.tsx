@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'next/navigation'
+import { useOperationParams } from '@/hooks/useOperationParams'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -74,12 +74,8 @@ const movementBadge = (type: string) => {
 }
 
 export default function StockLedgerPage() {
-  const params = useParams()
-  const type = params.type as string // operation type: peddling, trading, station
-  const activity = params.activity as string // fuel type: ago, pms, dpk, lpg, lubricant
+  const { type, activity, activityType } = useOperationParams()
 
-  // Construct activity type from URL params
-  const activityType = `${activity}_${type}`
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
 
   const [product, setProduct] = useState('')

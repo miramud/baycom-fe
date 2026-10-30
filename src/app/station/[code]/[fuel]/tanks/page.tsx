@@ -85,15 +85,9 @@ export default function TankManagementPage() {
   const fuelUpper = fuelType.toUpperCase()
   const unit = FUEL_UNITS[fuelType.toLowerCase()] || 'L'
 
+  const { isLoading: stationsLoading } = useStation()
   const station = getStationByCode(stationCode)
-
-  // Get station details
-  const { data: stationsData, isLoading: stationsLoading } = useQuery({
-    queryKey: ['stations', stationCode],
-    queryFn: () => stationApi.getStations({ station_code: stationCode }),
-  })
-
-  const stationId = stationsData?.results?.[0]?.id
+  const stationId = station?.id
 
   // Get products using the same hook as products page
   const { data: productsData, isLoading: productsLoading } = useApiList<Product>('products', 'products/', { page_size: 100 })
@@ -101,29 +95,7 @@ export default function TankManagementPage() {
   const products = productsData?.results || []
   const currentProduct = products.find(p => p.code === fuelUpper)
 
-  // Log products for debugging
-  if (typeof window !== 'undefined' && productsData) {
-    console.log('Products Data:', {
-      productsData,
-      products,
-      productsLength: products.length,
-      productCodes: products.map((p: Product) => p.code)
-    })
-  }
-
   const isDataLoading = stationsLoading || productsLoading
-
-  // Debug log
-  if (typeof window !== 'undefined') {
-    console.log('Debug - Tank Page:', {
-      stationCode,
-      fuelUpper,
-      stationId,
-      currentProduct,
-      isDataLoading,
-      productsCount: products.length
-    })
-  }
 
   // Get tanks for this station and product
   const { data: tanksData, isLoading: tanksLoading } = useQuery({
@@ -245,7 +217,7 @@ export default function TankManagementPage() {
 
     if (!stationId) {
       toast.error(`Station not found for code: ${stationCode}`)
-      console.error('Station ID missing:', { stationCode, stationsData })
+      console.error("Station ID missing:", { stationCode })
       return
     }
 
@@ -750,8 +722,8 @@ export default function TankManagementPage() {
             <div className="py-4">
               {detailsTab === 'info' && <TankInfoTab tank={viewingTank} unit={unit} />}
               {detailsTab === 'calibration' && <CalibrationHistoryTab tankId={viewingTank.id} unit={unit} />}
-              {detailsTab === 'receipts' && <StockReceiptsTab tankId={viewingTank.id} unit={unit} />}
-              {detailsTab === 'sales' && <SalesDataTab tankId={viewingTank.id} stationId={stationId} productId={currentProduct?.id} unit={unit} />}
+              {detailsTab === 'receipts' && <StockReceiptsTab businessUnit={station?.business_unit} productId={currentProduct?.id} unit={unit} />}
+              {detailsTab === 'sales' && <SalesDataTab businessUnit={station?.business_unit} productId={currentProduct?.id} unit={unit} />}
               {detailsTab === 'pumps' && <ConnectedPumpsTab stationId={stationId} productId={currentProduct?.id} />}
             </div>
           </DialogContent>
@@ -858,7 +830,7 @@ function TankInfoTab({ tank, unit }: { tank: Tank; unit: string }) {
 function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ['tank-readings', tankId],
-    queryFn: () => stationApi.getTankReadings({ tank: tankId, page_size: 50, ordering: '-date,-time' }),
+    queryFn: () => stationApi.getTankReadings({ tank: tankId, page_size: 500, ordering: '-date,-time' }),
   })
 
   const readings = data?.results || []
@@ -867,9 +839,9 @@ function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string 
 
   return (
     <div className="space-y-4">
-      <h3 className="font-semibold">Recent Calibration Readings</h3>
+      <h3 className="font-semibold">Gauge / dip readings{data?.count ? ` (${formatNumber(data.count)})` : ''}</h3>
       {readings.length === 0 ? (
-        <p className="text-gray-500 text-center py-8">No calibration readings found</p>
+        <p className="text-gray-500 text-center py-8">No readings found</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -877,10 +849,11 @@ function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string 
               <tr className="border-b">
                 <th className="text-left py-2">Date</th>
                 <th className="text-left py-2">Time</th>
-                <th className="text-right py-2">Dip Reading</th>
+                <th className="text-right py-2">{unit === 'kg' ? 'Gauge %' : 'Dip Reading'}</th>
                 <th className="text-right py-2">Volume ({unit})</th>
                 <th className="text-right py-2">Temperature</th>
                 <th className="text-right py-2">Water Level</th>
+                <th className="text-left py-2">Remarks</th>
                 <th className="text-left py-2">Recorded By</th>
               </tr>
             </thead>
@@ -893,6 +866,7 @@ function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string 
                   <td className="py-2 text-right font-medium">{formatNumber(Number(reading.volume))}</td>
                   <td className="py-2 text-right">{reading.temperature || 'N/A'}</td>
                   <td className="py-2 text-right">{reading.water_level}</td>
+                  <td className="py-2 text-xs text-gray-600">{reading.remarks}</td>
                   <td className="py-2">{reading.recorded_by_name}</td>
                 </tr>
               ))}
@@ -905,28 +879,66 @@ function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string 
 }
 
 // Stock Receipts Tab Component
-function StockReceiptsTab({ tankId, unit }: { tankId: number; unit: string }) {
+function StockReceiptsTab({ businessUnit, productId, unit }: { businessUnit?: number; productId?: number; unit: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['tank-receipts', businessUnit, productId],
+    queryFn: () => stationApi.getInventoryBatches({
+      business_unit: businessUnit, product: productId, page_size: 200, ordering: '-received_date',
+    }),
+    enabled: !!businessUnit && !!productId,
+  })
+  const batches = data?.results || []
+
+  if (isLoading) return <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
+
   return (
     <div className="space-y-4">
-      <h3 className="font-semibold">Stock Receipts</h3>
-      <p className="text-gray-500 text-center py-8">
-        Stock receipts tracking coming soon. This will show all product deliveries that were allocated to this tank.
-      </p>
+      <h3 className="font-semibold">Stock received at the station{data?.count ? ` (${formatNumber(data.count)})` : ''}</h3>
+      {batches.length === 0 ? (
+        <p className="text-gray-500 text-center py-8">No receipts found</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="text-left py-2">Date</th>
+                <th className="text-left py-2">Batch</th>
+                <th className="text-left py-2">Supplier</th>
+                <th className="text-right py-2">Received ({unit})</th>
+                <th className="text-right py-2">Cost / {unit}</th>
+                <th className="text-right py-2">Remaining</th>
+              </tr>
+            </thead>
+            <tbody>
+              {batches.map((b) => (
+                <tr key={b.id} className="border-b hover:bg-gray-50">
+                  <td className="py-2">{b.received_date}</td>
+                  <td className="py-2 font-mono text-xs">{b.batch_number}</td>
+                  <td className="py-2">{b.supplier_name}</td>
+                  <td className="py-2 text-right font-medium">{formatNumber(Number(b.quantity_received))}</td>
+                  <td className="py-2 text-right">₦{formatNumber(Number(b.cost_per_unit))}</td>
+                  <td className="py-2 text-right">{formatNumber(Number(b.remaining_quantity))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }
 
 // Sales Data Tab Component
-function SalesDataTab({ tankId, stationId, productId, unit }: { tankId: number; stationId?: number; productId?: number; unit: string }) {
+function SalesDataTab({ businessUnit, productId, unit }: { businessUnit?: number; productId?: number; unit: string }) {
   const { data, isLoading } = useQuery({
-    queryKey: ['pump-readings-for-tank', stationId, productId],
+    queryKey: ['pump-readings-for-tank', businessUnit, productId],
     queryFn: () => stationApi.getPumpReadings({
-      pump__station: stationId,
-      pump__product: productId,
-      page_size: 50,
-      ordering: '-date,-time'
+      business_unit: businessUnit,
+      product: productId,
+      page_size: 100,
+      ordering: '-date,pump_number'
     }),
-    enabled: !!stationId && !!productId,
+    enabled: !!businessUnit && !!productId,
   })
 
   const readings = data?.results || []
@@ -944,22 +956,22 @@ function SalesDataTab({ tankId, stationId, productId, unit }: { tankId: number; 
             <thead>
               <tr className="border-b">
                 <th className="text-left py-2">Date</th>
-                <th className="text-left py-2">Shift</th>
                 <th className="text-left py-2">Pump</th>
+                <th className="text-right py-2">Opening</th>
+                <th className="text-right py-2">Closing</th>
                 <th className="text-right py-2">Volume ({unit})</th>
-                <th className="text-right py-2">Revenue</th>
-                <th className="text-left py-2">Attendant</th>
+                <th className="text-right py-2">Value</th>
               </tr>
             </thead>
             <tbody>
               {readings.map((reading) => (
                 <tr key={reading.id} className="border-b hover:bg-gray-50">
                   <td className="py-2">{reading.date}</td>
-                  <td className="py-2 capitalize">{reading.shift}</td>
                   <td className="py-2">{reading.pump_number}</td>
+                  <td className="py-2 text-right font-mono">{formatNumber(Number(reading.opening_meter))}</td>
+                  <td className="py-2 text-right font-mono">{formatNumber(Number(reading.closing_meter))}</td>
                   <td className="py-2 text-right font-medium">{formatNumber(Number(reading.volume_sold))}</td>
-                  <td className="py-2 text-right text-green-600">₦{formatNumber(Number(reading.revenue))}</td>
-                  <td className="py-2">{reading.attendant_name}</td>
+                  <td className="py-2 text-right text-green-600">₦{formatNumber(Number(reading.total_amount))}</td>
                 </tr>
               ))}
             </tbody>

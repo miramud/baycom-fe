@@ -1,8 +1,9 @@
 'use client'
 
+import { useOperationParams } from '@/hooks/useOperationParams'
+
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -67,10 +68,7 @@ const settleBadge = (s: Transfer['settlement_status']) => {
 }
 
 export default function TransfersPage() {
-  const params = useParams()
-  const type = params.type as string
-  const activity = params.activity as string
-  const activityType = `${activity}_${type}`
+  const { type, activity, activityType } = useOperationParams()
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
   const { addToast } = useToast()
   const [page, setPage] = useState(1)

@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useMemo, useRef } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { useOperationParams } from '@/hooks/useOperationParams'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -84,12 +85,9 @@ interface GlobalProduct {
 }
 
 export default function BuProductsPage() {
-  const params = useParams()
+  const { type, activity, activityType, basePath } = useOperationParams()
   const router = useRouter()
   const { addToast } = useToast()
-  const type = params.type as string
-  const activity = params.activity as string
-  const activityType = `${activity}_${type}`
   const accent = type === 'peddling' ? '#D6892E' : '#780E20'
 
   const productShort = PRODUCT_LABELS[activity] || activity
@@ -145,7 +143,7 @@ export default function BuProductsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => router.push(`/operations/${type}/${activity}`)}
+              onClick={() => router.push(`${basePath}`)}
             >
               <ArrowLeft className="w-4 h-4" />
             </Button>
@@ -283,7 +281,7 @@ export default function BuProductsPage() {
                         return (
                           <TableRow
                             key={row.id}
-                            onClick={() => router.push(`/operations/${type}/${activity}/products/${row.id}`)}
+                            onClick={() => router.push(`${basePath}/products/${row.id}`)}
                             className="cursor-pointer hover:bg-gray-50 transition-colors"
                           >
                             <TableCell className="font-mono text-xs text-gray-500">{row.product_code}</TableCell>

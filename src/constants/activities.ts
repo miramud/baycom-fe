@@ -16,6 +16,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   lpg_peddling: 'LPG Peddling',
   lpg_trading: 'LPG Trading',
   lpg_station: 'LPG Station',
+  lpg_retail: 'LPG Retail (Garki)',
+  lpg_mega: 'LPG Mega Station (Kuchikau)',
   lubricant_peddling: 'Lubricant Peddling',
   lubricant_trading: 'Lubricant Trading',
   lubricant_station: 'Lubricant Station',

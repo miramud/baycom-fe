@@ -1,7 +1,8 @@
 'use client'
 
+import { useOperationParams } from '@/hooks/useOperationParams'
+
 import { useState, useEffect, useMemo } from 'react'
-import { useParams } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -131,10 +132,7 @@ interface OpeningStockResponse {
 // ── Page Component ───────────────────────────────────────────────────────────
 
 export default function OperationsActivityPage() {
-  const params = useParams()
-  const type = params.type as string
-  const activity = params.activity as string
-  const activityType = `${activity}_${type}`
+  const { type, activity, activityType, basePath } = useOperationParams()
 
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -554,7 +552,7 @@ export default function OperationsActivityPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Link href={`/operations/${type}/${activity}/products`}>
+            <Link href={`${basePath}/products`}>
               <Button variant="outline">
                 <Package className="w-4 h-4 mr-2" />
                 Products
@@ -1007,7 +1005,7 @@ export default function OperationsActivityPage() {
                           <TableRow key={entry.id} className={isToday(entry.date) ? 'bg-amber-50/30' : ''}>
                             <TableCell>
                               <Link
-                                href={`/operations/${type}/${activity}/day/${entry.id}`}
+                                href={`${basePath}/day/${entry.id}`}
                                 className="flex items-center gap-1.5 hover:underline underline-offset-2 decoration-dotted"
                                 style={{ color: accent }}
                               >

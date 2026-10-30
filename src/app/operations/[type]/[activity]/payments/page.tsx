@@ -1,7 +1,8 @@
 'use client'
 
+import { useOperationParams } from '@/hooks/useOperationParams'
+
 import { useState, useMemo } from 'react'
-import { useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -49,12 +50,8 @@ const emptyForm = {
 }
 
 export default function PaymentsPage() {
-  const params = useParams()
-  const type = params.type as string // operation type: peddling, trading, station
-  const activity = params.activity as string // fuel type: ago, pms, dpk, lpg, lubricant
+  const { type, activity, activityType } = useOperationParams()
 
-  // Construct activity type from URL params
-  const activityType = `${activity}_${type}`
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
 
   const [page, setPage] = useState(1)

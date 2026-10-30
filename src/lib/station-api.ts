@@ -6,6 +6,8 @@ export interface Station {
   business_unit: number
   business_unit_name: string
   business_unit_code: string
+  /** The business unit's sales activity (lpg_retail, lpg_mega…); null until set up */
+  activity_type: string | null
   station_code: string
   station_type: 'retail' | 'mega'
   location_coordinates: string
@@ -73,24 +75,22 @@ export interface TankReading {
   created_at: string
 }
 
+/** A pump's meter reading for a day, on the station's business unit (sales/pump-readings). */
 export interface PumpReading {
   id: number
-  pump: number
+  business_unit: number
+  product: number
   pump_number: string
-  station_code: string
-  product_name: string
-  date: string
-  shift: 'morning' | 'afternoon' | 'night'
   opening_meter: string
   closing_meter: string
   volume_sold: string
   unit_price: string
-  revenue: string
-  attendant_name: string
-  recorded_by: number
-  recorded_by_name: string
+  total_amount: string
+  date: string
+  shift: '' | 'morning' | 'afternoon' | 'night'
   created_at: string
   updated_at: string
+  created_by: number | null
 }
 
 export interface AccessoryItem {
@@ -99,11 +99,16 @@ export interface AccessoryItem {
   station_code: string
   item_type: string
   item_type_display: string
-  current_stock: number
-  min_stock: number
-  reorder_level: number
+  name: string
+  brand: string
+  lot: string
+  label: string
+  current_stock: string
+  min_stock: string
+  reorder_level: string
   is_low_stock: boolean
   unit_price: string
+  cost_price: string | null
   inventory_value: string
   last_restocked: string | null
   created_at: string
@@ -114,13 +119,15 @@ export interface AccessoryTransaction {
   id: number
   accessory_item: number
   accessory_item_type: string
+  accessory_item_label: string
   station_code: string
   date: string
   time: string
   transaction_type: 'sale' | 'return' | 'restock' | 'damage'
   transaction_type_display: string
-  quantity: number
+  quantity: string
   unit_price: string
+  cost_price: string | null
   total_amount: string
   deposit_amount: string
   remarks: string
@@ -219,6 +226,103 @@ export interface InventoryBatch {
   updated_at: string
 }
 
+export interface PumpUsage {
+  pump_number: string
+  readings: number
+  volume: string
+  value: string
+  first: string
+  last: string
+  last_closing_meter: string | null
+}
+
+export interface StationMonth {
+  year: number
+  month: number
+  source_file: string | null
+  carried_forward: boolean
+  imported_at: string | null
+}
+
+export type ReconStatus = 'match' | 'explained' | 'differs' | null
+
+export interface ReconRow {
+  label: string
+  unit: 'kg' | '₦' | ''
+  workbook: number | null
+  system: number | null
+  diff: number | null
+  match: boolean | null
+  status: ReconStatus
+  note: string
+}
+
+export interface ReconSection {
+  key: string
+  title: string
+  rows: ReconRow[]
+}
+
+export interface ReconDay {
+  date: string
+  match?: boolean | null
+  workbook: null | {
+    opening: number; received: number; sold: number; closing: number; price: number; value: number
+    pump_kg: number | null; gauge_pct: number | null; gauge_kg: number | null; overage: number
+    pos: Record<string, number>; cash: number; takings: number; lodged: number | null; remarks: string
+  }
+  system: {
+    opening: number | null; received: number | null; sold: number | null; value: number | null
+    pump_kg: number | null; gauge_pct: number | null; gauge_kg: number | null; lodged: number | null
+    physical: number | null; activity_id: number | null; count_gain?: number | null
+  }
+}
+
+export interface ReconDelivery {
+  day: string; dealer: string; bought: number; cost: number; sold: number; price: number; value: number
+  margin: number | null; paid_flag: boolean | null; cash_short: number; overpaid: number; product_short: number
+  remark: string; workbook_owed: number; where: string; match: boolean
+  system: null | {
+    entry_id: number; customer: string; quantity: number; total: number; amount_paid: number
+    balance: number; profit: number; cost_price: number | null
+  }
+}
+
+export interface ReconAccessory {
+  lot: string; name: string; brand: string; stock: number; cost: number; price: number; sold: number
+  sales_value: number | null; margin: number | null; left: number | null; match: boolean
+  system: null | { item_id: number; sold: number; sales_value: number; left: number | null }
+}
+
+export interface MonthReconciliation {
+  station: { id: number; code: string; name: string; activity_type: string | null }
+  year: number
+  month: number
+  error?: string
+  report: null | {
+    source_file: string; carried_forward: boolean; imported_at: string; title: string | null
+    notes: string[]; prepared_by: string | null; inventory_date: string | null
+  }
+  sections: ReconSection[]
+  days: ReconDay[]
+  deliveries: ReconDelivery[]
+  unmatched_deliveries?: { entry_id: number; day: string; customer: string; quantity: number; total: number }[]
+  accessories: ReconAccessory[]
+  purchases: { day: string | null; description: string; stated_kg: number | null; kg: number; price: number; amount: number; remark: string; where: string }[]
+  expenses: {
+    workbook: { day: string | null; description: string; amount: number; where: string }[]
+    system: { id: number; date: string; category: string; description: string; amount: number }[]
+  }
+  recon_rows: {
+    row: number; product: string; volume: number | null; cost: number | null; purchase_value: number | null
+    supplier: string; sold: number | null; price: number | null; value: number | null; total_value: number | null
+    margin: number | null; short_kg: number | null; short_cash: number | null
+  }[]
+  totals: { compared: number; matched: number; explained: number; differs: number; days_compared: number; days_matched: number }
+  /** Every non-empty cell of every sheet: {sheet: [[row, {column: value}], …]} (with ?sheets=1) */
+  sheets?: Record<string, [number, Record<string, string | number | boolean>][]>
+}
+
 export interface PaginatedResponse<T> {
   count: number
   next: string | null
@@ -246,9 +350,27 @@ export const stationApi = {
     return apiClient.get(`/stations/${id}/dashboard/`)
   },
 
+  // Month reconciliation: the imported workbook against the system
+  getMonthReports: async (id: number): Promise<StationMonth[]> => {
+    return apiClient.get(`/stations/${id}/month-reports/`)
+  },
+
+  getMonthReconciliation: async (
+    id: number, year: number, month: number, withSheets = false,
+  ): Promise<MonthReconciliation> => {
+    return apiClient.get(`/stations/${id}/month-reconciliation/`, {
+      params: { year, month, ...(withSheets ? { sheets: 1 } : {}) },
+    })
+  },
+
   // Pumps
   getPumps: async (params?: Record<string, any>): Promise<PaginatedResponse<Pump>> => {
     return apiClient.get('/pumps/', { params })
+  },
+
+  /** Per pump: readings, quantity and value dispensed, first/last day, last closing meter. */
+  getPumpUsage: async (stationId: number, params?: { date_from?: string; date_to?: string }): Promise<PumpUsage[]> => {
+    return apiClient.get('/pumps/usage/', { params: { station: stationId, ...params } })
   },
 
   getPump: async (id: number): Promise<Pump> => {

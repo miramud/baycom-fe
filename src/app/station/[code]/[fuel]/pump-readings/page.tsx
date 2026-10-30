@@ -1,1101 +1,473 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import Papa from 'papaparse'
+import { toast } from 'sonner'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useStation } from '@/contexts/StationContext'
-import stationApi, { type PumpReading, type Pump } from '@/lib/station-api'
-import {
-  Fuel,
-  Flame,
-  Droplets,
-  Plus,
-  Calendar,
-  Activity,
-  TrendingUp,
-  Edit,
-  Trash2,
-  Loader2,
-  Upload,
-  Download,
-  X,
-} from 'lucide-react'
-import { toast } from 'sonner'
-import Papa from 'papaparse'
+import stationApi, { type PumpReading } from '@/lib/station-api'
+import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { Activity, Download, Edit, Flame, Fuel, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 
-const FUEL_ICONS: Record<string, any> = {
-  pms: Fuel,
-  ago: Fuel,
-  lpg: Flame,
-  dpk: Droplets,
+const FUEL_UNITS: Record<string, string> = { pms: 'L', ago: 'L', lpg: 'kg', dpk: 'L' }
+
+const thisMonth = () => new Date().toISOString().slice(0, 7)
+const monthBounds = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number)
+  const last = new Date(y, m, 0).getDate()
+  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, '0')}`, days: last }
 }
 
-const FUEL_NAMES: Record<string, string> = {
-  pms: 'PMS (Petrol)',
-  ago: 'AGO (Diesel)',
-  lpg: 'LPG (Gas)',
-  dpk: 'DPK (Kerosene)',
+interface ReadingForm {
+  pump_number: string
+  date: string
+  opening_meter: string
+  closing_meter: string
+  unit_price: string
 }
 
-const FUEL_COLORS: Record<string, string> = {
-  pms: 'from-[#164E20] to-[#1a5f28]',
-  ago: 'from-[#D6892E] to-[#c47a24]',
-  lpg: 'from-[#3b82f6] to-[#2563eb]',
-  dpk: 'from-[#780E20] to-[#9a1a30]',
-}
-
-const FUEL_UNITS: Record<string, string> = {
-  pms: 'L',
-  ago: 'L',
-  lpg: 'Kg',
-  dpk: 'L',
-}
-
-const SHIFTS = [
-  { value: 'morning', label: 'Morning Shift', time: '6:00 AM - 2:00 PM' },
-  { value: 'afternoon', label: 'Afternoon Shift', time: '2:00 PM - 10:00 PM' },
-  { value: 'night', label: 'Night Shift', time: '10:00 PM - 6:00 AM' },
-]
-
+/**
+ * Daily pump readings, laid out like the DAILY SALES sheet: a row per day,
+ * opening / closing / difference for each pump, the day's quantity, price and
+ * value. Readings live on the station's business unit and name their pump.
+ */
 export default function PumpReadingsPage() {
   const params = useParams()
-  const queryClient = useQueryClient()
-  const { getStationByCode } = useStation()
-  const [showForm, setShowForm] = useState(false)
-  const [editingReading, setEditingReading] = useState<PumpReading | null>(null)
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
-  const [showUploadDialog, setShowUploadDialog] = useState(false)
-  const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily')
-
-  // Initialize current week
-  const getCurrentWeek = () => {
-    const today = new Date()
-    const year = today.getFullYear()
-    const onejan = new Date(year, 0, 1)
-    const weekNum = Math.ceil((((today.getTime() - onejan.getTime()) / 86400000) + onejan.getDay() + 1) / 7)
-    return `${year}-W${weekNum.toString().padStart(2, '0')}`
-  }
-
-  const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek())
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7))
-  const [uploadFile, setUploadFile] = useState<File | null>(null)
-  const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 })
-  const [isUploading, setIsUploading] = useState(false)
-
-  const stationCode = params.code as string
-  const fuelType = params.fuel as string
-
+  const qc = useQueryClient()
+  const { getStationByCode, isLoading: stationLoading } = useStation()
+  const stationCode = String(params.code)
+  const fuel = String(params.fuel).toLowerCase()
+  const fuelUpper = fuel.toUpperCase()
+  const unit = FUEL_UNITS[fuel] || 'L'
   const station = getStationByCode(stationCode)
-  const FuelIcon = FUEL_ICONS[fuelType.toLowerCase()] || Fuel
-  const fuelName = FUEL_NAMES[fuelType.toLowerCase()] || fuelType.toUpperCase()
-  const fuelColor = FUEL_COLORS[fuelType.toLowerCase()] || 'from-gray-600 to-gray-700'
-  const unit = FUEL_UNITS[fuelType.toLowerCase()] || 'L'
+  const FuelIcon = fuel === 'lpg' ? Flame : Fuel
 
-  // Get station details to get station ID
-  const { data: stationsData } = useQuery({
-    queryKey: ['stations', stationCode],
-    queryFn: () => stationApi.getStations({ station_code: stationCode }),
+  const [month, setMonth] = useState<string | null>(null)
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<PumpReading | null>(null)
+  const [form, setForm] = useState<ReadingForm>({ pump_number: '', date: '', opening_meter: '', closing_meter: '', unit_price: '' })
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null)
+
+  const { data: productsData } = useQuery({
+    queryKey: ['products'],
+    queryFn: () => stationApi.getProducts({ page_size: 100 }),
   })
+  const product = productsData?.results?.find(p => p.code?.toUpperCase() === fuelUpper)
 
-  const stationId = stationsData?.results?.[0]?.id
-
-  // Get pumps for this station and fuel type
   const { data: pumpsData } = useQuery({
-    queryKey: ['pumps', stationId, fuelType],
-    queryFn: () => stationApi.getPumps({ station: stationId, product__code: fuelType.toUpperCase() }),
-    enabled: !!stationId,
+    queryKey: ['pumps', station?.id, fuelUpper],
+    queryFn: () => stationApi.getPumps({ station: station!.id, product__code: fuelUpper, page_size: 100 }),
+    enabled: !!station,
   })
+  const pumps = useMemo(
+    () => [...(pumpsData?.results ?? [])].sort((a, b) => a.pump_number.localeCompare(b.pump_number)),
+    [pumpsData],
+  )
 
-  // Mock pumps for demonstration
-  const mockPumpsData: Pump[] = pumpsData?.results?.length ? pumpsData.results : [
-    {
-      id: 1,
-      station: stationId || 1,
-      station_code: stationCode.toUpperCase(),
-      product: 1,
-      product_name: fuelName,
-      product_code: fuelType.toUpperCase(),
-      pump_number: 'Pump 1',
-      nozzle_count: 2,
-      current_meter_reading: '835132.00',
-      status: 'active',
-      last_calibrated: '2025-01-15',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: 2,
-      station: stationId || 1,
-      station_code: stationCode.toUpperCase(),
-      product: 1,
-      product_name: fuelName,
-      product_code: fuelType.toUpperCase(),
-      pump_number: 'Pump 2',
-      nozzle_count: 2,
-      current_meter_reading: '658054.00',
-      status: 'active',
-      last_calibrated: '2025-01-15',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-  ]
+  const { data: usage } = useQuery({
+    queryKey: ['pump-usage', station?.id],
+    queryFn: () => stationApi.getPumpUsage(station!.id),
+    enabled: !!station,
+  })
+  // Open on the latest month that has readings (the imported months end before today)
+  const latestMonth = useMemo(() => {
+    const last = (usage ?? []).map(u => u.last).sort().pop()
+    return last ? last.slice(0, 7) : thisMonth()
+  }, [usage])
+  const ym = month ?? latestMonth
+  const bounds = monthBounds(ym)
 
-  const pumps = mockPumpsData
-
-  // Get pump readings
   const { data: readingsData, isLoading } = useQuery({
-    queryKey: ['pump-readings', stationId, selectedDate],
+    queryKey: ['pump-readings', station?.business_unit, product?.id, ym],
     queryFn: () => stationApi.getPumpReadings({
-      pump__station: stationId,
-      date: selectedDate,
-      ordering: 'shift,pump__pump_number'
+      business_unit: station!.business_unit, product: product!.id,
+      date__gte: bounds.from, date__lte: bounds.to, ordering: 'date', page_size: 500,
     }),
-    enabled: !!stationId,
+    enabled: !!station && !!product,
   })
+  const readings = readingsData?.results ?? []
 
-  // Generate mock readings for the past 30 days
-  const generateMockReadings = () => {
-    if (readingsData?.results?.length) return readingsData.results
+  // Pump columns: the station's pumps plus any number that only appears in readings
+  const pumpNumbers = useMemo(() => {
+    const set = new Set(pumps.map(p => p.pump_number))
+    readings.forEach(r => set.add(r.pump_number))
+    return Array.from(set).sort()
+  }, [pumps, readings])
 
-    const mockData: PumpReading[] = []
-    const today = new Date()
-
-    for (let dayOffset = 0; dayOffset < 30; dayOffset++) {
-      const date = new Date(today)
-      date.setDate(today.getDate() - dayOffset)
-      const dateStr = date.toISOString().split('T')[0]
-
-      // Pump 1 - Morning
-      mockData.push({
-        id: mockData.length + 1,
-        pump: 1,
-        pump_number: 'Pump 1',
-        station_code: stationCode.toUpperCase(),
-        product_name: fuelName,
-        date: dateStr,
-        shift: 'morning',
-        opening_meter: String(833637 + dayOffset * 3000),
-        closing_meter: String(835132 + dayOffset * 3000),
-        volume_sold: String(1495 + Math.random() * 500),
-        unit_price: '1250.00',
-        revenue: String((1495 + Math.random() * 500) * 1250),
-        attendant_name: 'John Doe',
-        recorded_by: 1,
-        recorded_by_name: 'Admin',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-
-      // Pump 1 - Afternoon
-      mockData.push({
-        id: mockData.length + 1,
-        pump: 1,
-        pump_number: 'Pump 1',
-        station_code: stationCode.toUpperCase(),
-        product_name: fuelName,
-        date: dateStr,
-        shift: 'afternoon',
-        opening_meter: String(835132 + dayOffset * 3000),
-        closing_meter: String(837000 + dayOffset * 3000),
-        volume_sold: String(1868 + Math.random() * 400),
-        unit_price: '1250.00',
-        revenue: String((1868 + Math.random() * 400) * 1250),
-        attendant_name: 'Mike Johnson',
-        recorded_by: 1,
-        recorded_by_name: 'Admin',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-
-      // Pump 2 - Morning
-      mockData.push({
-        id: mockData.length + 1,
-        pump: 2,
-        pump_number: 'Pump 2',
-        station_code: stationCode.toUpperCase(),
-        product_name: fuelName,
-        date: dateStr,
-        shift: 'morning',
-        opening_meter: String(656054 + dayOffset * 2800),
-        closing_meter: String(658054 + dayOffset * 2800),
-        volume_sold: String(2000 + Math.random() * 600),
-        unit_price: '1250.00',
-        revenue: String((2000 + Math.random() * 600) * 1250),
-        attendant_name: 'Jane Smith',
-        recorded_by: 1,
-        recorded_by_name: 'Admin',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-
-      // Pump 2 - Afternoon
-      mockData.push({
-        id: mockData.length + 1,
-        pump: 2,
-        pump_number: 'Pump 2',
-        station_code: stationCode.toUpperCase(),
-        product_name: fuelName,
-        date: dateStr,
-        shift: 'afternoon',
-        opening_meter: String(658054 + dayOffset * 2800),
-        closing_meter: String(659800 + dayOffset * 2800),
-        volume_sold: String(1746 + Math.random() * 350),
-        unit_price: '1250.00',
-        revenue: String((1746 + Math.random() * 350) * 1250),
-        attendant_name: 'Sarah Williams',
-        recorded_by: 1,
-        recorded_by_name: 'Admin',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
+  const grid = useMemo(() => {
+    const byDay: Record<string, Record<string, PumpReading[]>> = {}
+    for (const r of readings) {
+      ((byDay[r.date] ??= {})[r.pump_number] ??= []).push(r)
     }
-
-    return mockData
-  }
-
-  const readings = generateMockReadings()
-
-  // Helper functions for date ranges
-  const getWeekDates = (weekString: string) => {
-    const [year, week] = weekString.split('-W').map(Number)
-    const jan4 = new Date(year, 0, 4)
-    const weekStart = new Date(jan4)
-    weekStart.setDate(jan4.getDate() - jan4.getDay() + 1 + (week - 1) * 7)
-    const weekEnd = new Date(weekStart)
-    weekEnd.setDate(weekStart.getDate() + 6)
-    return { start: weekStart, end: weekEnd }
-  }
-
-  const getMonthDates = (monthString: string) => {
-    const [year, month] = monthString.split('-').map(Number)
-    const start = new Date(year, month - 1, 1)
-    const end = new Date(year, month, 0)
-    return { start, end }
-  }
-
-  const isDateInRange = (date: string, start: Date, end: Date) => {
-    const d = new Date(date)
-    return d >= start && d <= end
-  }
-
-  // Filter readings based on view mode
-  const filteredReadings = useMemo(() => {
-    if (viewMode === 'daily') {
-      return readings.filter(r => r.date === selectedDate)
-    } else if (viewMode === 'weekly' && selectedWeek) {
-      const { start, end } = getWeekDates(selectedWeek)
-      return readings.filter(r => isDateInRange(r.date, start, end))
-    } else if (viewMode === 'monthly' && selectedMonth) {
-      const { start, end } = getMonthDates(selectedMonth)
-      return readings.filter(r => isDateInRange(r.date, start, end))
+    const rows = []
+    for (let d = 1; d <= bounds.days; d++) {
+      const date = `${ym}-${String(d).padStart(2, '0')}`
+      const day = byDay[date] ?? {}
+      const all = Object.values(day).flat()
+      const qty = all.reduce((s, r) => s + Number(r.volume_sold), 0)
+      const value = all.reduce((s, r) => s + Number(r.total_amount), 0)
+      const prices = Array.from(new Set(all.map(r => Number(r.unit_price))))
+      rows.push({ date, day, qty, value, prices, count: all.length })
     }
-    return []
-  }, [readings, viewMode, selectedDate, selectedWeek, selectedMonth])
+    return rows
+  }, [readings, ym, bounds.days])
 
-  // Aggregate by date for weekly/monthly views
-  const aggregatedData = useMemo(() => {
-    if (viewMode === 'daily') return filteredReadings
+  const totals = useMemo(() => {
+    const perPump: Record<string, number> = {}
+    readings.forEach(r => { perPump[r.pump_number] = (perPump[r.pump_number] ?? 0) + Number(r.volume_sold) })
+    return {
+      perPump,
+      qty: readings.reduce((s, r) => s + Number(r.volume_sold), 0),
+      value: readings.reduce((s, r) => s + Number(r.total_amount), 0),
+      days: grid.filter(g => g.count > 0).length,
+    }
+  }, [readings, grid])
 
-    const grouped = filteredReadings.reduce((acc, reading) => {
-      const key = `${reading.date}-${reading.pump_number}`
-      if (!acc[key]) {
-        acc[key] = {
-          date: reading.date,
-          pump_number: reading.pump_number,
-          volume_sold: 0,
-          revenue: 0,
-          shifts: [] as string[],
-        }
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['pump-readings'] })
+    qc.invalidateQueries({ queryKey: ['pump-usage'] })
+    qc.invalidateQueries({ queryKey: ['pumps'] })
+  }
+
+  const save = useMutation({
+    mutationFn: (f: ReadingForm) => {
+      const payload = {
+        business_unit: station!.business_unit, product: product!.id, pump_number: f.pump_number, date: f.date,
+        opening_meter: f.opening_meter, closing_meter: f.closing_meter, unit_price: f.unit_price,
       }
-      acc[key].volume_sold += parseFloat(reading.volume_sold)
-      acc[key].revenue += parseFloat(reading.revenue)
-      if (!acc[key].shifts.includes(reading.shift)) {
-        acc[key].shifts.push(reading.shift)
-      }
-      return acc
-    }, {} as Record<string, any>)
-
-    return Object.values(grouped)
-  }, [filteredReadings, viewMode])
-
-  const totalVolume = useMemo(() => {
-    return filteredReadings.reduce((sum, r) => sum + parseFloat(r.volume_sold), 0)
-  }, [filteredReadings])
-
-  const totalRevenue = useMemo(() => {
-    return filteredReadings.reduce((sum, r) => sum + parseFloat(r.revenue), 0)
-  }, [filteredReadings])
-
-  const todayReadings = filteredReadings
-
-  // Create pump reading mutation
-  const createMutation = useMutation({
-    mutationFn: (data: Partial<PumpReading>) => stationApi.createPumpReading(data),
+      return editing
+        ? stationApi.updatePumpReading(editing.id, payload as Partial<PumpReading>)
+        : stationApi.createPumpReading(payload as Partial<PumpReading>)
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pump-readings'] })
-      toast.success('Pump reading recorded successfully')
-      setShowForm(false)
+      invalidate()
+      toast.success(editing ? 'Reading updated' : 'Reading recorded')
+      setFormOpen(false)
+      setEditing(null)
     },
-    onError: (error: any) => {
-      toast.error(error.detail || 'Failed to record pump reading')
-    },
+    onError: (e: any) => toast.error(e?.detail || e?.message || 'Could not save the reading'),
   })
 
-  // Update pump reading mutation
-  const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<PumpReading> }) =>
-      stationApi.updatePumpReading(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pump-readings'] })
-      toast.success('Pump reading updated successfully')
-      setShowForm(false)
-      setEditingReading(null)
-    },
-    onError: (error: any) => {
-      toast.error(error.detail || 'Failed to update pump reading')
-    },
-  })
-
-  // Delete pump reading mutation
-  const deleteMutation = useMutation({
+  const remove = useMutation({
     mutationFn: (id: number) => stationApi.deletePumpReading(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pump-readings'] })
-      toast.success('Pump reading deleted successfully')
-    },
-    onError: (error: any) => {
-      toast.error(error.detail || 'Failed to delete pump reading')
-    },
+    onSuccess: () => { invalidate(); toast.success('Reading deleted') },
+    onError: (e: any) => toast.error(e?.detail || 'Could not delete the reading'),
   })
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const formData = new FormData(e.currentTarget)
-
-    const data = {
-      pump: parseInt(formData.get('pump') as string),
-      date: formData.get('date') as string,
-      shift: formData.get('shift') as 'morning' | 'afternoon' | 'night',
-      opening_meter: formData.get('opening_meter') as string,
-      closing_meter: formData.get('closing_meter') as string,
-      unit_price: formData.get('unit_price') as string,
-      attendant_name: formData.get('attendant_name') as string,
-      recorded_by: 1, // TODO: Get from auth context
-    }
-
-    if (editingReading) {
-      updateMutation.mutate({ id: editingReading.id, data })
-    } else {
-      createMutation.mutate(data)
-    }
+  const lastClosing = (pumpNumber: string) => {
+    const u = usage?.find(x => x.pump_number === pumpNumber)
+    const pump = pumps.find(p => p.pump_number === pumpNumber)
+    return u?.last_closing_meter ?? pump?.current_meter_reading ?? ''
   }
 
-  const handleEdit = (reading: PumpReading) => {
-    setEditingReading(reading)
-    setShowForm(true)
+  const openNew = (date?: string, pumpNumber?: string) => {
+    const pn = pumpNumber ?? pumps.find(p => p.status === 'active')?.pump_number ?? pumps[0]?.pump_number ?? ''
+    const lastPrice = readings.length ? readings[readings.length - 1].unit_price : ''
+    setEditing(null)
+    setForm({ pump_number: pn, date: date ?? new Date().toISOString().slice(0, 10),
+              opening_meter: String(lastClosing(pn) || ''), closing_meter: '', unit_price: String(lastPrice) })
+    setFormOpen(true)
   }
 
-  const handleDelete = (id: number) => {
-    if (confirm('Are you sure you want to delete this reading?')) {
-      deleteMutation.mutate(id)
-    }
+  const openEdit = (r: PumpReading) => {
+    setEditing(r)
+    setForm({ pump_number: r.pump_number, date: r.date, opening_meter: r.opening_meter,
+              closing_meter: r.closing_meter, unit_price: r.unit_price })
+    setFormOpen(true)
   }
 
-  // Download CSV template
   const downloadTemplate = () => {
-    const template = `date,shift,pump_number,opening_meter,closing_meter,unit_price,attendant_name
-${new Date().toISOString().split('T')[0]},morning,Pump 1,1000.00,1500.00,1250.00,John Doe
-${new Date().toISOString().split('T')[0]},afternoon,Pump 1,1500.00,2000.00,1250.00,Jane Smith`
-
-    const blob = new Blob([template], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
+    const first = pumps[0]?.pump_number ?? `${fuelUpper}-P01`
+    const csv = `date,pump_number,opening_meter,closing_meter,unit_price\n${new Date().toISOString().slice(0, 10)},${first},1000,1500,1350\n`
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `pump-readings-template-${stationCode}-${fuelType}.csv`
+    a.download = `pump-readings-${stationCode}-${fuel}.csv`
     a.click()
     URL.revokeObjectURL(url)
-    toast.success('Template downloaded')
   }
 
-  // Handle CSV file upload
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      setUploadFile(file)
-    }
-  }
-
-  // Process and upload CSV
-  const handleUploadCSV = async () => {
-    if (!uploadFile || !stationId) {
-      toast.error('Please select a file')
-      return
-    }
-
-    setIsUploading(true)
-    setUploadProgress({ current: 0, total: 0 })
-
+  const upload = () => {
+    if (!uploadFile || !station || !product) return
     Papa.parse(uploadFile, {
       header: true,
       skipEmptyLines: true,
-      complete: async (results: any) => {
-        const rows = results.data
-
-        if (rows.length === 0) {
-          toast.error('CSV file is empty')
-          setIsUploading(false)
-          return
-        }
-
-        setUploadProgress({ current: 0, total: rows.length })
-
-        // Find pumps by pump_number
-        const pumpMap = new Map()
-        pumps.forEach(pump => {
-          pumpMap.set(pump.pump_number.toLowerCase(), pump.id)
-        })
-
-        let successCount = 0
-        let errorCount = 0
+      complete: async (res: any) => {
+        const rows = res.data as Record<string, string>[]
+        const known = new Set(pumpNumbers.map(p => p.toLowerCase()))
         const errors: string[] = []
-
+        setUploading({ done: 0, total: rows.length })
         for (let i = 0; i < rows.length; i++) {
-          const row = rows[i]
-
+          const r = rows[i]
           try {
-            // Find pump ID
-            const pumpId = pumpMap.get(row.pump_number?.toLowerCase())
-
-            if (!pumpId) {
-              errors.push(`Row ${i + 1}: Pump "${row.pump_number}" not found`)
-              errorCount++
-              continue
-            }
-
-            const data = {
-              pump: pumpId,
-              date: row.date,
-              shift: row.shift?.toLowerCase(),
-              opening_meter: row.opening_meter,
-              closing_meter: row.closing_meter,
-              unit_price: row.unit_price,
-              attendant_name: row.attendant_name || 'Unknown',
-              recorded_by: 1, // TODO: Get from auth context
-            }
-
-            await stationApi.createPumpReading(data)
-            successCount++
-          } catch (error: any) {
-            errors.push(`Row ${i + 1}: ${error.detail || error.message || 'Failed to create reading'}`)
-            errorCount++
+            if (!known.has((r.pump_number || '').toLowerCase())) throw new Error(`pump "${r.pump_number}" is not on this station`)
+            await stationApi.createPumpReading({
+              business_unit: station.business_unit, product: product.id,
+              pump_number: pumpNumbers.find(p => p.toLowerCase() === r.pump_number.toLowerCase())!,
+              date: r.date, opening_meter: r.opening_meter, closing_meter: r.closing_meter, unit_price: r.unit_price,
+            } as Partial<PumpReading>)
+          } catch (e: any) {
+            errors.push(`Row ${i + 2}: ${e?.detail || e?.message || 'failed'}`)
           }
-
-          setUploadProgress({ current: i + 1, total: rows.length })
+          setUploading({ done: i + 1, total: rows.length })
         }
-
-        setIsUploading(false)
-        queryClient.invalidateQueries({ queryKey: ['pump-readings'] })
-
-        if (errorCount === 0) {
-          toast.success(`Successfully uploaded ${successCount} pump readings`)
-          setShowUploadDialog(false)
-          setUploadFile(null)
+        setUploading(null)
+        invalidate()
+        if (errors.length) {
+          toast.error(`${rows.length - errors.length} saved, ${errors.length} failed — ${errors.slice(0, 3).join('; ')}`)
         } else {
-          toast.error(`Uploaded ${successCount} readings with ${errorCount} errors. Check console for details.`)
-          console.error('Upload errors:', errors)
+          toast.success(`${rows.length} readings saved`)
+          setUploadOpen(false)
+          setUploadFile(null)
         }
       },
-      error: (error: any) => {
-        toast.error(`Failed to parse CSV: ${error.message}`)
-        setIsUploading(false)
-      }
     })
   }
 
   if (!station) {
     return (
       <AppLayout>
-        <div className="text-center py-12">
-          <h2 className="text-2xl font-bold text-gray-900">Station Not Found</h2>
-          <p className="text-gray-600 mt-2">The station could not be found.</p>
+        <div className="text-center py-12 text-gray-500">
+          {stationLoading ? <Loader2 className="w-6 h-6 animate-spin mx-auto" /> : `No station with code ${stationCode.toUpperCase()}.`}
         </div>
       </AppLayout>
     )
   }
 
-  if (!station.products.includes(fuelType.toUpperCase())) {
-    return (
-      <AppLayout>
-        <div className="text-center py-12">
-          <h2 className="text-2xl font-bold text-gray-900">Product Not Available</h2>
-          <p className="text-gray-600 mt-2">{station.name} does not sell {fuelName}.</p>
-        </div>
-      </AppLayout>
-    )
-  }
+  const dayReadings = selectedDay ? readings.filter(r => r.date === selectedDay) : []
 
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className={`p-3 rounded-lg bg-gradient-to-r ${fuelColor}`}>
-              <FuelIcon className="w-8 h-8 text-white" />
+            <div className="p-3 rounded-lg bg-gradient-to-r from-[#3b82f6] to-[#2563eb]">
+              <FuelIcon className="w-7 h-7 text-white" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-3xl font-bold text-gray-900">Daily Pump Readings</h1>
-              </div>
-              <p className="text-gray-600 mt-1">
-                {station.name} • {fuelName}
-              </p>
+              <h1 className="text-2xl font-bold text-gray-900">Daily Pump Readings</h1>
+              <p className="text-gray-600 text-sm">{station.name} • {fuelUpper} • {pumps.length} pumps</p>
             </div>
           </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setShowUploadDialog(true)}
-            >
-              <Upload className="w-4 h-4 mr-2" />
-              Bulk Upload
-            </Button>
-            <Button onClick={() => {
-              setEditingReading(null)
-              setShowForm(!showForm)
-            }}>
-              <Plus className="w-4 h-4 mr-2" />
-              New Reading
-            </Button>
+          <div className="flex flex-wrap gap-2 items-center">
+            <Input type="month" value={ym} onChange={e => e.target.value && setMonth(e.target.value)} className="w-44" />
+            <Button variant="outline" onClick={() => setUploadOpen(true)}><Upload className="w-4 h-4 mr-2" />Bulk upload</Button>
+            <Button onClick={() => openNew()} disabled={!pumps.length || !product}><Plus className="w-4 h-4 mr-2" />Record reading</Button>
           </div>
         </div>
 
-        {/* View Mode Selector */}
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex gap-2">
-                <Button
-                  variant={viewMode === 'daily' ? 'default' : 'outline'}
-                  onClick={() => setViewMode('daily')}
-                  size="sm"
-                >
-                  Daily
-                </Button>
-                <Button
-                  variant={viewMode === 'weekly' ? 'default' : 'outline'}
-                  onClick={() => setViewMode('weekly')}
-                  size="sm"
-                >
-                  Weekly
-                </Button>
-                <Button
-                  variant={viewMode === 'monthly' ? 'default' : 'outline'}
-                  onClick={() => setViewMode('monthly')}
-                  size="sm"
-                >
-                  Monthly
-                </Button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {viewMode === 'daily' && (
-                  <input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                )}
-                {viewMode === 'weekly' && (
-                  <input
-                    type="week"
-                    value={selectedWeek}
-                    onChange={(e) => setSelectedWeek(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                )}
-                {viewMode === 'monthly' && (
-                  <input
-                    type="month"
-                    value={selectedMonth}
-                    onChange={(e) => setSelectedMonth(e.target.value)}
-                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">
-                    {viewMode === 'daily' ? 'Today' : viewMode === 'weekly' ? 'This Week' : 'This Month'}&apos;s Volume
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {totalVolume.toLocaleString()} {unit}
-                  </p>
-                </div>
-                <div className="w-12 h-12 rounded-lg bg-blue-100 flex items-center justify-center">
-                  <Activity className="w-6 h-6 text-blue-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">
-                    {viewMode === 'daily' ? 'Today' : viewMode === 'weekly' ? 'This Week' : 'This Month'}&apos;s Revenue
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">
-                    ₦{totalRevenue.toLocaleString()}
-                  </p>
-                </div>
-                <div className="w-12 h-12 rounded-lg bg-green-100 flex items-center justify-center">
-                  <TrendingUp className="w-6 h-6 text-green-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">Active Pumps</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {new Set(todayReadings.map(r => r.pump_number)).size}
-                  </p>
-                </div>
-                <div className="w-12 h-12 rounded-lg bg-purple-100 flex items-center justify-center">
-                  <FuelIcon className="w-6 h-6 text-purple-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card><CardContent className="pt-5">
+            <p className="text-xs text-gray-500">Dispensed in {ym}</p>
+            <p className="text-2xl font-bold">{formatNumber(totals.qty)} {unit}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-5">
+            <p className="text-xs text-gray-500">Value at pump price</p>
+            <p className="text-2xl font-bold">{formatCurrency(totals.value)}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-5">
+            <p className="text-xs text-gray-500">Days with readings</p>
+            <p className="text-2xl font-bold">{totals.days} / {bounds.days}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-5">
+            <p className="text-xs text-gray-500">Pumps read this month</p>
+            <p className="text-2xl font-bold">{Object.keys(totals.perPump).length} / {pumpNumbers.length}</p>
+          </CardContent></Card>
         </div>
 
-        {/* Bulk Upload Dialog */}
-        {showUploadDialog && (
-          <Card className="border-blue-200 bg-blue-50/50">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Bulk Upload Pump Readings</CardTitle>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setShowUploadDialog(false)
-                  setUploadFile(null)
-                  setUploadProgress({ current: 0, total: 0 })
-                }}
-                disabled={isUploading}
-              >
-                <X className="w-4 h-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="bg-white rounded-lg p-4 border border-gray-200">
-                <h3 className="font-semibold text-gray-900 mb-2">Instructions:</h3>
-                <ol className="list-decimal list-inside space-y-1 text-sm text-gray-600">
-                  <li>Download the CSV template below</li>
-                  <li>Fill in your pump reading data (one row per reading)</li>
-                  <li>Ensure pump_number matches exactly (e.g., "Pump 1", "Pump 2")</li>
-                  <li>Use valid shift values: morning, afternoon, or night</li>
-                  <li>Upload the completed CSV file</li>
-                </ol>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="outline"
-                  onClick={downloadTemplate}
-                  disabled={isUploading}
-                >
-                  <Download className="w-4 h-4 mr-2" />
-                  Download Template
-                </Button>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700">
-                  Select CSV File
-                </label>
-                <input
-                  type="file"
-                  accept=".csv"
-                  onChange={handleFileChange}
-                  disabled={isUploading}
-                  className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-                />
-                {uploadFile && (
-                  <p className="text-sm text-gray-600">
-                    Selected: {uploadFile.name}
-                  </p>
-                )}
-              </div>
-
-              {isUploading && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm text-gray-600">
-                    <span>Uploading...</span>
-                    <span>{uploadProgress.current} / {uploadProgress.total}</span>
-                  </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2">
-                    <div
-                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                      style={{
-                        width: `${uploadProgress.total > 0 ? (uploadProgress.current / uploadProgress.total) * 100 : 0}%`
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setShowUploadDialog(false)
-                    setUploadFile(null)
-                    setUploadProgress({ current: 0, total: 0 })
-                  }}
-                  disabled={isUploading}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleUploadCSV}
-                  disabled={!uploadFile || isUploading}
-                >
-                  {isUploading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Uploading...
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="w-4 h-4 mr-2" />
-                      Upload CSV
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* New Reading Form */}
-        {showForm && (
-          <Card>
-            <CardHeader>
-              <CardTitle>{editingReading ? 'Edit Pump Reading' : 'Record New Pump Reading'}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Date
-                  </label>
-                  <input
-                    type="date"
-                    name="date"
-                    defaultValue={editingReading?.date || new Date().toISOString().split('T')[0]}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Shift
-                  </label>
-                  <select
-                    name="shift"
-                    defaultValue={editingReading?.shift || ''}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    <option value="">Select shift</option>
-                    {SHIFTS.map(shift => (
-                      <option key={shift.value} value={shift.value}>
-                        {shift.label} ({shift.time})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Pump Number
-                  </label>
-                  <select
-                    name="pump"
-                    defaultValue={editingReading?.pump || ''}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    <option value="">Select pump</option>
-                    {pumps.map((pump) => (
-                      <option key={pump.id} value={pump.id}>
-                        {pump.pump_number} - {pump.product_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Attendant Name
-                  </label>
-                  <input
-                    type="text"
-                    name="attendant_name"
-                    defaultValue={editingReading?.attendant_name || ''}
-                    placeholder="Enter attendant name"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Opening Meter Reading ({unit})
-                  </label>
-                  <input
-                    type="number"
-                    name="opening_meter"
-                    step="0.01"
-                    defaultValue={editingReading?.opening_meter || ''}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Closing Meter Reading ({unit})
-                  </label>
-                  <input
-                    type="number"
-                    name="closing_meter"
-                    step="0.01"
-                    defaultValue={editingReading?.closing_meter || ''}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Unit Price (₦)
-                  </label>
-                  <input
-                    type="number"
-                    name="unit_price"
-                    step="0.01"
-                    defaultValue={editingReading?.unit_price || '617'}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-
-                <div className="md:col-span-2 flex gap-3 justify-end">
-                  <Button type="button" variant="outline" onClick={() => {
-                    setShowForm(false)
-                    setEditingReading(null)
-                  }}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
-                    {(createMutation.isPending || updateMutation.isPending) && (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    )}
-                    {editingReading ? 'Update Reading' : 'Save Reading'}
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Readings Table */}
         <Card>
           <CardHeader>
-            <CardTitle>
-              {viewMode === 'daily' ? 'Daily' : viewMode === 'weekly' ? 'Weekly' : 'Monthly'} Pump Readings
-            </CardTitle>
+            <CardTitle className="flex items-center gap-2"><Activity className="w-5 h-5" />Meters by day — {ym}</CardTitle>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <div className="text-center py-12">
-                <Loader2 className="w-8 h-8 animate-spin mx-auto text-gray-400" />
-                <p className="text-gray-500 mt-4">Loading readings...</p>
-              </div>
+              <div className="py-12 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-400" /></div>
             ) : (
               <div className="overflow-x-auto">
-                {viewMode === 'daily' ? (
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-gray-200">
-                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Shift</th>
-                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Pump</th>
-                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Attendant</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Opening ({unit})</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Closing ({unit})</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Volume Sold</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Unit Price</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Revenue</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {todayReadings.length === 0 ? (
-                        <tr>
-                          <td colSpan={9} className="text-center py-8 text-gray-500">
-                            No readings recorded for this date
-                          </td>
-                        </tr>
-                      ) : (
-                        todayReadings.map((reading) => (
-                          <tr key={reading.id} className="border-b border-gray-100 hover:bg-gray-50">
-                            <td className="py-3 px-4">
-                              <Badge variant="secondary" className="capitalize">
-                                {reading.shift}
-                              </Badge>
-                            </td>
-                            <td className="py-3 px-4 text-sm text-gray-900">{reading.pump_number}</td>
-                            <td className="py-3 px-4 text-sm text-gray-900">{reading.attendant_name}</td>
-                            <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                              {parseFloat(reading.opening_meter).toLocaleString()}
-                            </td>
-                            <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                              {parseFloat(reading.closing_meter).toLocaleString()}
-                            </td>
-                            <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
-                              {parseFloat(reading.volume_sold).toLocaleString()} {unit}
-                            </td>
-                            <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                              ₦{parseFloat(reading.unit_price).toLocaleString()}
-                            </td>
-                            <td className="py-3 px-4 text-sm font-medium text-green-600 text-right">
-                              ₦{parseFloat(reading.revenue).toLocaleString()}
-                            </td>
-                            <td className="py-3 px-4">
-                              <div className="flex items-center justify-end gap-2">
-                                <button
-                                  onClick={() => handleEdit(reading)}
-                                  className="p-1 hover:bg-gray-200 rounded"
-                                >
-                                  <Edit className="w-4 h-4 text-gray-600" />
-                                </button>
-                                <button
-                                  onClick={() => handleDelete(reading.id)}
-                                  className="p-1 hover:bg-red-100 rounded"
-                                  disabled={deleteMutation.isPending}
-                                >
-                                  <Trash2 className="w-4 h-4 text-red-600" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                    {todayReadings.length > 0 && (
-                      <tfoot className="bg-gray-50">
-                        <tr className="font-semibold">
-                          <td colSpan={5} className="py-3 px-4 text-sm text-gray-900">Total</td>
-                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                            {totalVolume.toLocaleString()} {unit}
-                          </td>
-                          <td className="py-3 px-4"></td>
-                          <td className="py-3 px-4 text-sm text-green-600 text-right">
-                            ₦{totalRevenue.toLocaleString()}
-                          </td>
-                          <td className="py-3 px-4"></td>
-                        </tr>
-                      </tfoot>
-                    )}
-                  </table>
-                ) : (
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-gray-200">
-                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Date</th>
-                        <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Pump</th>
-                        <th className="text-center py-3 px-4 text-sm font-semibold text-gray-700">Shifts</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Total Volume</th>
-                        <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">Total Revenue</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {aggregatedData.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="text-center py-8 text-gray-500">
-                            No readings recorded for this period
-                          </td>
-                        </tr>
-                      ) : (
-                        aggregatedData.map((row: any, idx: number) => (
-                          <tr key={idx} className="border-b border-gray-100 hover:bg-gray-50">
-                            <td className="py-3 px-4 text-sm text-gray-900">
-                              {new Date(row.date).toLocaleDateString()}
-                            </td>
-                            <td className="py-3 px-4 text-sm text-gray-900">{row.pump_number}</td>
-                            <td className="py-3 px-4 text-center">
-                              <div className="flex gap-1 justify-center">
-                                {row.shifts.map((shift: string) => (
-                                  <Badge key={shift} variant="secondary" className="text-xs capitalize">
-                                    {shift[0]}
-                                  </Badge>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="py-3 px-4 text-sm font-medium text-gray-900 text-right">
-                              {row.volume_sold.toLocaleString(undefined, { maximumFractionDigits: 2 })} {unit}
-                            </td>
-                            <td className="py-3 px-4 text-sm font-medium text-green-600 text-right">
-                              ₦{row.revenue.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                    {aggregatedData.length > 0 && (
-                      <tfoot className="bg-gray-50">
-                        <tr className="font-semibold">
-                          <td colSpan={3} className="py-3 px-4 text-sm text-gray-900">Total</td>
-                          <td className="py-3 px-4 text-sm text-gray-900 text-right">
-                            {totalVolume.toLocaleString()} {unit}
-                          </td>
-                          <td className="py-3 px-4 text-sm text-green-600 text-right">
-                            ₦{totalRevenue.toLocaleString()}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    )}
-                  </table>
-                )}
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead rowSpan={2} className="align-bottom">Date</TableHead>
+                      {pumpNumbers.map(pn => (
+                        <TableHead key={pn} colSpan={3} className="text-center border-l">{pn}</TableHead>
+                      ))}
+                      <TableHead rowSpan={2} className="text-right align-bottom border-l">Qty ({unit})</TableHead>
+                      <TableHead rowSpan={2} className="text-right align-bottom">Price</TableHead>
+                      <TableHead rowSpan={2} className="text-right align-bottom">Value</TableHead>
+                    </TableRow>
+                    <TableRow>
+                      {pumpNumbers.flatMap(pn => [
+                        <TableHead key={`${pn}-o`} className="text-right border-l text-xs">Opening</TableHead>,
+                        <TableHead key={`${pn}-c`} className="text-right text-xs">Closing</TableHead>,
+                        <TableHead key={`${pn}-d`} className="text-right text-xs">Diff</TableHead>,
+                      ])}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {grid.map(g => (
+                      <TableRow key={g.date}
+                                className={`cursor-pointer ${selectedDay === g.date ? 'bg-blue-50' : g.count ? '' : 'text-gray-300'}`}
+                                onClick={() => setSelectedDay(selectedDay === g.date ? null : g.date)}>
+                        <TableCell className="whitespace-nowrap">{formatDate(g.date)}</TableCell>
+                        {pumpNumbers.flatMap(pn => {
+                          const rs = g.day[pn] ?? []
+                          const open = rs.length ? Math.min(...rs.map(r => Number(r.opening_meter))) : null
+                          const close = rs.length ? Math.max(...rs.map(r => Number(r.closing_meter))) : null
+                          const diff = rs.reduce((s, r) => s + Number(r.volume_sold), 0)
+                          return [
+                            <TableCell key={`${pn}-o`} className="text-right font-mono text-xs border-l">{open !== null ? formatNumber(open) : '—'}</TableCell>,
+                            <TableCell key={`${pn}-c`} className="text-right font-mono text-xs">{close !== null ? formatNumber(close) : '—'}</TableCell>,
+                            <TableCell key={`${pn}-d`} className="text-right font-mono text-xs font-medium">{rs.length ? formatNumber(diff) : '—'}</TableCell>,
+                          ]
+                        })}
+                        <TableCell className="text-right font-semibold border-l">{g.count ? formatNumber(g.qty) : '—'}</TableCell>
+                        <TableCell className="text-right text-xs">{g.prices.map(p => formatNumber(p)).join(' / ') || '—'}</TableCell>
+                        <TableCell className="text-right">{g.count ? formatCurrency(g.value) : '—'}</TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow className="font-semibold bg-gray-50">
+                      <TableCell>Total</TableCell>
+                      {pumpNumbers.flatMap(pn => [
+                        <TableCell key={`${pn}-o`} className="border-l" />,
+                        <TableCell key={`${pn}-c`} />,
+                        <TableCell key={`${pn}-d`} className="text-right font-mono text-xs">{formatNumber(totals.perPump[pn] ?? 0)}</TableCell>,
+                      ])}
+                      <TableCell className="text-right border-l">{formatNumber(totals.qty)}</TableCell>
+                      <TableCell />
+                      <TableCell className="text-right">{formatCurrency(totals.value)}</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
               </div>
             )}
+            <p className="text-xs text-gray-500 mt-3">Click a day to see, add, edit or delete its readings.</p>
           </CardContent>
         </Card>
+
+        {selectedDay && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Readings on {formatDate(selectedDay)}</CardTitle>
+              <Button size="sm" onClick={() => openNew(selectedDay)}><Plus className="w-4 h-4 mr-1" />Add</Button>
+            </CardHeader>
+            <CardContent>
+              {dayReadings.length === 0 ? (
+                <p className="text-gray-500 text-sm py-4">No readings on this day.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Pump</TableHead>
+                      <TableHead className="text-right">Opening</TableHead>
+                      <TableHead className="text-right">Closing</TableHead>
+                      <TableHead className="text-right">Qty ({unit})</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Value</TableHead>
+                      <TableHead />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {dayReadings.map(r => (
+                      <TableRow key={r.id}>
+                        <TableCell><Badge variant="outline">{r.pump_number}</Badge>{r.shift && <span className="ml-2 text-xs text-gray-500">{r.shift}</span>}</TableCell>
+                        <TableCell className="text-right font-mono">{formatNumber(Number(r.opening_meter))}</TableCell>
+                        <TableCell className="text-right font-mono">{formatNumber(Number(r.closing_meter))}</TableCell>
+                        <TableCell className="text-right font-mono">{formatNumber(Number(r.volume_sold))}</TableCell>
+                        <TableCell className="text-right">{formatNumber(Number(r.unit_price))}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(Number(r.total_amount))}</TableCell>
+                        <TableCell className="text-right whitespace-nowrap">
+                          <Button size="sm" variant="outline" onClick={() => openEdit(r)}><Edit className="w-3.5 h-3.5" /></Button>
+                          <Button size="sm" variant="outline" className="ml-1 text-red-600"
+                                  onClick={() => confirm(`Delete ${r.pump_number} on ${formatDate(r.date)}?`) && remove.mutate(r.id)}>
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
+
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>{editing ? 'Edit reading' : 'Record reading'}</DialogTitle></DialogHeader>
+          <form onSubmit={e => { e.preventDefault(); save.mutate(form) }} className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Pump</label>
+                <Select value={form.pump_number}
+                        onValueChange={v => setForm({ ...form, pump_number: v, opening_meter: editing ? form.opening_meter : String(lastClosing(v) || '') })}>
+                  <SelectTrigger><SelectValue placeholder="Pump" /></SelectTrigger>
+                  <SelectContent>
+                    {pumpNumbers.map(pn => <SelectItem key={pn} value={pn}>{pn}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                <Input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} required />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Opening meter</label>
+                <Input type="number" step="0.01" value={form.opening_meter} onChange={e => setForm({ ...form, opening_meter: e.target.value })} required />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Closing meter</label>
+                <Input type="number" step="0.01" value={form.closing_meter} onChange={e => setForm({ ...form, closing_meter: e.target.value })} required />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Price per {unit}</label>
+                <Input type="number" step="0.01" value={form.unit_price} onChange={e => setForm({ ...form, unit_price: e.target.value })} required />
+              </div>
+              <div className="flex items-end text-sm text-gray-600">
+                {form.closing_meter && form.opening_meter && (
+                  <span>{formatNumber(Number(form.closing_meter) - Number(form.opening_meter))} {unit} ·{' '}
+                    {formatCurrency((Number(form.closing_meter) - Number(form.opening_meter)) * Number(form.unit_price || 0))}</span>
+                )}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={save.isPending}>
+                {save.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{editing ? 'Save' : 'Record'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Bulk upload readings</DialogTitle></DialogHeader>
+          <div className="space-y-4 py-2 text-sm">
+            <p className="text-gray-600">CSV columns: <code>date, pump_number, opening_meter, closing_meter, unit_price</code>.
+              Pump numbers must be this station&apos;s ({pumpNumbers.join(', ') || 'none yet'}).</p>
+            <Button variant="outline" size="sm" onClick={downloadTemplate}><Download className="w-4 h-4 mr-2" />Template</Button>
+            <Input type="file" accept=".csv" onChange={e => setUploadFile(e.target.files?.[0] ?? null)} />
+            {uploading && <p className="text-gray-600">Saving {uploading.done} / {uploading.total}…</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUploadOpen(false)}>Cancel</Button>
+            <Button onClick={upload} disabled={!uploadFile || !!uploading}>Upload</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   )
 }

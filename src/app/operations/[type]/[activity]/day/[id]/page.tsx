@@ -1,6 +1,7 @@
 'use client'
 
 import { useParams, useRouter } from 'next/navigation'
+import { useOperationParams } from '@/hooks/useOperationParams'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -99,9 +100,8 @@ function ChangeBadge({ value, suffix = '%' }: { value: number; suffix?: string }
 
 export default function DayDetailPage() {
   const params = useParams()
+  const { type, activity, basePath } = useOperationParams()
   const router = useRouter()
-  const type = params.type as string
-  const activity = params.activity as string
   const dayId = params.id as string
 
   const productShort = PRODUCT_SHORT[activity] || activity
@@ -156,7 +156,7 @@ export default function DayDetailPage() {
         {/* ── Header ──────────────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm" onClick={() => router.push(`/operations/${type}/${activity}`)}>
+            <Button variant="outline" size="sm" onClick={() => router.push(`${basePath}`)}>
               <ArrowLeft className="w-4 h-4" />
             </Button>
             <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${accent}15` }}>

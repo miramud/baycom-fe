@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
+import { useOperationParams } from '@/hooks/useOperationParams'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -152,8 +153,7 @@ const BATCH_PAGE_SIZE = 10
 export default function ProductStockDetailPage() {
   const router = useRouter()
   const params = useParams()
-  const type = params.type as string
-  const activity = params.activity as string
+  const { type, basePath } = useOperationParams()
   const stockId = params.stockId as string
 
   const isPeddling = type === 'peddling'
@@ -261,7 +261,7 @@ export default function ProductStockDetailPage() {
           <p className="text-sm mt-1">This product may no longer be linked to the business unit.</p>
           <Button
             variant="outline"
-            onClick={() => router.push(`/operations/${type}/${activity}/products`)}
+            onClick={() => router.push(`${basePath}/products`)}
             className="mt-6"
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -287,7 +287,7 @@ export default function ProductStockDetailPage() {
           <div className="flex items-center gap-4">
             <Button
               variant="outline"
-              onClick={() => router.push(`/operations/${type}/${activity}/products`)}
+              onClick={() => router.push(`${basePath}/products`)}
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back

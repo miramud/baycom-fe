@@ -11,8 +11,9 @@ import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
-import { formatNumber } from '@/lib/utils'
-import { Plus, Loader2, Gauge, Settings, AlertTriangle, Trash2 } from 'lucide-react'
+import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { Plus, Loader2, Gauge, Settings, AlertTriangle, Trash2, Activity } from 'lucide-react'
+import Link from 'next/link'
 import stationApi, { type Pump } from '@/lib/station-api'
 import { toast } from 'sonner'
 import { useStation } from '@/contexts/StationContext'
@@ -47,15 +48,10 @@ export default function PumpManagementPage() {
   const fuelType = params.fuel as string
   const fuelUpper = fuelType.toUpperCase()
 
+  const { isLoading: stationsLoading } = useStation()
   const station = getStationByCode(stationCode)
-
-  // Get station details
-  const { data: stationsData, isLoading: stationsLoading } = useQuery({
-    queryKey: ['stations', stationCode],
-    queryFn: () => stationApi.getStations({ station_code: stationCode }),
-  })
-
-  const stationId = stationsData?.results?.[0]?.id
+  const stationId = station?.id
+  const unit = fuelType.toLowerCase() === 'lpg' ? 'kg' : 'L'
 
   // Get products
   const { data: productsData, isLoading: productsLoading } = useQuery({
@@ -78,56 +74,29 @@ export default function PumpManagementPage() {
     enabled: !!stationId && !!currentProduct,
   })
 
-  // Mock data for demonstration (remove this in production)
-  const mockPumps: Pump[] = pumpsData?.results?.length ? pumpsData.results : [
-    {
-      id: 1,
-      station: stationId || 1,
-      station_code: stationCode.toUpperCase(),
-      product: currentProduct?.id || 1,
-      product_name: currentProduct?.name || fuelUpper,
-      product_code: fuelUpper,
-      pump_number: 'Pump 1',
-      nozzle_count: 2,
-      current_meter_reading: '835132.00',
-      status: 'active',
-      last_calibrated: '2025-01-15',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: 2,
-      station: stationId || 1,
-      station_code: stationCode.toUpperCase(),
-      product: currentProduct?.id || 1,
-      product_name: currentProduct?.name || fuelUpper,
-      product_code: fuelUpper,
-      pump_number: 'Pump 2',
-      nozzle_count: 2,
-      current_meter_reading: '658054.00',
-      status: 'active',
-      last_calibrated: '2025-01-15',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: 3,
-      station: stationId || 1,
-      station_code: stationCode.toUpperCase(),
-      product: currentProduct?.id || 1,
-      product_name: currentProduct?.name || fuelUpper,
-      product_code: fuelUpper,
-      pump_number: 'Pump 3',
-      nozzle_count: 2,
-      current_meter_reading: '425000.00',
-      status: 'maintenance',
-      last_calibrated: '2024-12-20',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-  ]
+  const pumps: Pump[] = useMemo(
+    () => [...(pumpsData?.results ?? [])].sort((a, b) => a.pump_number.localeCompare(b.pump_number)),
+    [pumpsData],
+  )
 
-  const pumps = mockPumps
+  // What each pump has dispensed, from the readings on the station's business unit.
+  // Readings are tied to a pump by its number (e.g. LPG-P01).
+  const { data: usageData } = useQuery({
+    queryKey: ['pump-usage', stationId],
+    queryFn: () => stationApi.getPumpUsage(stationId!),
+    enabled: !!stationId,
+  })
+
+  const usage = useMemo(() => {
+    const by: Record<string, { readings: number; kg: number; value: number; first: string; last: string; lastClosing: number }> = {}
+    for (const u of usageData ?? []) {
+      by[u.pump_number] = {
+        readings: u.readings, kg: Number(u.volume), value: Number(u.value), first: u.first, last: u.last,
+        lastClosing: Number(u.last_closing_meter ?? 0),
+      }
+    }
+    return by
+  }, [usageData])
 
   // Create pump mutation
   const createPumpMutation = useMutation({
@@ -192,7 +161,7 @@ export default function PumpManagementPage() {
   const openCreate = () => {
     setForm({
       ...emptyForm,
-      pump_number: `Pump ${pumps.length + 1}`,
+      pump_number: `${fuelUpper}-P${String(pumps.length + 1).padStart(2, '0')}`,
     })
     setSelectedPump(null)
     setDialogOpen(true)
@@ -272,7 +241,7 @@ export default function PumpManagementPage() {
             <div>
               <h1 className="text-3xl font-bold text-gray-900">{productName} Pump Management</h1>
               <p className="text-gray-600 mt-1">
-                Station: {stationCode.toUpperCase()} • {pumps.length} {pumps.length === 1 ? 'Pump' : 'Pumps'}
+                {station?.name ?? stationCode.toUpperCase()} • {pumps.length} {pumps.length === 1 ? 'Pump' : 'Pumps'}
               </p>
             </div>
           </div>
@@ -341,8 +310,12 @@ export default function PumpManagementPage() {
 
         {/* Pumps Table */}
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Pump Details</CardTitle>
+            <Link href={`/station/${stationCode.toLowerCase()}/${fuelType.toLowerCase()}/pump-readings`}
+                  className="text-sm text-blue-600 hover:underline flex items-center gap-1">
+              <Activity className="w-4 h-4" /> Daily pump readings
+            </Link>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
@@ -353,6 +326,10 @@ export default function PumpManagementPage() {
                     <TableHead>Product</TableHead>
                     <TableHead className="text-center">Nozzles</TableHead>
                     <TableHead className="text-right">Current Meter</TableHead>
+                    <TableHead className="text-right">Readings</TableHead>
+                    <TableHead className="text-right">Dispensed ({unit})</TableHead>
+                    <TableHead className="text-right">Value</TableHead>
+                    <TableHead>Read from – to</TableHead>
                     <TableHead>Last Calibrated</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Actions</TableHead>
@@ -361,14 +338,14 @@ export default function PumpManagementPage() {
                 <TableBody>
                   {pumpsLoading ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-12">
+                      <TableCell colSpan={11} className="text-center py-12">
                         <Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-400" />
                         <p className="text-gray-500 mt-2">Loading pumps...</p>
                       </TableCell>
                     </TableRow>
                   ) : pumps.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-12 text-gray-500">
+                      <TableCell colSpan={11} className="text-center py-12 text-gray-500">
                         No pumps found. Click &quot;Add Pump&quot; to create one.
                       </TableCell>
                     </TableRow>
@@ -386,6 +363,17 @@ export default function PumpManagementPage() {
                         </TableCell>
                         <TableCell className="text-right font-mono">
                           {formatNumber(Number(pump.current_meter_reading))}
+                          {usage[pump.pump_number] && usage[pump.pump_number].lastClosing !== Number(pump.current_meter_reading) && (
+                            <div className="text-[11px] text-amber-600">last reading {formatNumber(usage[pump.pump_number].lastClosing)}</div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">{formatNumber(usage[pump.pump_number]?.readings ?? 0)}</TableCell>
+                        <TableCell className="text-right font-mono">{formatNumber(usage[pump.pump_number]?.kg ?? 0)}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(usage[pump.pump_number]?.value ?? 0)}</TableCell>
+                        <TableCell className="text-sm text-gray-600 whitespace-nowrap">
+                          {usage[pump.pump_number]
+                            ? `${formatDate(usage[pump.pump_number].first)} – ${formatDate(usage[pump.pump_number].last)}`
+                            : 'No readings'}
                         </TableCell>
                         <TableCell>
                           {pump.last_calibrated ? new Date(pump.last_calibrated).toLocaleDateString() : 'Never'}
@@ -424,9 +412,10 @@ export default function PumpManagementPage() {
                 <Input
                   value={form.pump_number}
                   onChange={(e) => setForm({ ...form, pump_number: e.target.value })}
-                  placeholder="Pump 1"
+                  placeholder={`${fuelUpper}-P01`}
                   required
                 />
+                <p className="text-xs text-gray-500 mt-1">Readings are matched to the pump by this number.</p>
               </div>
 
               <div>

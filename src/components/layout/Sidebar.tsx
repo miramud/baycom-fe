@@ -85,6 +85,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
   // Helper to filter menu items based on station type
   const getMenuItems = (fuelCode: string): NavItem[] => {
     const baseItems = [
+      { label: 'Daily Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}`, icon: ShoppingCart },
       { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
       { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
       { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
@@ -106,6 +107,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/${fuelCode}/lodgements`, icon: CreditCard },
       { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-ledger`, icon: BookOpen },
       { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/${fuelCode}/daily-stock`, icon: ClipboardList },
+      { label: 'Monthly Report', href: `/station/${station.code.toLowerCase()}/${fuelCode}/monthly`, icon: CalendarRange },
       { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/${fuelCode}/expenses`, icon: DollarSign },
       { label: 'Reconciliation', href: `/station/${station.code.toLowerCase()}/${fuelCode}/reconciliation`, icon: FileText },
     )

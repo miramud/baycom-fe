@@ -1,8 +1,9 @@
 'use client'
 
+import { useOperationParams } from '@/hooks/useOperationParams'
+
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
@@ -43,10 +44,7 @@ const paidCell = (atSale: number, later: Payment[]) => (
 )
 
 export default function BatchReportPage() {
-  const params = useParams()
-  const type = params.type as string
-  const activity = params.activity as string
-  const activityType = `${activity}_${type}`
+  const { type, activity, activityType } = useOperationParams()
   const title = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
   const unit = activity === 'lpg' ? ' Kg' : ' L'
   const [from, setFrom] = useState(`${todayISO().slice(0, 4)}-01-01`)

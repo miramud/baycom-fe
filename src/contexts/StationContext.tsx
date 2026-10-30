@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import stationApi from '@/lib/station-api'
 import { useAuthStore } from '@/store/authStore'
 
-interface FillingStation {
+export interface FillingStation {
   id: number
   name: string
   code: string
@@ -13,6 +13,9 @@ interface FillingStation {
   products: string[] // ['PMS', 'AGO', 'LPG', 'DPK']
   is_active: boolean
   station_type: 'retail' | 'mega'
+  business_unit: number
+  /** The business unit's sales activity (lpg_retail, lpg_mega…); null until set up */
+  activity_type: string | null
 }
 
 interface StationContextType {
@@ -59,6 +62,8 @@ export function StationProvider({ children }: { children: ReactNode }) {
       products: getStationProducts(station),
       is_active: station.status === 'active',
       station_type: station.station_type || 'retail',
+      business_unit: station.business_unit,
+      activity_type: station.activity_type ?? null,
     })),
     [stationsData, getStationProducts]
   )
