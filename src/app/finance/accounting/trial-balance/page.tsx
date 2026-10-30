@@ -50,7 +50,7 @@ export default function TrialBalancePage() {
 
   const { data: report, isLoading, isFetching } = useQuery<TrialBalanceReport>({
     queryKey: ['trial-balance', queryParams],
-    queryFn: () => api.get<TrialBalanceReport>('finance/reports/trial-balance/', queryParams ?? undefined),
+    queryFn: () => api.get<TrialBalanceReport>('reports/trial-balance/', queryParams ?? undefined),
     enabled: queryParams !== null,
   })
 

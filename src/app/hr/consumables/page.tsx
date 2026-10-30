@@ -106,8 +106,8 @@ export default function ConsumablesPage() {
   const fetchCategories = async () => {
     try {
       setLoadingCategories(true)
-      const response: any = await api.get('hr/consumable-categories/', { params: { page_size: 100 } })
-      setCategories(response.data.results || [])
+      const response: any = await api.get('hr/consumable-categories/', { page_size: 100 })
+      setCategories(response.results || [])
     } catch (error) {
       addToast({ type: 'error', title: 'Failed to load categories' })
     } finally {

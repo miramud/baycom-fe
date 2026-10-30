@@ -10,8 +10,10 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import api from '@/lib/api-client'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { ArrowLeft, Loader2, Phone, Wallet } from 'lucide-react'
@@ -25,11 +27,20 @@ interface PaymentRow {
   id: number; date: string; amount: number; method: string; reference: string
   allocated: number; unallocated: number; description: string
 }
+/**
+ * ``results`` is one page of the credit sales (``page``); ``payments`` is its own page,
+ * paged by ``payments_page``. ``totals`` cover every sale and payment.
+ */
 interface Detail {
+  count: number; next: string | null; previous: string | null
   customer_id: number; customer: string; phone: string; as_of: string
   totals: { credit_given: number; settled: number; outstanding: number; unallocated_credit: number; open_sales: number }
-  sales: SaleLine[]; payments: PaymentRow[]
+  results: SaleLine[]
+  payments: { count: number; next: string | null; previous: string | null; results: PaymentRow[] }
 }
+
+const SALES_PAGE_SIZE = 20
+const PAYMENTS_PAGE_SIZE = 10
 
 const DAY_STATUS: Record<string, [string, string]> = {
   fully_lodged: ['Day fully lodged', 'border-green-300 text-green-700 bg-green-50'],
@@ -52,9 +63,22 @@ function DebtorDetail() {
   const qc = useQueryClient()
   const { addToast } = useToast()
 
+  const [salesPage, setSalesPage] = useState(1)
+  const [paymentsPage, setPaymentsPage] = useState(1)
+  const unitParam = unit ? { activity_type: unit } : {}
+
   const { data, isLoading, error } = useQuery<Detail>({
-    queryKey: ['debtor-detail', id, unit],
-    queryFn: () => api.get(`reports/debtors/${id}/`, unit ? { activity_type: unit } : {}),
+    queryKey: ['debtor-detail', id, unit, salesPage, paymentsPage],
+    queryFn: () => api.get(`reports/debtors/${id}/`, {
+      ...unitParam, page: salesPage, page_size: SALES_PAGE_SIZE,
+      payments_page: paymentsPage, payments_page_size: PAYMENTS_PAGE_SIZE,
+    }),
+    placeholderData: (prev) => prev,
+  })
+  // Every open sale for the "For the sale of" options — must not stop at the table's page
+  const { data: allSales = [] } = useQuery<SaleLine[]>({
+    queryKey: ['debtor-detail', id, unit, 'all-sales'],
+    queryFn: () => fetchAllPages<SaleLine>(`reports/debtors/${id}/`, unitParam),
   })
 
   const [amount, setAmount] = useState('')
@@ -83,7 +107,11 @@ function DebtorDetail() {
     }
   }
 
-  const open = data?.sales.filter(s => s.balance > 0) ?? []
+  const open = allSales.filter(s => s.balance > 0)
+  const sales = data?.results ?? []
+  const salesCount = data?.count ?? 0
+  const payments = data?.payments.results ?? []
+  const paymentsCount = data?.payments.count ?? 0
 
   return (
     <AppLayout>
@@ -130,7 +158,7 @@ function DebtorDetail() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.sales.map(s => {
+                      {sales.map(s => {
                         const st = s.day_status ? DAY_STATUS[s.day_status] : null
                         return (
                           <TableRow key={s.sale_id}>
@@ -161,11 +189,15 @@ function DebtorDetail() {
                           </TableRow>
                         )
                       })}
-                      {data.sales.length === 0 && (
+                      {salesCount === 0 && (
                         <TableRow><TableCell colSpan={7} className="text-center text-gray-400 py-8">Every sale was paid at the sale</TableCell></TableRow>
                       )}
                     </TableBody>
                   </Table>
+                  {salesCount > SALES_PAGE_SIZE && (
+                    <Pagination currentPage={salesPage} totalPages={Math.ceil(salesCount / SALES_PAGE_SIZE)} totalCount={salesCount}
+                                pageSize={SALES_PAGE_SIZE} onPageChange={setSalesPage} className="mt-4" />
+                  )}
                 </CardContent>
               </Card>
 
@@ -207,9 +239,9 @@ function DebtorDetail() {
                 <Card className="border-0 shadow-sm ring-1 ring-gray-100">
                   <CardHeader className="pb-2"><CardTitle className="text-base">Payments received</CardTitle></CardHeader>
                   <CardContent>
-                    {data.payments.length === 0 ? <p className="text-sm text-gray-400 text-center py-4">None</p> : (
+                    {paymentsCount === 0 ? <p className="text-sm text-gray-400 text-center py-4">None</p> : (
                       <div className="space-y-2 max-h-96 overflow-y-auto">
-                        {data.payments.map(p => (
+                        {payments.map(p => (
                           <div key={p.id} className="flex justify-between gap-3 text-sm border-b border-gray-50 pb-2 last:border-0">
                             <div>
                               <p className="text-gray-800">{formatDate(p.date)}</p>
@@ -222,6 +254,11 @@ function DebtorDetail() {
                           </div>
                         ))}
                       </div>
+                    )}
+                    {paymentsCount > PAYMENTS_PAGE_SIZE && (
+                      <Pagination currentPage={paymentsPage} totalPages={Math.ceil(paymentsCount / PAYMENTS_PAGE_SIZE)}
+                                  totalCount={paymentsCount} pageSize={PAYMENTS_PAGE_SIZE} onPageChange={setPaymentsPage}
+                                  maxVisiblePages={5} showFirstLast={false} className="mt-3" />
                     )}
                   </CardContent>
                 </Card>

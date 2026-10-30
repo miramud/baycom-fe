@@ -14,6 +14,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { useToast } from '@/components/ui/Toast'
 import { useApiDetail } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import {
   ArrowLeft,
@@ -116,8 +117,7 @@ export default function AssetDetailPage() {
   const fetchEmployees = async () => {
     try {
       setLoadingEmployees(true)
-      const response: any = await api.get('hr/employees/', { params: { page_size: 100, employment_status: 'active' } })
-      setEmployees(response.data.results || [])
+      setEmployees(await fetchAllPages<Employee>('hr/employees/', { employment_status: 'active' }))
     } catch (error) {
       addToast({ type: 'error', title: 'Failed to load employees' })
     } finally {
@@ -128,8 +128,8 @@ export default function AssetDetailPage() {
   const fetchAssignmentHistory = async () => {
     try {
       setLoadingAssignments(true)
-      const response: any = await api.get(`hr/asset-assignments/`, { params: { asset: assetId, page_size: 50 } })
-      setAssignments(response.data.results || [])
+      const response: any = await api.get(`hr/asset-assignments/`, { asset: assetId, page_size: 50 })
+      setAssignments(response.results || [])
     } catch (error) {
       console.error('Failed to load assignment history', error)
     } finally {

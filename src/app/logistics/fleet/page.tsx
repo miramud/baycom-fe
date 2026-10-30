@@ -12,6 +12,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/Toast'
+import { Pagination } from '@/components/ui/Pagination'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import {
   Truck,
   Plus,
@@ -38,11 +40,14 @@ const emptyForm = {
   purchase_date: '',
 }
 
+const PAGE_SIZE = 20
+
 export default function FleetManagementPage() {
   const router = useRouter()
   const { addToast } = useToast()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
@@ -52,10 +57,16 @@ export default function FleetManagementPage() {
   const [importPreview, setImportPreview] = useState<any[]>([])
   const [importFile, setImportFile] = useState<File | null>(null)
 
-  // Fetch vehicles
+  // Fetch one page of vehicles — searched and paged on the server
   const { data: vehiclesData, isLoading, isError, error } = useQuery({
-    queryKey: ['vehicles'],
-    queryFn: () => logisticsApi.getVehicles({ page_size: 200 }),
+    queryKey: ['vehicles', 'page', page, search],
+    queryFn: () => logisticsApi.getVehicles({ page, page_size: PAGE_SIZE, search: search || undefined }),
+  })
+
+  // Fleet-wide stats cover every truck, not just the page on screen
+  const { data: allVehicles } = useQuery({
+    queryKey: ['vehicles', 'all'],
+    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/'),
   })
 
   // Create mutation
@@ -115,18 +126,15 @@ export default function FleetManagementPage() {
     },
   })
 
-  const vehiclesList = vehiclesData?.results || []
+  const vehicles = vehiclesData?.results || []
+  const totalCount = vehiclesData?.count || 0
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
-  // Filtered data
-  const vehicles = vehiclesList.filter(v =>
-    v.registration_number.toLowerCase().includes(search.toLowerCase()) ||
-    v.truck_type.toLowerCase().includes(search.toLowerCase())
-  )
-
-  const totalFleetValue = vehicles.reduce((sum, v) => sum + parseFloat(v.purchase_price), 0)
-  const totalEarnings = vehicles.reduce((sum, v) => sum + parseFloat(v.total_earnings), 0)
-  const avgROI = vehicles.length > 0
-    ? vehicles.reduce((sum, v) => sum + v.roi_percentage, 0) / vehicles.length
+  const fleet = allVehicles || []
+  const totalFleetValue = fleet.reduce((sum, v) => sum + (parseFloat(v.purchase_price) || 0), 0)
+  const totalEarnings = fleet.reduce((sum, v) => sum + (parseFloat(v.total_earnings) || 0), 0)
+  const avgROI = fleet.length > 0
+    ? fleet.reduce((sum, v) => sum + (v.roi_percentage || 0), 0) / fleet.length
     : 0
 
   const handleCreate = () => {
@@ -339,7 +347,7 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-medium text-slate-600">Total Trucks</p>
-                  <p className="text-2xl font-bold text-slate-900 mt-1">{vehicles.length}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{allVehicles ? fleet.length : totalCount}</p>
                 </div>
                 <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
                   <Truck className="w-6 h-6 text-blue-600" />
@@ -405,7 +413,7 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                 <Input
                   placeholder="Search trucks..."
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1) }}
                   className="pl-10"
                 />
               </div>
@@ -509,6 +517,16 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                 )}
               </TableBody>
             </Table>
+            {totalPages > 1 && (
+              <Pagination
+                currentPage={page}
+                totalPages={totalPages}
+                totalCount={totalCount}
+                pageSize={PAGE_SIZE}
+                onPageChange={setPage}
+                className="mt-4"
+              />
+            )}
           </CardContent>
         </Card>
 

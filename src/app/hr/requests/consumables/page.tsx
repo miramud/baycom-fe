@@ -16,6 +16,7 @@ import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import {
   Plus,
   Loader2,
@@ -100,8 +101,7 @@ export default function ConsumableRequestsPage() {
   const fetchConsumables = async () => {
     try {
       setLoadingConsumables(true)
-      const response: any = await api.get('hr/consumables/', { params: { page_size: 100, is_active: true } })
-      setConsumables(response.data.results || [])
+      setConsumables(await fetchAllPages<Consumable>('hr/consumables/', { is_active: true }))
     } catch (error) {
       addToast({ type: 'error', title: 'Failed to load consumables' })
     } finally {

@@ -3,7 +3,7 @@
 import { useOperationParams } from '@/hooks/useOperationParams'
 
 import { useState, useEffect, useMemo } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -20,6 +20,7 @@ import { VehicleSelect, type VehicleOption } from '@/components/ui/VehicleSelect
 import { ImportDialog } from '@/components/ui/ImportDialog'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import Link from 'next/link'
@@ -192,20 +193,19 @@ export default function OperationsActivityPage() {
   // Map operation type to customer_type
   const customerType = type === 'peddling' ? 'peddling' : type === 'trading' ? 'trading' : 'peddling'
 
-  // Fetch customers for this operation type
-  const { data: customersData, refetch: refetchCustomers } = useApiList<CustomerOption>(
-    `customers-${customerType}`,
-    'customers/',
-    { page_size: 500, customer_type: customerType, is_active: true },
-  )
+  // Fetch customers for this operation type — every page, so the picker is complete
+  const customerParams = useMemo(() => ({ customer_type: customerType, is_active: true }), [customerType])
+  const { data: customersData, refetch: refetchCustomers } = useQuery({
+    queryKey: [`customers-${customerType}`, 'all', customerParams],
+    queryFn: () => fetchAllAsPage<CustomerOption>('customers/', customerParams),
+  })
   const customers = customersData?.results ?? []
 
   // Fetch depots (trading only)
-  const { data: depotsData, refetch: refetchDepots } = useApiList<DepotOption>(
-    'depots',
-    'depots/',
-    { page_size: 500, is_active: true },
-  )
+  const { data: depotsData, refetch: refetchDepots } = useQuery({
+    queryKey: ['depots', 'all', { is_active: true }],
+    queryFn: () => fetchAllAsPage<DepotOption>('depots/', { is_active: true }),
+  })
   const depots = depotsData?.results ?? []
 
   const handleCreateDepot = async (name: string): Promise<DepotOption | null> => {
@@ -221,26 +221,26 @@ export default function OperationsActivityPage() {
   }
 
   // Fetch batches (trading only)
-  const { data: batchesData, refetch: refetchBatches } = useApiList<SimpleBatchOption>(
-    'batches',
-    'batches/',
-    { page_size: 500, is_active: true },
-  )
+  const { data: batchesData, refetch: refetchBatches } = useQuery({
+    queryKey: ['batches', 'all', { is_active: true }],
+    queryFn: () => fetchAllAsPage<SimpleBatchOption>('batches/', { is_active: true }),
+  })
   const batches = batchesData?.results ?? []
 
-  // Fetch trucks (vehicles) — filtered to this activity + general
-  const { data: vehiclesData, refetch: refetchVehicles } = useApiList<VehicleOption>(
-    `vehicles-${activityType}`,
-    'vehicles/',
-    { page_size: 500, is_active: true },
-  )
+  // Fetch trucks (vehicles) — this activity + general + unassigned. The API's
+  // `activity` filter is an exact match (no OR / null), so read every active
+  // vehicle and narrow here.
+  const { data: vehiclesData, refetch: refetchVehicles } = useQuery({
+    queryKey: [`vehicles-${activityType}`, 'all', { is_active: true }],
+    queryFn: () => fetchAllAsPage<VehicleOption>('logistics/vehicles/', { is_active: true }),
+  })
   const vehicles = (vehiclesData?.results ?? []).filter(
     v => !v.activity || v.activity === activityType || v.activity === 'general',
   )
 
   const handleCreateVehicle = async (plate: string): Promise<VehicleOption | null> => {
     try {
-      const newVehicle = await api.post<VehicleOption>('vehicles/', {
+      const newVehicle = await api.post<VehicleOption>('logistics/vehicles/', {
         plate_number: plate,
         vehicle_type: 'Truck',
         capacity: 0,
@@ -284,21 +284,28 @@ export default function OperationsActivityPage() {
     }
   }
 
-  // Fetch history list
+  // Fetch history list — paged on the server
+  useEffect(() => { setHistoryPage(1) }, [activityType])
   const listParams = useMemo(() => ({
     activity_type: activityType,
-    page_size: 500,
+    page: historyPage,
+    page_size: HISTORY_PAGE_SIZE,
     ordering: '-date',
-  }), [activityType])
+  }), [activityType, historyPage])
 
-  const { data, isLoading: historyLoading, refetch: refetchHistory } = useApiList<DailyActivityRecord>(
+  const { data, isLoading: historyLoading, refetch: refetchHistoryPage } = useApiList<DailyActivityRecord>(
     `daily-activities-${activityType}`,
     'sales/daily-activities/',
     listParams,
   )
-  const allHistoryEntries = data?.results ?? []
-  const historyTotalPages = Math.ceil(allHistoryEntries.length / HISTORY_PAGE_SIZE)
-  const historyEntries = allHistoryEntries.slice((historyPage - 1) * HISTORY_PAGE_SIZE, historyPage * HISTORY_PAGE_SIZE)
+  const historyEntries = data?.results ?? []
+  const historyTotalCount = data?.count ?? 0
+  const historyTotalPages = Math.ceil(historyTotalCount / HISTORY_PAGE_SIZE)
+
+  // All-time totals for the summary header come with the page (``totals``
+  // covers every day that matches, not just the 15 shown).
+  const historyTotals = (data as any)?.totals as { revenue: number; quantity_sold: number } | undefined
+  const refetchHistory = () => { refetchHistoryPage() }
 
   // Fetch opening stock + today's activity
   const fetchToday = async (showPopup = false) => {
@@ -332,8 +339,8 @@ export default function OperationsActivityPage() {
   const todayCustomers = todayEntries.length
 
   // Summary from history
-  const totalRevenue = allHistoryEntries.reduce((s, e) => s + Number(e.revenue), 0)
-  const totalSold = allHistoryEntries.reduce((s, e) => s + Number(e.quantity_sold), 0)
+  const totalRevenue = historyTotals?.revenue ?? 0
+  const totalSold = historyTotals?.quantity_sold ?? 0
 
   // ── Add sale entry ─────────────────────────────────────────────────────────
 
@@ -976,7 +983,7 @@ export default function OperationsActivityPage() {
                     <Loader2 className="w-8 h-8 animate-spin" style={{ color: accent }} />
                     <span className="ml-3 text-gray-500">Loading sales data...</span>
                   </div>
-                ) : allHistoryEntries.length === 0 ? (
+                ) : historyTotalCount === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-gray-500">
                     <Package className="w-12 h-12 mb-3 text-gray-200" />
                     <p className="text-lg font-medium">No sales recorded yet</p>
@@ -1096,7 +1103,7 @@ export default function OperationsActivityPage() {
                   </div>
                 )}
                 {historyTotalPages > 1 && (
-                  <Pagination currentPage={historyPage} totalPages={historyTotalPages} totalCount={allHistoryEntries.length} pageSize={HISTORY_PAGE_SIZE} onPageChange={setHistoryPage} className="mt-4" />
+                  <Pagination currentPage={historyPage} totalPages={historyTotalPages} totalCount={historyTotalCount} pageSize={HISTORY_PAGE_SIZE} onPageChange={setHistoryPage} className="mt-4" />
                 )}
               </CardContent>
             </Card>

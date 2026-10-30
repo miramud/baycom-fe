@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Pagination } from '@/components/ui/Pagination'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
@@ -36,29 +37,42 @@ interface Debtor extends Record<BucketKey, number> {
   oldest_unpaid: string; days_outstanding: number; units: string[]
   last_payment: { date: string; amount: number } | null
 }
+/** One page of debtors (``results``); ``totals`` and ``by_month`` cover every debtor. */
 interface DebtorsReport {
+  count: number; next: string | null; previous: string | null
   as_of: string
   totals: { debtors: number; outstanding: number } & Record<BucketKey, number>
-  debtors: Debtor[]
+  results: Debtor[]
   by_month: { year: number; month: number; credit_given: number; settled: number; outstanding: number; debtors: number }[]
 }
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
+const PAGE_SIZE = 25
 
 export default function DebtorsPage() {
   const [unit, setUnit] = useState('')
   const [asOf, setAsOf] = useState(todayIso())
   const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+
+  // Search runs on the server (across every debtor), debounced
+  useEffect(() => {
+    const t = setTimeout(() => { setQuery(search.trim()); setPage(1) }, 300)
+    return () => clearTimeout(t)
+  }, [search])
 
   const { data, isLoading, error } = useQuery<DebtorsReport>({
-    queryKey: ['debtors-report', unit, asOf],
-    queryFn: () => api.get('reports/debtors/', { ...(unit ? { activity_type: unit } : {}), as_of: asOf }),
+    queryKey: ['debtors-report', unit, asOf, query, page],
+    queryFn: () => api.get('reports/debtors/', {
+      ...(unit ? { activity_type: unit } : {}), as_of: asOf,
+      ...(query ? { search: query } : {}), page, page_size: PAGE_SIZE,
+    }),
+    placeholderData: (prev) => prev,
   })
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return (data?.debtors ?? []).filter(d => !q || d.customer.toLowerCase().includes(q))
-  }, [data, search])
+  const rows = data?.results ?? []
+  const totalCount = data?.count ?? 0
 
   const detailHref = (d: Debtor) =>
     `/finance/receivables/debtors/${d.customer_id}${unit ? `?unit=${unit}` : ''}`
@@ -80,12 +94,12 @@ export default function DebtorsPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="unit" className="sr-only">Business unit</label>
-            <select id="unit" value={unit} onChange={e => setUnit(e.target.value)}
+            <select id="unit" value={unit} onChange={e => { setUnit(e.target.value); setPage(1) }}
                     className="h-10 rounded-md border border-gray-300 bg-white px-3 text-sm">
               {DEBTOR_UNITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             <label htmlFor="as-of" className="text-sm text-gray-500">As of</label>
-            <Input id="as-of" type="date" value={asOf} onChange={e => e.target.value && setAsOf(e.target.value)} className="w-40" />
+            <Input id="as-of" type="date" value={asOf} onChange={e => { if (e.target.value) { setAsOf(e.target.value); setPage(1) } }} className="w-40" />
           </div>
         </div>
 
@@ -182,6 +196,10 @@ export default function DebtorsPage() {
                     )}
                   </TableBody>
                 </Table>
+                {totalCount > PAGE_SIZE && (
+                  <Pagination currentPage={page} totalPages={Math.ceil(totalCount / PAGE_SIZE)} totalCount={totalCount}
+                              pageSize={PAGE_SIZE} onPageChange={setPage} className="mt-4" />
+                )}
               </CardContent>
             </Card>
 

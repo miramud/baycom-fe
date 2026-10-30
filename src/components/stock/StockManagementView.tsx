@@ -15,6 +15,7 @@ import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import stationApi from '@/lib/station-api'
 import { ImportDialog } from '@/components/ui/ImportDialog'
 import { useQuery } from '@tanstack/react-query'
@@ -1244,6 +1245,8 @@ function AddStockDialog({
 
 // ── Trucks tab ───────────────────────────────────────────────────────────────
 
+const FLEET_PAGE_SIZE = 20
+
 function TrucksTab({
   scope, accent, activitySuffix, activityType, stationCode,
 }: {
@@ -1255,19 +1258,23 @@ function TrucksTab({
 }) {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Vehicle | null>(null)
+  const [page, setPage] = useState(1)
 
-  const { data, isLoading, refetch } = useApiList<Vehicle>(
-    `vehicles-${scope}`,
-    'vehicles/',
-    { page_size: 200 },
-  )
-  let vehicles = data?.results ?? []
-  // Filter by exact activity if provided, otherwise by suffix or no activity
-  vehicles = vehicles.filter(v =>
+  // The scope is "this activity or unassigned" (or every activity ending in the
+  // suffix) — the API's `activity` filter is exact-match only, so read every
+  // truck and narrow here, then page the narrowed list.
+  const { data, isLoading, refetch } = useQuery({
+    queryKey: [`vehicles-${scope}`, 'all'],
+    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/'),
+  })
+  const vehicles = (data ?? []).filter(v =>
     activityType
       ? v.activity === activityType || !v.activity
       : !v.activity || v.activity.endsWith(activitySuffix)
   )
+  const totalPages = Math.ceil(vehicles.length / FLEET_PAGE_SIZE)
+  const currentPage = Math.min(page, Math.max(totalPages, 1))
+  const pageVehicles = vehicles.slice((currentPage - 1) * FLEET_PAGE_SIZE, currentPage * FLEET_PAGE_SIZE)
 
   return (
     <>
@@ -1308,7 +1315,7 @@ function TrucksTab({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {vehicles.map(v => (
+                {pageVehicles.map(v => (
                   <TableRow key={v.id}>
                     <TableCell className="font-mono font-medium">{v.plate_number}</TableCell>
                     <TableCell>{v.vehicle_type}</TableCell>
@@ -1331,6 +1338,16 @@ function TrucksTab({
                 ))}
               </TableBody>
             </Table>
+          )}
+          {totalPages > 1 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalCount={vehicles.length}
+              pageSize={FLEET_PAGE_SIZE}
+              onPageChange={setPage}
+              className="mt-4"
+            />
           )}
         </CardContent>
       </Card>
@@ -1368,8 +1385,11 @@ function VehicleFormDialog({
   const [driverId, setDriverId] = useState(vehicle?.default_driver ? String(vehicle.default_driver) : '')
   const [status, setStatus] = useState(vehicle?.status || 'active')
 
-  const { data: driversData } = useApiList<Driver>('all-drivers', 'drivers/', { page_size: 200 })
-  const drivers = driversData?.results ?? []
+  const { data: driversData } = useQuery({
+    queryKey: ['all-drivers', 'all'],
+    queryFn: () => fetchAllPages<Driver>('logistics/drivers/'),
+  })
+  const drivers = driversData ?? []
 
   const handleSubmit = async () => {
     if (!plate.trim() || !type.trim() || !capacity) {
@@ -1387,9 +1407,9 @@ function VehicleFormDialog({
         status,
       }
       if (vehicle) {
-        await api.patch(`vehicles/${vehicle.id}/`, payload)
+        await api.patch(`logistics/vehicles/${vehicle.id}/`, payload)
       } else {
-        await api.post('vehicles/', payload)
+        await api.post('logistics/vehicles/', payload)
       }
       addToast({ type: 'success', title: vehicle ? 'Truck Updated' : 'Truck Added' })
       onSuccess()
@@ -1469,9 +1489,15 @@ function VehicleFormDialog({
 function DriversTab({ accent }: { accent: string }) {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Driver | null>(null)
+  const [page, setPage] = useState(1)
 
-  const { data, isLoading, refetch } = useApiList<Driver>('all-drivers-list', 'drivers/', { page_size: 200 })
+  // Paged on the server
+  const { data, isLoading, refetch } = useApiList<Driver>(
+    'all-drivers-list', 'logistics/drivers/', { page, page_size: FLEET_PAGE_SIZE, ordering: 'name' },
+  )
   const drivers = data?.results ?? []
+  const totalCount = data?.count ?? 0
+  const totalPages = Math.ceil(totalCount / FLEET_PAGE_SIZE)
 
   return (
     <>
@@ -1546,6 +1572,16 @@ function DriversTab({ accent }: { accent: string }) {
               </TableBody>
             </Table>
           )}
+          {totalPages > 1 && (
+            <Pagination
+              currentPage={page}
+              totalPages={totalPages}
+              totalCount={totalCount}
+              pageSize={FLEET_PAGE_SIZE}
+              onPageChange={setPage}
+              className="mt-4"
+            />
+          )}
         </CardContent>
       </Card>
 
@@ -1592,9 +1628,9 @@ function DriverFormDialog({
         status,
       }
       if (driver) {
-        await api.patch(`drivers/${driver.id}/`, payload)
+        await api.patch(`logistics/drivers/${driver.id}/`, payload)
       } else {
-        await api.post('drivers/', payload)
+        await api.post('logistics/drivers/', payload)
       }
       addToast({ type: 'success', title: driver ? 'Driver Updated' : 'Driver Added' })
       onSuccess()

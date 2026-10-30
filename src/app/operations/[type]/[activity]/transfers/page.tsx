@@ -16,6 +16,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, formatNumber, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { ACTIVITY_LABELS } from '@/constants/activities'
@@ -119,14 +120,16 @@ export default function TransfersPage() {
   const [saving, setSaving] = useState(false)
 
   const senderId = direction === 'out' ? buId : Number(counterpartId) || null
-  const { data: batchData } = useQuery<{ results: Batch[] }>({
+  // Every batch of the sender (oldest first), then those with stock left — the
+  // API has no remaining>0 filter, and the oldest page alone is mostly spent.
+  const { data: batchData } = useQuery<Batch[]>({
     queryKey: ['sender-batches', senderId, productId],
-    queryFn: () => api.get('inventory/batches/', {
-      business_unit: senderId, product: productId, page_size: 100, ordering: 'received_date',
+    queryFn: () => fetchAllPages<Batch>('inventory/batches/', {
+      business_unit: senderId, product: productId, ordering: 'received_date',
     }),
     enabled: xferOpen && !!senderId && !!productId,
   })
-  const senderBatches = (batchData?.results ?? []).filter(b => Number(b.remaining_quantity) > 0)
+  const senderBatches = (batchData ?? []).filter(b => Number(b.remaining_quantity) > 0)
 
   const openTransfer = () => {
     setCounterpartId(counterparts[0] ? String(counterparts[0].id) : '')

@@ -11,7 +11,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
+import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { Plus, Loader2, Package, Search } from 'lucide-react'
@@ -61,7 +63,10 @@ export default function BatchTrackingPage() {
   const { data, isLoading } = useApiList<InventoryBatch>(
     'inventory-batches', '/inventory/batches/', { page, search, page_size: pageSize }
   )
-  const { data: productsData } = useApiList<Product>('products-list', '/products/', { page_size: 200 })
+  const { data: productsData } = useQuery({
+    queryKey: ['products-list', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
+  })
   const { data: buData } = useApiList<BusinessUnit>('business-units-list', '/business-units/', { page_size: 50 })
   const createMutation = useApiCreate<InventoryBatch>('/inventory/batches/', 'inventory-batches')
 

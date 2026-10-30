@@ -80,7 +80,7 @@ export default function BalanceSheetPage() {
 
   const { data: report, isLoading, isFetching } = useQuery<BalanceSheetReport>({
     queryKey: ['balance-sheet-report', queryParams],
-    queryFn: () => api.get<BalanceSheetReport>('finance/reports/balance-sheet/', queryParams ?? undefined),
+    queryFn: () => api.get<BalanceSheetReport>('reports/balance-sheet/', queryParams ?? undefined),
     enabled: queryParams !== null,
   })
 

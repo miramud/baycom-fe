@@ -8,6 +8,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
+import { Pagination } from '@/components/ui/Pagination'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate, formatNumber, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
@@ -29,7 +30,13 @@ interface BatchBlock {
   batch: number; batch_number: string; received_date: string; trucks_engaged: number | null; cost_per_unit: number
   quantity_received: number; remaining: number; supplier: string; sales: SaleRow[]; transfers: TransferRow[]; totals: Totals
 }
-interface Report { batches: BatchBlock[]; totals: Partial<Totals> }
+/** One page of batches (``results``); ``count`` and ``totals`` cover every batch in the period. */
+interface Report {
+  count: number; next: string | null; previous: string | null
+  results: BatchBlock[]; totals: Partial<Totals>
+}
+
+const PAGE_SIZE = 10
 
 const paidCell = (atSale: number, later: Payment[]) => (
   <div className="text-right">
@@ -49,13 +56,19 @@ export default function BatchReportPage() {
   const unit = activity === 'lpg' ? ' Kg' : ' L'
   const [from, setFrom] = useState(`${todayISO().slice(0, 4)}-01-01`)
   const [to, setTo] = useState(todayISO())
+  const [page, setPage] = useState(1)
 
   const { data, isLoading, error } = useQuery<Report>({
-    queryKey: ['trading-batches', activityType, from, to],
-    queryFn: () => api.get('reports/operations/trading-batches/', { activity_type: activityType, date_from: from, date_to: to }),
+    queryKey: ['trading-batches', activityType, from, to, page],
+    queryFn: () => api.get('reports/operations/trading-batches/', {
+      activity_type: activityType, date_from: from, date_to: to, page, page_size: PAGE_SIZE,
+    }),
     enabled: !!from && !!to,
+    placeholderData: (prev) => prev,
   })
   const g = data?.totals ?? {}
+  const batches = data?.results ?? []
+  const totalCount = data?.count ?? 0
 
   return (
     <AppLayout>
@@ -70,16 +83,16 @@ export default function BatchReportPage() {
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="br-from" className="text-sm text-gray-500">Received from</label>
-            <Input id="br-from" type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} className="w-40" />
+            <Input id="br-from" type="date" value={from} max={to} onChange={e => { setFrom(e.target.value); setPage(1) }} className="w-40" />
             <label htmlFor="br-to" className="text-sm text-gray-500">to</label>
-            <Input id="br-to" type="date" value={to} max={todayISO()} onChange={e => setTo(e.target.value)} className="w-40" />
+            <Input id="br-to" type="date" value={to} max={todayISO()} onChange={e => { setTo(e.target.value); setPage(1) }} className="w-40" />
           </div>
         </div>
 
         {data && (
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             {([
-              ['Batches', String(data.batches.length)],
+              ['Batches', String(totalCount)],
               ['Sales value', formatCurrency(g.amount ?? 0)],
               ['Paid', formatCurrency(g.paid ?? 0)],
               ['Owed by customers', formatCurrency(g.owed_by_customers ?? 0)],
@@ -97,9 +110,9 @@ export default function BatchReportPage() {
           <div className="flex items-center justify-center py-24"><Loader2 className="w-8 h-8 animate-spin text-[#D6892E]" /></div>
         ) : error ? (
           <p className="text-sm text-red-600">{extractErrorMessage(error, 'Could not load the batch report.')}</p>
-        ) : data && data.batches.length === 0 ? (
+        ) : data && totalCount === 0 ? (
           <p className="text-sm text-gray-500 py-12 text-center">No batches received in this period.</p>
-        ) : data?.batches.map(b => (
+        ) : batches.map(b => (
           <Card key={b.batch} className="border-0 shadow-sm ring-1 ring-gray-100">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -183,6 +196,10 @@ export default function BatchReportPage() {
             </CardContent>
           </Card>
         ))}
+        {totalCount > PAGE_SIZE && (
+          <Pagination currentPage={page} totalPages={Math.ceil(totalCount / PAGE_SIZE)} totalCount={totalCount}
+                      pageSize={PAGE_SIZE} onPageChange={setPage} />
+        )}
       </div>
     </AppLayout>
   )

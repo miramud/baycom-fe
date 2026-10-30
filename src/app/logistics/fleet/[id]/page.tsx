@@ -10,6 +10,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
+import { Pagination } from '@/components/ui/Pagination'
 import {
   Truck,
   ArrowLeft,
@@ -148,11 +149,18 @@ export default function TruckBookPage() {
   // Mock truck data - would fetch based on params.id
   const truck = mockTruck
 
-  // Fetch ledger data
+  // Fetch ledger data — one page at a time, newest first; balances are run server-side
+  const LEDGER_PAGE_SIZE = 50
+  const [ledgerPage, setLedgerPage] = useState(1)
   const { data: ledgerData, isLoading: isLoadingLedger } = useQuery({
-    queryKey: ['vehicle-ledger', params.id],
-    queryFn: () => logisticsApi.getVehicleLedger(Number(params.id)),
+    queryKey: ['vehicle-ledger', params.id, ledgerPage],
+    queryFn: () => logisticsApi.getVehicleLedger(Number(params.id), {
+      page: ledgerPage, page_size: LEDGER_PAGE_SIZE, order: 'desc',
+    }),
   })
+  const ledgerEntries = ledgerData?.results ?? []
+  const ledgerCount = ledgerData?.count ?? 0
+  const ledgerTotalPages = Math.ceil(ledgerCount / LEDGER_PAGE_SIZE)
 
   // Create maintenance mutation
   const createMaintenanceMutation = useMutation({
@@ -359,7 +367,7 @@ export default function TruckBookPage() {
             <CardContent>
               {isLoadingLedger ? (
                 <div className="text-center py-8 text-slate-600">Loading ledger...</div>
-              ) : !ledgerData || ledgerData.length === 0 ? (
+              ) : ledgerEntries.length === 0 ? (
                 <div className="text-center py-12">
                   <Package className="w-16 h-16 text-slate-300 mx-auto mb-4" />
                   <p className="text-slate-600 font-medium">No ledger entries yet</p>
@@ -385,8 +393,7 @@ export default function TruckBookPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {ledgerData
-                        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                      {ledgerEntries
                         .map((entry) => (
                           <TableRow key={entry.id} className={getRowBackgroundColor(entry.type)}>
                             <TableCell className="font-medium">
@@ -420,6 +427,17 @@ export default function TruckBookPage() {
                     </TableBody>
                   </Table>
                 </div>
+              )}
+              {ledgerData && ledgerCount > 0 && (
+                <div className="mt-4 flex flex-wrap justify-end gap-6 text-sm text-slate-600">
+                  <span>Total debit: <span className="font-semibold text-red-600">{formatCurrency(parseFloat(ledgerData.total_debit))}</span></span>
+                  <span>Total credit: <span className="font-semibold text-green-600">{formatCurrency(parseFloat(ledgerData.total_credit))}</span></span>
+                  <span>Balance: <span className="font-bold text-slate-900">{formatCurrency(parseFloat(ledgerData.closing_balance))}</span></span>
+                </div>
+              )}
+              {ledgerTotalPages > 1 && (
+                <Pagination currentPage={ledgerPage} totalPages={ledgerTotalPages} totalCount={ledgerCount}
+                  pageSize={LEDGER_PAGE_SIZE} onPageChange={setLedgerPage} className="mt-4" />
               )}
             </CardContent>
           </Card>

@@ -494,8 +494,9 @@ export const stationApi = {
     return apiClient.delete(`/accessories/items/${id}/`)
   },
 
-  getLowStockAccessories: async (): Promise<AccessoryItem[]> => {
-    return apiClient.get('/accessories/items/low_stock/')
+  // Paginated (page, page_size); takes the item list's filters, e.g. station.
+  getLowStockAccessories: async (params?: Record<string, any>): Promise<PaginatedResponse<AccessoryItem>> => {
+    return apiClient.get('/accessories/items/low_stock/', { params })
   },
 
   getAccessoryInventorySummary: async (stationId: number): Promise<any> => {

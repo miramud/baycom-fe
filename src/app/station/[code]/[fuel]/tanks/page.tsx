@@ -3,7 +3,6 @@
 import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useApiList } from '@/hooks/useApiQuery'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -12,6 +11,8 @@ import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
+import { Pagination } from '@/components/ui/Pagination'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatNumber } from '@/lib/utils'
 import { Plus, Loader2, Fuel, Settings, AlertTriangle, Droplet, Eye, History, Package, TrendingUp, Gauge, Trash2 } from 'lucide-react'
 import stationApi from '@/lib/station-api'
@@ -90,7 +91,11 @@ export default function TankManagementPage() {
   const stationId = station?.id
 
   // Get products using the same hook as products page
-  const { data: productsData, isLoading: productsLoading } = useApiList<Product>('products', 'products/', { page_size: 100 })
+  // Every product (not just the first page) — the fuel is matched by code below
+  const { data: productsData, isLoading: productsLoading } = useQuery({
+    queryKey: ['products', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
+  })
 
   const products = productsData?.results || []
   const currentProduct = products.find(p => p.code === fuelUpper)
@@ -826,14 +831,34 @@ function TankInfoTab({ tank, unit }: { tank: Tank; unit: string }) {
   )
 }
 
+// Tab tables page on the server, TAB_PAGE_SIZE rows at a time
+const TAB_PAGE_SIZE = 20
+
+function TabPagination({ page, totalCount, onPageChange }: { page: number; totalCount: number; onPageChange: (p: number) => void }) {
+  const totalPages = Math.ceil(totalCount / TAB_PAGE_SIZE)
+  if (totalPages <= 1) return null
+  return (
+    <Pagination
+      currentPage={page}
+      totalPages={totalPages}
+      totalCount={totalCount}
+      pageSize={TAB_PAGE_SIZE}
+      onPageChange={onPageChange}
+      className="mt-4"
+    />
+  )
+}
+
 // Calibration History Tab Component
 function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string }) {
+  const [page, setPage] = useState(1)
   const { data, isLoading } = useQuery({
-    queryKey: ['tank-readings', tankId],
-    queryFn: () => stationApi.getTankReadings({ tank: tankId, page_size: 500, ordering: '-date,-time' }),
+    queryKey: ['tank-readings', tankId, page],
+    queryFn: () => stationApi.getTankReadings({ tank: tankId, page, page_size: TAB_PAGE_SIZE, ordering: '-date,-time' }),
   })
 
   const readings = data?.results || []
+  const totalCount = data?.count || 0
 
   if (isLoading) return <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
 
@@ -872,6 +897,7 @@ function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string 
               ))}
             </tbody>
           </table>
+          <TabPagination page={page} totalCount={totalCount} onPageChange={setPage} />
         </div>
       )}
     </div>
@@ -880,14 +906,16 @@ function CalibrationHistoryTab({ tankId, unit }: { tankId: number; unit: string 
 
 // Stock Receipts Tab Component
 function StockReceiptsTab({ businessUnit, productId, unit }: { businessUnit?: number; productId?: number; unit: string }) {
+  const [page, setPage] = useState(1)
   const { data, isLoading } = useQuery({
-    queryKey: ['tank-receipts', businessUnit, productId],
+    queryKey: ['tank-receipts', businessUnit, productId, page],
     queryFn: () => stationApi.getInventoryBatches({
-      business_unit: businessUnit, product: productId, page_size: 200, ordering: '-received_date',
+      business_unit: businessUnit, product: productId, page, page_size: TAB_PAGE_SIZE, ordering: '-received_date',
     }),
     enabled: !!businessUnit && !!productId,
   })
   const batches = data?.results || []
+  const totalCount = data?.count || 0
 
   if (isLoading) return <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
 
@@ -922,6 +950,7 @@ function StockReceiptsTab({ businessUnit, productId, unit }: { businessUnit?: nu
               ))}
             </tbody>
           </table>
+          <TabPagination page={page} totalCount={totalCount} onPageChange={setPage} />
         </div>
       )}
     </div>
@@ -930,24 +959,27 @@ function StockReceiptsTab({ businessUnit, productId, unit }: { businessUnit?: nu
 
 // Sales Data Tab Component
 function SalesDataTab({ businessUnit, productId, unit }: { businessUnit?: number; productId?: number; unit: string }) {
+  const [page, setPage] = useState(1)
   const { data, isLoading } = useQuery({
-    queryKey: ['pump-readings-for-tank', businessUnit, productId],
+    queryKey: ['pump-readings-for-tank', businessUnit, productId, page],
     queryFn: () => stationApi.getPumpReadings({
       business_unit: businessUnit,
       product: productId,
-      page_size: 100,
+      page,
+      page_size: TAB_PAGE_SIZE,
       ordering: '-date,pump_number'
     }),
     enabled: !!businessUnit && !!productId,
   })
 
   const readings = data?.results || []
+  const totalCount = data?.count || 0
 
   if (isLoading) return <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin mx-auto" /></div>
 
   return (
     <div className="space-y-4">
-      <h3 className="font-semibold">Recent Sales from Connected Pumps</h3>
+      <h3 className="font-semibold">Recent Sales from Connected Pumps{totalCount ? ` (${formatNumber(totalCount)})` : ''}</h3>
       {readings.length === 0 ? (
         <p className="text-gray-500 text-center py-8">No sales data found</p>
       ) : (
@@ -976,6 +1008,7 @@ function SalesDataTab({ businessUnit, productId, unit }: { businessUnit?: number
               ))}
             </tbody>
           </table>
+          <TabPagination page={page} totalCount={totalCount} onPageChange={setPage} />
         </div>
       )}
     </div>

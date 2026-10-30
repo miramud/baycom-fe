@@ -71,7 +71,7 @@ export default function PaymentsPage() {
 
   const { data, isLoading } = useApiList<Payment>(
     `${activityType}-payments`,
-    'finance/payments/',
+    'payments/',
     {
       page,
       search,
@@ -80,7 +80,7 @@ export default function PaymentsPage() {
       enabled: !!businessUnit
     }
   )
-  const createMutation = useApiCreate<Payment>('finance/payments/', `${activityType}-payments`)
+  const createMutation = useApiCreate<Payment>('payments/', `${activityType}-payments`)
 
   const payments = data?.results || []
   const totalCount = data?.count || 0

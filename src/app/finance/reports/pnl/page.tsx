@@ -65,7 +65,7 @@ export default function ProfitAndLossPage() {
 
   const { data: report, isLoading, isFetching } = useQuery<PnLReport>({
     queryKey: ['pnl-report', queryParams],
-    queryFn: () => api.get<PnLReport>('finance/reports/profit-loss/', queryParams ?? undefined),
+    queryFn: () => api.get<PnLReport>('reports/profit-loss/', queryParams ?? undefined),
     enabled: queryParams !== null,
   })
 

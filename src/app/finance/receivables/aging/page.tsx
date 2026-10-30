@@ -1,12 +1,34 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
-import { useApiList } from '@/hooks/useApiQuery'
+import { Pagination } from '@/components/ui/Pagination'
+import api from '@/lib/api-client'
 import { formatCurrency } from '@/lib/utils'
 import { BarChart3, Loader2, AlertTriangle } from 'lucide-react'
+
+type Money = number | string
+
+/** One debtor row of GET reports/debtors/ (amounts arrive as decimal strings). */
+interface DebtorRow {
+  customer_id: number | null
+  customer: string
+  outstanding: Money
+  current: Money       // 0-30 days
+  days_31_60: Money
+  days_61_90: Money
+  over_90: Money
+}
+
+interface DebtorsResponse {
+  count: number
+  results: DebtorRow[]
+  as_of: string
+  totals: { debtors: number; outstanding: Money; current: Money; days_31_60: Money; days_61_90: Money; over_90: Money }
+}
 
 interface AgingBucket {
   customer: string
@@ -17,76 +39,32 @@ interface AgingBucket {
   total: number
 }
 
+const PAGE_SIZE = 20
+
+const toBucket = (r: { current: Money; days_31_60: Money; days_61_90: Money; over_90: Money; outstanding: Money }) => ({
+  current: Number(r.current) || 0,
+  days30: Number(r.days_31_60) || 0,
+  days60: Number(r.days_61_90) || 0,
+  days90: Number(r.over_90) || 0,
+  total: Number(r.outstanding) || 0,
+})
+
 export default function CustomerAgingPage() {
-  // Fetch sales from different sources
-  const { data: tradingSales, isLoading: loadingTrading } = useApiList('trading-sales', 'operations/trading/sales/', { page_size: 1000 })
-  const { data: peddlingSales, isLoading: loadingPeddling } = useApiList('peddling-sales', 'operations/peddling/sales/', { page_size: 1000 })
-  const { data: stationSales, isLoading: loadingStation } = useApiList('station-sales', 'operations/station/sales/', { page_size: 1000 })
+  const [page, setPage] = useState(1)
 
-  const isLoading = loadingTrading || loadingPeddling || loadingStation
+  // Debtors with ageing, every unit, paged on the server (largest balance
+  // first). ``totals`` covers every debtor, not just this page.
+  const { data, isLoading } = useQuery<DebtorsResponse>({
+    queryKey: ['receivables-aging', page],
+    queryFn: () => api.get<DebtorsResponse>('reports/debtors/', { page, page_size: PAGE_SIZE }),
+  })
 
-  // Calculate aging
-  const agingData: AgingBucket[] = useMemo(() => {
-    const customerMap = new Map<string, AgingBucket>()
-    const today = new Date()
-
-    const processSales = (sales: any[], source: string) => {
-      sales?.forEach((sale: any) => {
-        const outstanding = (sale.total_amount || 0) - (sale.lodgement_amount || 0)
-        if (outstanding <= 0) return // Skip fully paid sales
-
-        const customer = sale.customer_name || sale.customer || 'Walk-in Customer'
-        const saleDate = new Date(sale.sale_date || sale.created_at)
-        const daysDiff = Math.floor((today.getTime() - saleDate.getTime()) / (1000 * 60 * 60 * 24))
-
-        if (!customerMap.has(customer)) {
-          customerMap.set(customer, {
-            customer,
-            current: 0,
-            days30: 0,
-            days60: 0,
-            days90: 0,
-            total: 0,
-          })
-        }
-
-        const bucket = customerMap.get(customer)!
-
-        // Categorize by aging bucket
-        if (daysDiff <= 30) {
-          bucket.current += outstanding
-        } else if (daysDiff <= 60) {
-          bucket.days30 += outstanding
-        } else if (daysDiff <= 90) {
-          bucket.days60 += outstanding
-        } else {
-          bucket.days90 += outstanding
-        }
-
-        bucket.total += outstanding
-      })
-    }
-
-    processSales(tradingSales?.results || [], 'trading')
-    processSales(peddlingSales?.results || [], 'peddling')
-    processSales(stationSales?.results || [], 'station')
-
-    return Array.from(customerMap.values()).sort((a, b) => b.total - a.total)
-  }, [tradingSales, peddlingSales, stationSales])
-
-  // Calculate totals
-  const totals = useMemo(() => {
-    return agingData.reduce(
-      (acc, row) => ({
-        current: acc.current + row.current,
-        days30: acc.days30 + row.days30,
-        days60: acc.days60 + row.days60,
-        days90: acc.days90 + row.days90,
-        total: acc.total + row.total,
-      }),
-      { current: 0, days30: 0, days60: 0, days90: 0, total: 0 }
-    )
-  }, [agingData])
+  const agingData: AgingBucket[] = (data?.results ?? []).map(r => ({ customer: r.customer || 'Walk-in Customer', ...toBucket(r) }))
+  const totals = data?.totals
+    ? toBucket(data.totals)
+    : { current: 0, days30: 0, days60: 0, days90: 0, total: 0 }
+  const totalCount = data?.count ?? 0
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
   return (
     <AppLayout>
@@ -160,7 +138,7 @@ export default function CustomerAgingPage() {
                 </TableHeader>
                 <TableBody>
                   {agingData.map((row, index) => (
-                    <TableRow key={index}>
+                    <TableRow key={`${row.customer}-${index}`}>
                       <TableCell className="font-medium">{row.customer}</TableCell>
                       <TableCell className="text-right text-[#164E20]">{formatCurrency(row.current)}</TableCell>
                       <TableCell className="text-right text-blue-600">{formatCurrency(row.days30)}</TableCell>
@@ -173,7 +151,7 @@ export default function CustomerAgingPage() {
                     </TableRow>
                   ))}
                   <TableRow className="bg-gray-50 font-bold">
-                    <TableCell>TOTAL</TableCell>
+                    <TableCell>TOTAL (all {totalCount} debtors)</TableCell>
                     <TableCell className="text-right text-[#164E20]">{formatCurrency(totals.current)}</TableCell>
                     <TableCell className="text-right text-blue-600">{formatCurrency(totals.days30)}</TableCell>
                     <TableCell className="text-right text-orange-600">{formatCurrency(totals.days60)}</TableCell>
@@ -182,6 +160,16 @@ export default function CustomerAgingPage() {
                   </TableRow>
                 </TableBody>
               </Table>
+            )}
+            {totalPages > 1 && (
+              <Pagination
+                currentPage={page}
+                totalPages={totalPages}
+                totalCount={totalCount}
+                pageSize={PAGE_SIZE}
+                onPageChange={setPage}
+                className="mt-4"
+              />
             )}
           </CardContent>
         </Card>

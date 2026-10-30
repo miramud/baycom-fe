@@ -179,7 +179,7 @@ export interface VehicleMaintenance {
 }
 
 export interface VehicleLedgerEntry {
-  id: number
+  id: string  // e.g. 'trip-12', 'maintenance-3'
   date: string
   waybill_number: string | null  // null for maintenance
   loading_depot: string | null
@@ -190,7 +190,7 @@ export interface VehicleLedgerEntry {
   debit: string  // expenses/maintenance
   credit: string  // trip revenue
   balance: string  // running balance
-  type: 'trip' | 'maintenance' | 'expense'
+  type: 'trip' | 'maintenance' | 'expense' | 'month_total'
   reference_id: number  // trip_id or maintenance_id
   expense_category?: string  // for expense type entries
 }
@@ -200,6 +200,16 @@ export interface PaginatedResponse<T> {
   next: string | null
   previous: string | null
   results: T[]
+}
+
+export interface VehicleLedgerResponse extends PaginatedResponse<VehicleLedgerEntry> {
+  total_credit: string
+  total_debit: string
+  closing_balance: string
+}
+
+export interface VehicleMaintenanceResponse extends PaginatedResponse<VehicleMaintenance> {
+  total_amount: string
 }
 
 // Logistics API
@@ -360,7 +370,7 @@ export const logisticsApi = {
   },
 
   // Vehicle Maintenance
-  getVehicleMaintenance: async (vehicleId: number, params?: Record<string, any>): Promise<PaginatedResponse<VehicleMaintenance>> => {
+  getVehicleMaintenance: async (vehicleId: number, params?: Record<string, any>): Promise<VehicleMaintenanceResponse> => {
     return apiClient.get(`/logistics/vehicles/${vehicleId}/maintenance/`, { params })
   },
 
@@ -381,7 +391,8 @@ export const logisticsApi = {
   },
 
   // Vehicle Ledger
-  getVehicleLedger: async (vehicleId: number, params?: Record<string, any>): Promise<VehicleLedgerEntry[]> => {
+  // Paginated (page, page_size); balances run over the whole ledger. order: 'desc' lists newest first.
+  getVehicleLedger: async (vehicleId: number, params?: Record<string, any>): Promise<VehicleLedgerResponse> => {
     return apiClient.get(`/logistics/vehicles/${vehicleId}/ledger/`, { params })
   },
 }

@@ -72,8 +72,8 @@ export default function CreateAssetPage() {
   const fetchCategories = async () => {
     try {
       setLoadingCategories(true)
-      const response: any = await api.get('hr/asset-categories/', { params: { page_size: 100 } })
-      setCategories(response.data.results || [])
+      const response: any = await api.get('hr/asset-categories/', { page_size: 100 })
+      setCategories(response.results || [])
     } catch (error) {
       addToast({ type: 'error', title: 'Failed to load asset categories' })
     } finally {

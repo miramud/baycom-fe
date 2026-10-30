@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -14,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate, useApiUpdate, useApiDelete } from '@/hooks/useApiQuery'
 import { formatCurrency } from '@/lib/utils'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { useAuthStore } from '@/store/authStore'
 import Link from 'next/link'
@@ -221,9 +223,10 @@ export default function CustomersPage() {
 
   const { data, isLoading } = useApiList<Customer>('customers', 'customers/', params)
   const { data: categoriesData } = useApiList<CustomerCategory>('customer-categories', 'customers/categories/', { page_size: 100 })
-  const { data: vehiclesData } = useApiList<{ id: number; plate_number: string; vehicle_type: string }>(
-    'vehicles-all', 'vehicles/', { page_size: 500 },
-  )
+  const { data: vehiclesData } = useQuery({
+    queryKey: ['vehicles-all', 'all'],
+    queryFn: () => fetchAllAsPage<{ id: number; plate_number: string; vehicle_type: string }>('logistics/vehicles/'),
+  })
   const { data: unitsData } = useApiList<{ id: number; name: string }>('business-units-all', 'business-units/', { page_size: 100 })
   const createMutation = useApiCreate<Customer>('customers/', 'customers')
   const updateMutation = useApiUpdate<Customer>('customers/', 'customers')

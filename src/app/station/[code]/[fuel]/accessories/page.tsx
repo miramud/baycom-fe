@@ -15,6 +15,7 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { useStation } from '@/contexts/StationContext'
 import stationApi, { type AccessoryItem, type AccessoryTransaction } from '@/lib/station-api'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { Loader2, Package, Plus, ShoppingCart, AlertTriangle } from 'lucide-react'
 
 const ITEM_TYPES: [string, string][] = [
@@ -43,7 +44,7 @@ export default function AccessoriesPage() {
 
   const { data: itemsData, isLoading } = useQuery({
     queryKey: ['accessory-items', station?.id],
-    queryFn: () => stationApi.getAccessoryItems({ station: station!.id, page_size: 500 }),
+    queryFn: () => fetchAllAsPage<AccessoryItem>('accessories/items/', { station: station!.id }),
     enabled: !!station,
   })
   const items = useMemo(() => itemsData?.results ?? [], [itemsData])
@@ -59,7 +60,7 @@ export default function AccessoriesPage() {
 
   const { data: txData } = useQuery({
     queryKey: ['accessory-transactions', station?.id, ym],
-    queryFn: () => stationApi.getAccessoryTransactions({ accessory_item__station: station!.id, date__gte: from, date__lte: to, page_size: 500 }),
+    queryFn: () => fetchAllAsPage<AccessoryTransaction>('accessories/transactions/', { accessory_item__station: station!.id, date__gte: from, date__lte: to }),
     enabled: !!station,
   })
   const tx = txData?.results ?? []

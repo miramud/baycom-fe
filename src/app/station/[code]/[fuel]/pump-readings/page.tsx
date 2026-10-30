@@ -14,7 +14,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useStation } from '@/contexts/StationContext'
-import stationApi, { type PumpReading } from '@/lib/station-api'
+import stationApi, { type Product, type PumpReading } from '@/lib/station-api'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { Activity, Download, Edit, Flame, Fuel, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 
@@ -61,8 +62,8 @@ export default function PumpReadingsPage() {
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null)
 
   const { data: productsData } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => stationApi.getProducts({ page_size: 100 }),
+    queryKey: ['products', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
   })
   const product = productsData?.results?.find(p => p.code?.toUpperCase() === fuelUpper)
 
@@ -91,9 +92,10 @@ export default function PumpReadingsPage() {
 
   const { data: readingsData, isLoading } = useQuery({
     queryKey: ['pump-readings', station?.business_unit, product?.id, ym],
-    queryFn: () => stationApi.getPumpReadings({
+    // the whole month (every pump, every day) — read page by page so a busy month is never cut short
+    queryFn: () => fetchAllAsPage<PumpReading>('sales/pump-readings/', {
       business_unit: station!.business_unit, product: product!.id,
-      date__gte: bounds.from, date__lte: bounds.to, ordering: 'date', page_size: 500,
+      date__gte: bounds.from, date__lte: bounds.to, ordering: 'date',
     }),
     enabled: !!station && !!product,
   })

@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useMemo, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -12,6 +12,7 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
@@ -273,10 +274,19 @@ function CreateMemoForm() {
 
   const { user } = useAuthStore()
 
-  const { data: suppliersData, isLoading: suppliersLoading } = useApiList<Supplier>('suppliers-select', 'suppliers/', { page_size: 200 })
-  const { data: itemsData, isLoading: itemsLoading } = useApiList<ItemOrProduct>('items-select-memo', 'items/', { page_size: 200 })
-  const { data: productsData, isLoading: productsLoading } = useApiList<ItemOrProduct>('products-select-memo', 'products/', { page_size: 200 })
-  const { data: categoriesData, isLoading: categoriesLoading } = useApiList<any>('item-categories-select', 'item-categories/', { page_size: 200 })
+  const { data: suppliersData, isLoading: suppliersLoading } = useQuery({
+    queryKey: ['suppliers-select', 'all'],
+    queryFn: () => fetchAllAsPage<Supplier>('suppliers/'),
+  })
+  const { data: itemsData, isLoading: itemsLoading } = useQuery({
+    queryKey: ['items-select-memo', 'all'],
+    queryFn: () => fetchAllAsPage<ItemOrProduct>('items/'),
+  })
+  const { data: productsData, isLoading: productsLoading } = useQuery({
+    queryKey: ['products-select-memo', 'all'],
+    queryFn: () => fetchAllAsPage<ItemOrProduct>('products/'),
+  })
+  const { data: categoriesData, isLoading: categoriesLoading } = useApiList<any>('item-categories-select', 'items/categories/', { page_size: 200 })
   const { data: expenseTypesData, isLoading: expenseTypesLoading } = useApiList<ExpenseType>('expense-types-select', 'expense-types/', { page_size: 200 })
   const createMutation = useApiCreate('memos/', 'memos')
 
@@ -314,7 +324,7 @@ function CreateMemoForm() {
   const createItemMutation = useApiCreate<any>('items/', 'items')
   const createProductMutation = useApiCreate<any>('products/', 'products')
   const createExpenseTypeMutation = useApiCreate<any>('expense-types/', 'expense-types')
-  const createCategoryMutation = useApiCreate<any>('item-categories/', 'item-categories')
+  const createCategoryMutation = useApiCreate<any>('items/categories/', 'item-categories')
 
   useEffect(() => {
     if (!editingId) return

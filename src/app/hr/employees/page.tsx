@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -11,9 +12,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/Badge'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
-import { useApiList } from '@/hooks/useApiQuery'
 import { formatDate } from '@/lib/utils'
-import api from '@/lib/api-client'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import {
   Plus,
   Search,
@@ -72,44 +72,31 @@ export default function EmployeesPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [typeFilter, setTypeFilter] = useState<string>('all')
-  const [users, setUsers] = useState<User[]>([])
-  const [loadingUsers, setLoadingUsers] = useState(true)
+  // This screen is a left join of every user onto their employee record (users
+  // without one get an "Add record" action), filtered and paged here. The API
+  // has no joined endpoint, so both lists are read in full — page by page, as
+  // the API caps a page at 500 — and the search/status/type filters run on the
+  // merged rows rather than on the server.
+  const { data: employeesData, isLoading: employeesLoading } = useQuery({
+    queryKey: ['employees', 'all'],
+    queryFn: () => fetchAllPages<Employee>('hr/employees/'),
+  })
+  const employees = useMemo(() => employeesData ?? [], [employeesData])
 
-  const params = useMemo(() => {
-    const p: Record<string, any> = { page_size: 1000 }
-    if (search) p.search = search
-    if (statusFilter !== 'all') p.employment_status = statusFilter
-    if (typeFilter !== 'all') p.employment_type = typeFilter
-    return p
-  }, [search, statusFilter, typeFilter])
-
-  const { data: employeesData, isLoading: employeesLoading, refetch } = useApiList<Employee>('employees', 'hr/employees/', params)
-
-  const employees = employeesData?.results ?? []
-
-  // Fetch all users
-  useEffect(() => {
-    const fetchUsers = async () => {
-      try {
-        setLoadingUsers(true)
-        const data: any = await api.get('users/', { params: { page_size: 1000 } })
-        setUsers(data.results || [])
-      } catch (error) {
-        console.error('Failed to fetch users:', error)
-      } finally {
-        setLoadingUsers(false)
-      }
-    }
-    fetchUsers()
-  }, [])
+  const { data: usersData, isLoading: loadingUsers } = useQuery({
+    queryKey: ['users', 'all'],
+    queryFn: () => fetchAllPages<User>('users/'),
+  })
+  const users = useMemo(() => usersData ?? [], [usersData])
 
   // Combine users and employees
   const combinedRecords: CombinedRecord[] = useMemo(() => {
     const records: CombinedRecord[] = []
+    const employeeByUser = new Map(employees.map(emp => [emp.user?.id, emp]))
 
     // Add all users
     users.forEach(user => {
-      const employee = employees.find(emp => emp.user.id === user.id)
+      const employee = employeeByUser.get(user.id)
       records.push({
         userId: user.id,
         firstName: user.first_name,

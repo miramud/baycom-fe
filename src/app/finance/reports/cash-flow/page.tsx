@@ -77,7 +77,7 @@ export default function CashFlowStatementPage() {
 
   const { data: report, isLoading, isFetching } = useQuery<CashFlowReport>({
     queryKey: ['cash-flow-report', queryParams],
-    queryFn: () => api.get<CashFlowReport>('finance/reports/cash-flow/', queryParams ?? undefined),
+    queryFn: () => api.get<CashFlowReport>('reports/cash-flow/', queryParams ?? undefined),
     enabled: queryParams !== null,
   })
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useRouter, useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -168,53 +168,56 @@ export default function CustomerDetailPage() {
     queryFn: () => api.get<Customer>(`customers/${customerId}/`),
   })
 
-  // Fetch customer transactions
+  // Fetch customer transactions — one page at a time, type filter applied server-side
   const { data: transactionsData, isLoading: transactionsLoading } = useQuery<{
     results: CustomerTransaction[]
     count: number
   }>({
-    queryKey: ['customer-transactions', customerId],
-    queryFn: () => api.get(`customers/transactions/`, { customer: customerId, page_size: 100 }),
+    queryKey: ['customer-transactions', customerId, txnPage, filterType],
+    queryFn: () => api.get(`customers/transactions/`, {
+      customer: customerId, page: txnPage, page_size: TXN_PAGE_SIZE,
+      ...(filterType !== 'all' ? { transaction_type: filterType } : {}),
+    }),
+    enabled: !!customerId,
+    placeholderData: keepPreviousData,
+  })
+
+  // Total transaction count regardless of the type filter (count only)
+  const { data: transactionTotal } = useQuery<{ count: number }>({
+    queryKey: ['customer-transactions-count', customerId],
+    queryFn: () => api.get(`customers/transactions/`, { customer: customerId, page_size: 1 }),
     enabled: !!customerId,
   })
 
-  // Fetch sales summary with entries
+  // Fetch sales summary: one page of entries plus the summary over all of them
   const { data: salesSummary } = useQuery<{
+    count: number
     summary: { total_sales: number; total_paid: number; total_balance: number; total_entries: number; payment_rate_pct: number }
-    entries: {
+    results: {
       id: number; date: string; activity_type: string; activity_type_display: string
       customer_name: string; quantity: number; unit_price: number; total: number
       cost_price: number | null; profit: number; amount_paid: number; balance: number
       payment_status: string; recorded_by_name: string | null; created_at: string
     }[]
   }>({
-    queryKey: ['customer-sales-summary', customerId],
-    queryFn: () => api.get(`customers/${customerId}/sales-summary/`),
+    queryKey: ['customer-sales-summary', customerId, salesPage],
+    queryFn: () => api.get(`customers/${customerId}/sales-summary/`, { page: salesPage, page_size: SALES_PAGE_SIZE }),
     enabled: !!customerId,
+    placeholderData: keepPreviousData,
   })
 
-  const transactions = transactionsData?.results ?? []
-  const transactionCount = transactionsData?.count ?? transactions.length
+  const filteredTransactions = transactionsData?.results ?? []
+  const filteredTransactionCount = transactionsData?.count ?? 0
+  const transactionCount = transactionTotal?.count ?? 0
+  const txnTotalPages = Math.ceil(filteredTransactionCount / TXN_PAGE_SIZE)
 
-  const allFilteredTransactions = transactions.filter((t) => {
-    if (filterType === 'all') return true
-    return t.transaction_type === filterType
-  })
-  const txnTotalPages = Math.ceil(allFilteredTransactions.length / TXN_PAGE_SIZE)
-  const filteredTransactions = allFilteredTransactions.slice((txnPage - 1) * TXN_PAGE_SIZE, txnPage * TXN_PAGE_SIZE)
+  const paginatedSalesEntries = salesSummary?.results ?? []
+  const salesEntryCount = salesSummary?.count ?? 0
+  const salesTotalPages = Math.ceil(salesEntryCount / SALES_PAGE_SIZE)
 
-  const allSalesEntries = salesSummary?.entries ?? []
-  const salesTotalPages = Math.ceil(allSalesEntries.length / SALES_PAGE_SIZE)
-  const paginatedSalesEntries = allSalesEntries.slice((salesPage - 1) * SALES_PAGE_SIZE, salesPage * SALES_PAGE_SIZE)
-
-  // Use sales summary for accurate numbers
-  const totalSales = salesSummary?.summary.total_sales ?? transactions
-    .filter((t) => t.transaction_type === 'sale' || t.transaction_type === 'debit')
-    .reduce((sum, t) => sum + (parseFloat(String(t.amount)) || 0), 0)
-
-  const totalPayments = salesSummary?.summary.total_paid ?? transactions
-    .filter((t) => t.transaction_type === 'payment' || t.transaction_type === 'credit')
-    .reduce((sum, t) => sum + (parseFloat(String(t.amount)) || 0), 0)
+  // The sales summary covers every sale entry, not just the page shown
+  const totalSales = salesSummary?.summary.total_sales ?? 0
+  const totalPayments = salesSummary?.summary.total_paid ?? 0
 
   // Loading state
   if (customerLoading) {
@@ -483,7 +486,7 @@ export default function CustomerDetailPage() {
         </div>
 
         {/* ── Sales Entries & Reconciliation ──────────────────────────── */}
-        {salesSummary && salesSummary.entries.length > 0 && (
+        {salesSummary && salesEntryCount > 0 && (
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between flex-wrap gap-3">
@@ -576,7 +579,7 @@ export default function CustomerDetailPage() {
                 </Table>
               </div>
               {salesTotalPages > 1 && (
-                <Pagination currentPage={salesPage} totalPages={salesTotalPages} totalCount={allSalesEntries.length} pageSize={SALES_PAGE_SIZE} onPageChange={setSalesPage} className="mt-4" />
+                <Pagination currentPage={salesPage} totalPages={salesTotalPages} totalCount={salesEntryCount} pageSize={SALES_PAGE_SIZE} onPageChange={setSalesPage} className="mt-4" />
               )}
             </CardContent>
           </Card>
@@ -595,7 +598,7 @@ export default function CustomerDetailPage() {
                 <select
                   className="text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#780E20]/20 focus:border-[#780E20]"
                   value={filterType}
-                  onChange={(e) => setFilterType(e.target.value)}
+                  onChange={(e) => { setFilterType(e.target.value); setTxnPage(1) }}
                 >
                   <option value="all">All Types</option>
                   <option value="sale">Sales</option>
@@ -684,7 +687,7 @@ export default function CustomerDetailPage() {
               </div>
             )}
             {txnTotalPages > 1 && (
-              <Pagination currentPage={txnPage} totalPages={txnTotalPages} totalCount={allFilteredTransactions.length} pageSize={TXN_PAGE_SIZE} onPageChange={setTxnPage} className="mt-4" />
+              <Pagination currentPage={txnPage} totalPages={txnTotalPages} totalCount={filteredTransactionCount} pageSize={TXN_PAGE_SIZE} onPageChange={setTxnPage} className="mt-4" />
             )}
           </CardContent>
         </Card>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
@@ -75,6 +76,12 @@ interface SupplierPaymentRow {
   po_count: number; grn_count: number; total_received_qty: number
   products: SupplierProduct[]; recent_pos: SupplierPO[]
 }
+
+/** A server page plus the whole-set totals the endpoint sends alongside it. */
+interface PageOf<T, Totals> { count: number; next: string | null; previous: string | null; results: T[]; totals: Totals }
+type EarningsPage = PageOf<SalesEarningRow, { sales: number; paid: number; balance: number; profit: number; entries: number }>
+type DebtorsPage = PageOf<DebtorRow, { owed: number; sales: number; paid: number; count: number }>
+type SupplierSpendPage = PageOf<SupplierPaymentRow, { po: number; paid: number; outstanding: number; suppliers: number }>
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
@@ -166,46 +173,59 @@ export default function PaymentsPage() {
     return p
   }, [page, search])
   const { data, isLoading } = useApiList<Payment>('payments', 'payments/', params)
-  const { data: suppliersData } = useApiList<Supplier>('suppliers-list', 'suppliers/', { page_size: 100 })
-  const { data: customersData } = useApiList<Customer>('customers-list', 'customers/', { page_size: 100 })
+  // Option lists for the dialog: every supplier / customer, not just the first page
+  const { data: suppliers = [] } = useQuery<Supplier[]>({
+    queryKey: ['suppliers-options'], queryFn: () => fetchAllPages<Supplier>('suppliers/'), enabled: dialogOpen,
+  })
+  const { data: customers = [] } = useQuery<Customer[]>({
+    queryKey: ['customers-options'], queryFn: () => fetchAllPages<Customer>('customers/'), enabled: dialogOpen,
+  })
   const createMutation = useApiCreate<Payment>('payments/', 'payments')
   const { data: summaryData } = useQuery<any>({ queryKey: ['payments-summary'], queryFn: () => api.get('payments/summary/') })
 
-  // ── Tab-specific data (lazy) ────────────────────────────────────────────
-  const { data: earningsData, isLoading: earningsLoading } = useQuery<SalesEarningRow[]>({
-    queryKey: ['customer-payments'], queryFn: () => api.get('payments/customer-payments/'),
+  // ── Tab-specific data (lazy, paged on the server) ───────────────────────
+  // Earnings search goes to the server, debounced so typing doesn't fire a request per key
+  const [earningsSearch, setEarningsSearch] = useState('')
+  const [earningsQuery, setEarningsQuery] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => { setEarningsQuery(earningsSearch.trim()); setEarningsPage(1) }, 300)
+    return () => clearTimeout(t)
+  }, [earningsSearch])
+
+  const { data: earningsData, isLoading: earningsLoading } = useQuery<EarningsPage>({
+    queryKey: ['customer-payments', earningsPage, earningsQuery],
+    queryFn: () => api.get('payments/customer-payments/', {
+      page: earningsPage, page_size: TAB_PAGE_SIZE, ...(earningsQuery ? { search: earningsQuery } : {}),
+    }),
     enabled: activeTab === 'customer-payments',
+    placeholderData: (prev) => prev,
   })
-  const { data: debtorsData, isLoading: debtorsLoading } = useQuery<DebtorRow[]>({
-    queryKey: ['debtors'], queryFn: () => api.get('payments/debtors/'),
+  const { data: debtorsData, isLoading: debtorsLoading } = useQuery<DebtorsPage>({
+    queryKey: ['debtors', debtorsPage],
+    queryFn: () => api.get('payments/debtors/', { page: debtorsPage, page_size: TAB_PAGE_SIZE }),
     enabled: activeTab === 'debtors',
+    placeholderData: (prev) => prev,
   })
-  const { data: spData, isLoading: spLoading } = useQuery<SupplierPaymentRow[]>({
-    queryKey: ['supplier-payments'], queryFn: () => api.get('payments/supplier-payments/'),
+  const { data: spData, isLoading: spLoading } = useQuery<SupplierSpendPage>({
+    queryKey: ['supplier-payments', suppliersPage],
+    queryFn: () => api.get('payments/supplier-payments/', { page: suppliersPage, page_size: TAB_PAGE_SIZE }),
     enabled: activeTab === 'supplier-payments',
+    placeholderData: (prev) => prev,
   })
 
   const payments = data?.results ?? []
   const totalCount = data?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
-  const suppliers = suppliersData?.results ?? []
-  const customers = customersData?.results ?? []
   const totalIncoming = summaryData?.total_incoming ?? 0
   const totalOutgoing = summaryData?.total_outgoing ?? 0
   const netCashFlow = summaryData?.net_cash_flow ?? 0
 
-  // Earnings search
-  const [earningsSearch, setEarningsSearch] = useState('')
-  const filteredEarnings = useMemo(() => {
-    if (!earningsData) return []
-    if (!earningsSearch) return earningsData
-    const q = earningsSearch.toLowerCase()
-    return earningsData.filter(e =>
-      e.customer_name.toLowerCase().includes(q) ||
-      (e.business_unit || '').toLowerCase().includes(q) ||
-      (e.activity_type || '').toLowerCase().includes(q)
-    )
-  }, [earningsData, earningsSearch])
+  const earnings = earningsData?.results ?? []
+  const earningsCount = earningsData?.count ?? 0
+  const debtors = debtorsData?.results ?? []
+  const debtorsCount = debtorsData?.count ?? 0
+  const supplierRows = spData?.results ?? []
+  const suppliersCount = spData?.count ?? 0
 
   const openCreate = () => { setForm(emptyForm); setDialogOpen(true) }
   const handleSubmit = () => {
@@ -225,32 +245,10 @@ export default function PaymentsPage() {
     })
   }
 
-  // ── Earnings totals ─────────────────────────────────────────────────────
-  const earningsTotals = useMemo(() => {
-    if (!filteredEarnings.length) return { sales: 0, paid: 0, balance: 0, profit: 0 }
-    return filteredEarnings.reduce((a, e) => ({
-      sales: a.sales + e.total_sales, paid: a.paid + e.amount_paid,
-      balance: a.balance + e.balance, profit: a.profit + e.profit,
-    }), { sales: 0, paid: 0, balance: 0, profit: 0 })
-  }, [filteredEarnings])
-
-  // ── Debtors totals ──────────────────────────────────────────────────────
-  const debtorsTotals = useMemo(() => {
-    if (!debtorsData?.length) return { owed: 0, sales: 0, paid: 0, count: 0 }
-    return debtorsData.reduce((a, d) => ({
-      owed: a.owed + d.current_balance, sales: a.sales + d.total_sales,
-      paid: a.paid + d.total_paid, count: a.count + 1,
-    }), { owed: 0, sales: 0, paid: 0, count: 0 })
-  }, [debtorsData])
-
-  // ── Supplier totals ─────────────────────────────────────────────────────
-  const supplierTotals = useMemo(() => {
-    if (!spData?.length) return { po: 0, paid: 0, outstanding: 0 }
-    return spData.reduce((a, s) => ({
-      po: a.po + s.total_po_value, paid: a.paid + s.total_paid,
-      outstanding: a.outstanding + s.outstanding,
-    }), { po: 0, paid: 0, outstanding: 0 })
-  }, [spData])
+  // ── Whole-set totals (sent by the server alongside each page) ──────────
+  const earningsTotals = earningsData?.totals ?? { sales: 0, paid: 0, balance: 0, profit: 0, entries: 0 }
+  const debtorsTotals = debtorsData?.totals ?? { owed: 0, sales: 0, paid: 0, count: 0 }
+  const supplierTotals = spData?.totals ?? { po: 0, paid: 0, outstanding: 0, suppliers: 0 }
 
   const LoadingState = () => <div className="flex items-center justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-[#780E20]" /></div>
 
@@ -373,19 +371,19 @@ export default function PaymentsPage() {
               </div>
             </CardHeader>
             {/* Totals bar */}
-            {filteredEarnings.length > 0 && (
+            {earningsCount > 0 && (
               <div className="px-6 pb-2">
                 <div className="flex flex-wrap gap-6 p-3 bg-gray-50 rounded-xl text-sm">
                   <div><span className="text-gray-500">Total Sales:</span> <span className="font-bold">{formatCurrency(earningsTotals.sales)}</span></div>
                   <div><span className="text-gray-500">Collected:</span> <span className="font-bold text-[#164E20]">{formatCurrency(earningsTotals.paid)}</span></div>
                   <div><span className="text-gray-500">Outstanding:</span> <span className="font-bold text-red-600">{formatCurrency(earningsTotals.balance)}</span></div>
                   <div><span className="text-gray-500">Profit:</span> <span className="font-bold text-[#164E20]">{formatCurrency(earningsTotals.profit)}</span></div>
-                  <div><span className="text-gray-500">Entries:</span> <span className="font-bold">{filteredEarnings.length}</span></div>
+                  <div><span className="text-gray-500">Entries:</span> <span className="font-bold">{earningsTotals.entries}</span></div>
                 </div>
               </div>
             )}
             <CardContent>
-              {earningsLoading ? <LoadingState /> : !filteredEarnings.length ? (
+              {earningsLoading ? <LoadingState /> : !earnings.length ? (
                 <div className="flex flex-col items-center justify-center py-16 text-gray-400">
                   <Users className="w-12 h-12 mb-3" /><p className="text-lg font-medium">No sales data</p>
                 </div>
@@ -405,7 +403,7 @@ export default function PaymentsPage() {
                       <TableHead>Status</TableHead>
                     </TableRow></TableHeader>
                     <TableBody>
-                      {filteredEarnings.slice((earningsPage - 1) * TAB_PAGE_SIZE, earningsPage * TAB_PAGE_SIZE).map((e) => (
+                      {earnings.map((e) => (
                         <TableRow key={e.id}>
                           <TableCell className="text-sm">{formatDate(e.date)}</TableCell>
                           <TableCell>
@@ -433,8 +431,8 @@ export default function PaymentsPage() {
                   </Table>
                 </div>
               )}
-              {filteredEarnings.length > TAB_PAGE_SIZE && (
-                <Pagination currentPage={earningsPage} totalPages={Math.ceil(filteredEarnings.length / TAB_PAGE_SIZE)} totalCount={filteredEarnings.length} pageSize={TAB_PAGE_SIZE} onPageChange={setEarningsPage} className="mt-4" />
+              {earningsCount > TAB_PAGE_SIZE && (
+                <Pagination currentPage={earningsPage} totalPages={Math.ceil(earningsCount / TAB_PAGE_SIZE)} totalCount={earningsCount} pageSize={TAB_PAGE_SIZE} onPageChange={setEarningsPage} className="mt-4" />
               )}
             </CardContent>
           </Card>
@@ -444,7 +442,7 @@ export default function PaymentsPage() {
         {activeTab === 'debtors' && (
           <>
             {/* Debtors summary bar */}
-            {debtorsData && debtorsData.length > 0 && (
+            {debtorsCount > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <Card className="border-0 shadow-sm ring-1 ring-red-100"><CardContent className="p-4">
                   <p className="text-xs font-medium text-gray-500 mb-1">Total Owed</p>
@@ -470,7 +468,7 @@ export default function PaymentsPage() {
                 <p className="text-sm text-gray-500 mt-1">How much each customer owes, what they bought, and per-product breakdown</p>
               </CardHeader>
               <CardContent>
-                {debtorsLoading ? <LoadingState /> : !debtorsData?.length ? (
+                {debtorsLoading ? <LoadingState /> : !debtors.length ? (
                   <div className="flex flex-col items-center justify-center py-16 text-gray-400">
                     <AlertTriangle className="w-12 h-12 mb-3" />
                     <p className="text-lg font-medium">No outstanding debtors</p>
@@ -490,7 +488,7 @@ export default function PaymentsPage() {
                         <TableHead className="text-right">Rate</TableHead>
                       </TableRow></TableHeader>
                       <TableBody>
-                        {debtorsData.slice((debtorsPage - 1) * TAB_PAGE_SIZE, debtorsPage * TAB_PAGE_SIZE).map((d) => {
+                        {debtors.map((d) => {
                           const isExp = expandedDebtor === d.id
                           const overLimit = d.credit_limit > 0 && d.current_balance > d.credit_limit
                           return (
@@ -584,8 +582,8 @@ export default function PaymentsPage() {
                     </Table>
                   </div>
                 )}
-                {debtorsData && debtorsData.length > TAB_PAGE_SIZE && (
-                  <Pagination currentPage={debtorsPage} totalPages={Math.ceil(debtorsData.length / TAB_PAGE_SIZE)} totalCount={debtorsData.length} pageSize={TAB_PAGE_SIZE} onPageChange={setDebtorsPage} className="mt-4" />
+                {debtorsCount > TAB_PAGE_SIZE && (
+                  <Pagination currentPage={debtorsPage} totalPages={Math.ceil(debtorsCount / TAB_PAGE_SIZE)} totalCount={debtorsCount} pageSize={TAB_PAGE_SIZE} onPageChange={setDebtorsPage} className="mt-4" />
                 )}
               </CardContent>
             </Card>
@@ -595,7 +593,7 @@ export default function PaymentsPage() {
         {/* ═══ TAB: Supplier Spending ═══ */}
         {activeTab === 'supplier-payments' && (
           <>
-            {spData && spData.length > 0 && (
+            {suppliersCount > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <Card className="border-0 shadow-sm ring-1 ring-gray-100"><CardContent className="p-4">
                   <p className="text-xs font-medium text-gray-500 mb-1">Total PO Value</p>
@@ -617,7 +615,7 @@ export default function PaymentsPage() {
                 <p className="text-sm text-gray-500 mt-1">What we bought, from whom, how much we paid, what we still owe — with product and PO details</p>
               </CardHeader>
               <CardContent>
-                {spLoading ? <LoadingState /> : !spData?.length ? (
+                {spLoading ? <LoadingState /> : !supplierRows.length ? (
                   <div className="flex flex-col items-center justify-center py-16 text-gray-400">
                     <Truck className="w-12 h-12 mb-3" /><p className="text-lg font-medium">No supplier data</p>
                   </div>
@@ -635,7 +633,7 @@ export default function PaymentsPage() {
                         <TableHead className="text-right">Status</TableHead>
                       </TableRow></TableHeader>
                       <TableBody>
-                        {spData.slice((suppliersPage - 1) * TAB_PAGE_SIZE, suppliersPage * TAB_PAGE_SIZE).map((s) => {
+                        {supplierRows.map((s) => {
                           const isExp = expandedSupplier === s.supplier_id
                           const paidPct = s.total_po_value > 0 ? Math.round((s.total_paid / s.total_po_value) * 100) : 0
                           return (
@@ -739,8 +737,8 @@ export default function PaymentsPage() {
                     </Table>
                   </div>
                 )}
-                {spData && spData.length > TAB_PAGE_SIZE && (
-                  <Pagination currentPage={suppliersPage} totalPages={Math.ceil(spData.length / TAB_PAGE_SIZE)} totalCount={spData.length} pageSize={TAB_PAGE_SIZE} onPageChange={setSuppliersPage} className="mt-4" />
+                {suppliersCount > TAB_PAGE_SIZE && (
+                  <Pagination currentPage={suppliersPage} totalPages={Math.ceil(suppliersCount / TAB_PAGE_SIZE)} totalCount={suppliersCount} pageSize={TAB_PAGE_SIZE} onPageChange={setSuppliersPage} className="mt-4" />
                 )}
               </CardContent>
             </Card>

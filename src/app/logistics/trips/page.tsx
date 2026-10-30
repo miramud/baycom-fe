@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { logisticsApi, Trip } from '@/lib/logistics-api'
-import { useApiList } from '@/hooks/useApiQuery'
+import { logisticsApi, Trip, type Vehicle, type LogisticsDriver } from '@/lib/logistics-api'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import type { Product } from '@/types'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -107,16 +107,19 @@ export default function TripManagementPage() {
 
   // Fetch vehicles for the dropdown
   const { data: vehiclesData } = useQuery({
-    queryKey: ['vehicles'],
-    queryFn: () => logisticsApi.getVehicles({ page_size: 200 }),
+    queryKey: ['vehicles', 'options'],
+    queryFn: () => fetchAllAsPage<Vehicle>('logistics/vehicles/'),
   })
 
   // Drivers and products for the trip form
   const { data: driversData } = useQuery({
-    queryKey: ['logistics-drivers'],
-    queryFn: () => logisticsApi.getDrivers({ page_size: 200 }),
+    queryKey: ['logistics-drivers', 'all'],
+    queryFn: () => fetchAllAsPage<LogisticsDriver>('logistics/drivers/'),
   })
-  const { data: productsData } = useApiList<Product>('products-list', '/products/', { page_size: 200 })
+  const { data: productsData } = useQuery({
+    queryKey: ['products-list', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
+  })
 
   // Create mutation
   const createMutation = useMutation({

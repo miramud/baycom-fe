@@ -8,20 +8,33 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Badge } from '@/components/ui/Badge'
 import { Pagination } from '@/components/ui/Pagination'
+import { useQuery } from '@tanstack/react-query'
 import { useApiList } from '@/hooks/useApiQuery'
+import api from '@/lib/api-client'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { CreditCard, Search, Loader2 } from 'lucide-react'
 
-interface Receipt {
+/** One lodgement (bank deposit) of GET sales/lodgements/ (amounts arrive as decimal strings). */
+interface Lodgement {
   id: number
-  date: string
-  customer: string
-  sale_amount: number
-  lodgement_amount: number
-  balance: number
-  source: 'trading' | 'peddling' | 'station' | 'lubricant'
-  source_id: number
-  payment_method?: string
+  business_unit: number
+  business_unit_name: string | null
+  customer: number | null
+  customer_name: string | null
+  sales_date: string
+  lodgement_date: string | null
+  sales_amount: string
+  bank_deposit: string
+  remaining: string
+  bank_name: string
+  reference: string
+  status: 'pending' | 'partial' | 'completed' | 'discrepancy'
+}
+
+interface LodgementSummary {
+  total_sales: number
+  total_deposited: number
+  total_remaining: number
 }
 
 const PAGE_SIZE = 20
@@ -29,108 +42,44 @@ const PAGE_SIZE = 20
 export default function ReceiptsLodgementsPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [sourceFilter, setSourceFilter] = useState<string>('all')
+  const [unitFilter, setUnitFilter] = useState<string>('all')
 
-  // Fetch sales with lodgements
-  const { data: tradingSales, isLoading: loadingTrading } = useApiList('trading-sales', 'operations/trading/sales/', { page_size: 1000 })
-  const { data: peddlingSales, isLoading: loadingPeddling } = useApiList('peddling-sales', 'operations/peddling/sales/', { page_size: 1000 })
-  const { data: stationSales, isLoading: loadingStation } = useApiList('station-sales', 'operations/station/sales/', { page_size: 1000 })
+  const { data: unitsData } = useApiList<{ id: number; name: string }>('business-units-all', 'business-units/', { page_size: 100 })
+  const units = unitsData?.results ?? []
 
-  const isLoading = loadingTrading || loadingPeddling || loadingStation
+  // Lodgements (bank deposits against a sales day, per customer or whole-day),
+  // newest first, filtered and paged on the server.
+  const params = useMemo(() => {
+    const p: Record<string, any> = { page, page_size: PAGE_SIZE, ordering: '-sales_date' }
+    if (search) p.search = search
+    if (unitFilter !== 'all') p.business_unit = unitFilter
+    return p
+  }, [page, search, unitFilter])
+  const { data, isLoading } = useApiList<Lodgement>('receivables-lodgements', 'sales/lodgements/', params)
 
-  // Combine all receipts (only sales with lodgements > 0)
-  const allReceipts: Receipt[] = useMemo(() => {
-    const receipts: Receipt[] = []
+  // Totals for the selected unit (or all units) - not narrowed by search
+  const summaryParams = useMemo(() => (unitFilter !== 'all' ? { business_unit: unitFilter } : {}), [unitFilter])
+  const { data: summary } = useQuery<LodgementSummary>({
+    queryKey: ['receivables-sales-summary', summaryParams],
+    queryFn: () => api.get<LodgementSummary>('sales/lodgements/summary/', summaryParams),
+  })
 
-    // Add trading receipts
-    tradingSales?.results?.forEach((sale: any) => {
-      if ((sale.lodgement_amount || 0) > 0) {
-        receipts.push({
-          id: sale.id,
-          date: sale.lodgement_date || sale.created_at,
-          customer: sale.customer_name || sale.customer || 'Walk-in Customer',
-          sale_amount: sale.total_amount,
-          lodgement_amount: sale.lodgement_amount,
-          balance: sale.total_amount - sale.lodgement_amount,
-          source: 'trading',
-          source_id: sale.id,
-          payment_method: sale.payment_method,
-        })
-      }
-    })
-
-    // Add peddling receipts
-    peddlingSales?.results?.forEach((sale: any) => {
-      if ((sale.lodgement_amount || 0) > 0) {
-        receipts.push({
-          id: sale.id,
-          date: sale.lodgement_date || sale.created_at,
-          customer: sale.customer_name || sale.customer || 'Walk-in Customer',
-          sale_amount: sale.total_amount,
-          lodgement_amount: sale.lodgement_amount,
-          balance: sale.total_amount - sale.lodgement_amount,
-          source: 'peddling',
-          source_id: sale.id,
-          payment_method: sale.payment_method,
-        })
-      }
-    })
-
-    // Add station receipts
-    stationSales?.results?.forEach((sale: any) => {
-      if ((sale.lodgement_amount || 0) > 0) {
-        receipts.push({
-          id: sale.id,
-          date: sale.lodgement_date || sale.created_at,
-          customer: sale.customer_name || sale.customer || 'Walk-in Customer',
-          sale_amount: sale.total_amount,
-          lodgement_amount: sale.lodgement_amount,
-          balance: sale.total_amount - sale.lodgement_amount,
-          source: 'station',
-          source_id: sale.id,
-          payment_method: sale.payment_method,
-        })
-      }
-    })
-
-    // Sort by date descending
-    return receipts.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-  }, [tradingSales, peddlingSales, stationSales])
-
-  // Apply filters
-  const filteredReceipts = useMemo(() => {
-    let filtered = allReceipts
-
-    if (search) {
-      const searchLower = search.toLowerCase()
-      filtered = filtered.filter(receipt =>
-        receipt.customer.toLowerCase().includes(searchLower)
-      )
-    }
-
-    if (sourceFilter !== 'all') {
-      filtered = filtered.filter(receipt => receipt.source === sourceFilter)
-    }
-
-    return filtered
-  }, [allReceipts, search, sourceFilter])
-
-  const totalCount = filteredReceipts.length
+  const lodgements = data?.results ?? []
+  const totalCount = data?.count ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
-  const paginatedReceipts = filteredReceipts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
-  const totalReceived = filteredReceipts.reduce((sum, receipt) => sum + receipt.lodgement_amount, 0)
-  const totalSales = filteredReceipts.reduce((sum, receipt) => sum + receipt.sale_amount, 0)
-  const totalOutstanding = totalSales - totalReceived
+  const totalSales = Number(summary?.total_sales ?? 0)
+  const totalReceived = Number(summary?.total_deposited ?? 0)
+  const totalOutstanding = Number(summary?.total_remaining ?? 0)
 
-  const getSourceBadge = (source: string) => {
+  const getStatusBadge = (status: Lodgement['status']) => {
     const variants: Record<string, { color: string; label: string }> = {
-      trading: { color: 'bg-blue-600', label: 'Trading' },
-      peddling: { color: 'bg-purple-600', label: 'Peddling' },
-      station: { color: 'bg-green-600', label: 'Station' },
-      lubricant: { color: 'bg-yellow-600', label: 'Lubricant' },
+      completed: { color: 'bg-[#164E20]', label: 'Fully Lodged' },
+      partial: { color: 'bg-orange-600', label: 'Partial' },
+      pending: { color: 'bg-red-600', label: 'Pending' },
+      discrepancy: { color: 'bg-purple-600', label: 'Discrepancy' },
     }
-    const config = variants[source] || { color: 'bg-gray-400', label: source }
+    const config = variants[status] || { color: 'bg-gray-400', label: status }
     return <Badge className={config.color}>{config.label}</Badge>
   }
 
@@ -139,7 +88,7 @@ export default function ReceiptsLodgementsPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Receipts & Lodgements</h1>
-          <p className="text-gray-600 mt-1">Customer payments and lodgements from all operations.</p>
+          <p className="text-gray-600 mt-1">Bank lodgements against each unit's sales days, per customer or for the whole day.</p>
         </div>
 
         {/* Summary Cards */}
@@ -152,7 +101,7 @@ export default function ReceiptsLodgementsPage() {
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <div className="text-sm font-medium text-gray-500">Total Received</div>
+              <div className="text-sm font-medium text-gray-500">Total Deposited</div>
               <div className="text-2xl font-bold text-[#164E20] mt-2">{formatCurrency(totalReceived)}</div>
             </CardContent>
           </Card>
@@ -172,21 +121,21 @@ export default function ReceiptsLodgementsPage() {
                 <div className="relative w-full sm:w-64">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <Input
-                    placeholder="Search customer..."
+                    placeholder="Search bank, reference, notes..."
                     value={search}
                     onChange={(e) => { setSearch(e.target.value); setPage(1) }}
                     className="pl-10"
                   />
                 </div>
-                <Select value={sourceFilter} onValueChange={(val) => { setSourceFilter(val); setPage(1) }}>
-                  <SelectTrigger className="w-full sm:w-40">
-                    <SelectValue placeholder="Source" />
+                <Select value={unitFilter} onValueChange={(val) => { setUnitFilter(val); setPage(1) }}>
+                  <SelectTrigger className="w-full sm:w-48">
+                    <SelectValue placeholder="Business unit" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Sources</SelectItem>
-                    <SelectItem value="trading">Trading</SelectItem>
-                    <SelectItem value="peddling">Peddling</SelectItem>
-                    <SelectItem value="station">Station</SelectItem>
+                    <SelectItem value="all">All Units</SelectItem>
+                    {units.map(u => (
+                      <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -198,12 +147,12 @@ export default function ReceiptsLodgementsPage() {
                 <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
                 <span className="ml-3 text-gray-500">Loading receipts...</span>
               </div>
-            ) : paginatedReceipts.length === 0 ? (
+            ) : lodgements.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-gray-500">
                 <CreditCard className="w-12 h-12 mb-3 text-gray-300" />
                 <p className="text-lg font-medium">No receipts found</p>
                 <p className="text-sm mt-1">
-                  {search || sourceFilter !== 'all'
+                  {search || unitFilter !== 'all'
                     ? 'Try adjusting your filters.'
                     : 'No payments recorded yet.'}
                 </p>
@@ -213,47 +162,46 @@ export default function ReceiptsLodgementsPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Date</TableHead>
+                      <TableHead>Sales Date</TableHead>
+                      <TableHead>Lodged On</TableHead>
                       <TableHead>Customer</TableHead>
-                      <TableHead>Sale Amount</TableHead>
-                      <TableHead>Amount Received</TableHead>
-                      <TableHead>Balance</TableHead>
-                      <TableHead>Payment Method</TableHead>
-                      <TableHead>Source</TableHead>
+                      <TableHead>Business Unit</TableHead>
+                      <TableHead className="text-right">Sale Amount</TableHead>
+                      <TableHead className="text-right">Deposited</TableHead>
+                      <TableHead className="text-right">Remaining</TableHead>
+                      <TableHead>Bank / Reference</TableHead>
                       <TableHead>Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginatedReceipts.map((receipt) => (
-                      <TableRow key={`${receipt.source}-${receipt.id}`}>
-                        <TableCell className="text-sm">{formatDate(receipt.date)}</TableCell>
-                        <TableCell className="font-medium">{receipt.customer}</TableCell>
-                        <TableCell>{formatCurrency(receipt.sale_amount)}</TableCell>
-                        <TableCell className="text-[#164E20] font-semibold">{formatCurrency(receipt.lodgement_amount)}</TableCell>
-                        <TableCell className={receipt.balance > 0 ? 'text-red-600' : 'text-gray-500'}>
-                          {formatCurrency(receipt.balance)}
+                    {lodgements.map((l) => (
+                      <TableRow key={l.id}>
+                        <TableCell className="text-sm">{formatDate(l.sales_date)}</TableCell>
+                        <TableCell className="text-sm">{l.lodgement_date ? formatDate(l.lodgement_date) : '-'}</TableCell>
+                        <TableCell className="font-medium">{l.customer_name || 'Whole-day deposit'}</TableCell>
+                        <TableCell className="text-sm text-gray-600">{l.business_unit_name || '-'}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(Number(l.sales_amount))}</TableCell>
+                        <TableCell className="text-right text-[#164E20] font-semibold">{formatCurrency(Number(l.bank_deposit))}</TableCell>
+                        <TableCell className={`text-right ${Number(l.remaining) > 0 ? 'text-red-600' : 'text-gray-500'}`}>
+                          {formatCurrency(Number(l.remaining))}
                         </TableCell>
-                        <TableCell className="text-sm">{receipt.payment_method || '-'}</TableCell>
-                        <TableCell>{getSourceBadge(receipt.source)}</TableCell>
-                        <TableCell>
-                          {receipt.balance === 0 ? (
-                            <Badge className="bg-[#164E20]">Fully Paid</Badge>
-                          ) : (
-                            <Badge className="bg-orange-600">Partial</Badge>
-                          )}
+                        <TableCell className="text-sm">
+                          {l.bank_name || '-'}
+                          {l.reference && <span className="block text-xs text-gray-400">{l.reference}</span>}
                         </TableCell>
+                        <TableCell>{getStatusBadge(l.status)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
-                <Pagination
+                {totalPages > 1 && <Pagination
                   currentPage={page}
                   totalPages={totalPages}
                   totalCount={totalCount}
                   pageSize={PAGE_SIZE}
                   onPageChange={setPage}
                   className="mt-4"
-                />
+                />}
               </>
             )}
           </CardContent>

@@ -46,11 +46,19 @@ interface LedgerEntry {
   reference_id: number | null
 }
 
+// Paginated; the balances and totals describe the whole ledger, not the page
 interface LedgerResponse {
+  count: number
+  next: string | null
+  previous: string | null
+  results: LedgerEntry[]
   product_id: number
   business_unit_id: number
-  entries: LedgerEntry[]
+  opening_balance: number
   current_balance: number
+  total_in: number
+  total_out: number
+  total_entries: number
 }
 
 interface Product { id: number; name: string }
@@ -97,8 +105,10 @@ export default function StockLedgerPage() {
   const hasFilters = !!product && !!businessUnit
 
   const { data: ledgerData, isLoading: ledgerLoading } = useQuery<LedgerResponse>({
-    queryKey: [`stock-ledger-${activityType}`, product, businessUnit?.id],
-    queryFn: () => api.get('inventory/stock-movements/ledger/', { product, business_unit: businessUnit!.id }),
+    queryKey: [`stock-ledger-${activityType}`, product, businessUnit?.id, page],
+    queryFn: () => api.get('inventory/stock-movements/ledger/', {
+      product, business_unit: businessUnit!.id, page, page_size: pageSize,
+    }),
     enabled: hasFilters,
   })
 
@@ -115,27 +125,20 @@ export default function StockLedgerPage() {
   )
 
   const isLoading = hasFilters ? ledgerLoading : movementLoading
-  const ledgerEntries = ledgerData?.entries || []
+  const ledgerEntries = ledgerData?.results || []
+  const ledgerCount = ledgerData?.count || 0
+  const ledgerTotalPages = Math.ceil(ledgerCount / pageSize)
   const movements = movementData?.results || []
   const totalCount = movementData?.count || 0
   const totalPages = Math.ceil(totalCount / pageSize)
 
-  // Summary from ledger
-  const summary = useMemo(() => {
-    const entries = hasFilters ? ledgerEntries : []
-    let totalIn = 0
-    let totalOut = 0
-    entries.forEach(e => {
-      if (e.type === 'purchase_in' || e.type === 'transfer_in') totalIn += e.quantity
-      else totalOut += e.quantity
-    })
-    return {
-      currentBalance: ledgerData?.current_balance ?? 0,
-      totalIn,
-      totalOut,
-      entries: entries.length,
-    }
-  }, [ledgerEntries, hasFilters, ledgerData])
+  // Summary over the whole ledger (sent alongside each page)
+  const summary = {
+    currentBalance: ledgerData?.current_balance ?? 0,
+    totalIn: ledgerData?.total_in ?? 0,
+    totalOut: ledgerData?.total_out ?? 0,
+    entries: ledgerData?.total_entries ?? 0,
+  }
 
   const selectedProductName = products.find(p => String(p.id) === product)?.name
 
@@ -219,7 +222,7 @@ export default function StockLedgerPage() {
                 {hasFilters ? `${selectedProductName} — ${pageTitle}` : 'All Stock Movements'}
               </CardTitle>
               <span className="text-sm text-gray-400">
-                {hasFilters ? `${ledgerEntries.length} entries` : `${totalCount} movements`}
+                {hasFilters ? `${ledgerCount} entries` : `${totalCount} movements`}
               </span>
             </div>
           </CardHeader>
@@ -237,6 +240,7 @@ export default function StockLedgerPage() {
                   <p>No stock movements found for this product.</p>
                 </div>
               ) : (
+                <>
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
@@ -273,6 +277,12 @@ export default function StockLedgerPage() {
                     </TableBody>
                   </Table>
                 </div>
+                {ledgerTotalPages > 1 && (
+                  <div className="mt-4">
+                    <Pagination currentPage={page} totalPages={ledgerTotalPages} totalCount={ledgerCount} pageSize={pageSize} onPageChange={setPage} />
+                  </div>
+                )}
+                </>
               )
             ) : (
               /* General movements list */

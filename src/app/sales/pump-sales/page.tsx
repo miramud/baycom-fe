@@ -11,7 +11,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
+import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatNumber, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
@@ -80,7 +82,10 @@ export default function PumpSalesPage() {
   }, [page, search])
 
   const { data, isLoading } = useApiList<PumpReading>('pump-readings', 'sales/pump-readings/', params)
-  const { data: productsData } = useApiList<Product>('products', 'products/', { page_size: 100 })
+  const { data: productsData } = useQuery({
+    queryKey: ['products', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
+  })
   const createMutation = useApiCreate<PumpReading>('sales/pump-readings/', 'pump-readings')
 
   const readings = data?.results ?? []

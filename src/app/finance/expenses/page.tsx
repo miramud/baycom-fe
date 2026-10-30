@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
@@ -189,7 +190,10 @@ export default function ExpensesPage() {
 
   const { data, isLoading } = useApiList<Expense>('expenses', 'expenses/', params)
   const { data: categoriesData } = useApiList<ExpenseCategory>('expense-categories', 'expense-categories/', { page_size: 100 })
-  const { data: vehiclesData } = useApiList<Vehicle>('vehicles-all', 'vehicles/', { page_size: 500 })
+  const { data: vehiclesData } = useQuery({
+    queryKey: ['vehicles-all', 'all'],
+    queryFn: () => fetchAllAsPage<Vehicle>('logistics/vehicles/'),
+  })
   const createMutation = useApiCreate<Expense>('expenses/', 'expenses')
   const updateMutation = useApiUpdate<Expense>('expenses/', 'expenses')
 

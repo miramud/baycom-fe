@@ -74,12 +74,12 @@ export default function ChartOfAccountsPage() {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [expandedAccounts, setExpandedAccounts] = useState<Set<number>>(new Set())
 
-  const { data, isLoading } = useApiList<Account>('chart-of-accounts', 'finance/chart-of-accounts/', {
+  const { data, isLoading } = useApiList<Account>('chart-of-accounts', 'chart-of-accounts/', {
     page_size: 500,
     search,
   })
-  const createMutation = useApiCreate<Account>('finance/chart-of-accounts/', 'chart-of-accounts')
-  const updateMutation = useApiUpdate<Account>('finance/chart-of-accounts/', 'chart-of-accounts')
+  const createMutation = useApiCreate<Account>('chart-of-accounts/', 'chart-of-accounts')
+  const updateMutation = useApiUpdate<Account>('chart-of-accounts/', 'chart-of-accounts')
 
   const accounts = data?.results || []
 

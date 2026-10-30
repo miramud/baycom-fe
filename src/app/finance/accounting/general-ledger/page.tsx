@@ -80,8 +80,8 @@ export default function GeneralLedgerPage() {
     return p
   }, [page, search, dateFrom, dateTo, selectedAccount, selectedSourceType])
 
-  const { data, isLoading } = useApiList<LedgerEntry>('general-ledger', 'finance/general-ledger/', params)
-  const { data: accountsData } = useApiList<Account>('gl-accounts', 'finance/chart-of-accounts/', {
+  const { data, isLoading } = useApiList<LedgerEntry>('general-ledger', 'general-ledger/', params)
+  const { data: accountsData } = useApiList<Account>('gl-accounts', 'chart-of-accounts/', {
     page_size: 500,
     is_header: false,
   })

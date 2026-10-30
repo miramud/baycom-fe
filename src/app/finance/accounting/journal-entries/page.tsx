@@ -92,13 +92,13 @@ export default function JournalEntriesPage() {
     return p
   }, [page, search, statusFilter])
 
-  const { data, isLoading } = useApiList<JournalEntry>('journal-entries', 'finance/journal-entries/', params)
-  const { data: accountsData } = useApiList<Account>('je-accounts', 'finance/chart-of-accounts/', {
+  const { data, isLoading } = useApiList<JournalEntry>('journal-entries', 'journal-entries/', params)
+  const { data: accountsData } = useApiList<Account>('je-accounts', 'chart-of-accounts/', {
     page_size: 500,
     is_header: false,
   })
-  const createMutation = useApiCreate<JournalEntry>('finance/journal-entries/', 'journal-entries')
-  const updateMutation = useApiUpdate<JournalEntry>('finance/journal-entries/', 'journal-entries')
+  const createMutation = useApiCreate<JournalEntry>('journal-entries/', 'journal-entries')
+  const updateMutation = useApiUpdate<JournalEntry>('journal-entries/', 'journal-entries')
 
   const entries = data?.results || []
   const totalCount = data?.count || 0

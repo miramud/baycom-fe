@@ -11,7 +11,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
+import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { Plus, Loader2, Package, Search, Fuel } from 'lucide-react'
@@ -76,7 +78,10 @@ export default function PmsTradingBatchTrackingPage() {
   const { data, isLoading } = useApiList<InventoryBatch>(
     'inventory-batches-pms-trading', '/inventory/batches/', listParams
   )
-  const { data: productsData } = useApiList<Product>('products-list', '/products/', { page_size: 200 })
+  const { data: productsData } = useQuery({
+    queryKey: ['products-list', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
+  })
   const createMutation = useApiCreate<InventoryBatch>('/inventory/batches/', 'inventory-batches-pms-trading')
 
   const batches = data?.results || []

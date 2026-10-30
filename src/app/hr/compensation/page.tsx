@@ -11,7 +11,9 @@ import { Badge } from '@/components/ui/Badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
+import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate, useApiUpdate } from '@/hooks/useApiQuery'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
@@ -89,7 +91,10 @@ export default function CompensationPage() {
   }, [page, search])
 
   const { data, isLoading } = useApiList<CompensationTemplate>('compensation-templates', 'hr/compensation-templates/', params)
-  const { data: employeesData } = useApiList<Employee>('employees', 'hr/employees/', { page_size: 100, employment_status: 'active' })
+  const { data: employeesData } = useQuery({
+    queryKey: ['employees', 'all', { employment_status: 'active' }],
+    queryFn: () => fetchAllAsPage<Employee>('hr/employees/', { employment_status: 'active' }),
+  })
   const createMutation = useApiCreate<CompensationTemplate>('hr/compensation-templates/', 'compensation-templates')
   const updateMutation = useApiUpdate<CompensationTemplate>('hr/compensation-templates/', 'compensation-templates')
 

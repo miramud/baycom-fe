@@ -14,7 +14,8 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { Plus, Loader2, Gauge, Settings, AlertTriangle, Trash2, Activity } from 'lucide-react'
 import Link from 'next/link'
-import stationApi, { type Pump } from '@/lib/station-api'
+import stationApi, { type Product, type Pump } from '@/lib/station-api'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { toast } from 'sonner'
 import { useStation } from '@/contexts/StationContext'
 
@@ -55,8 +56,8 @@ export default function PumpManagementPage() {
 
   // Get products
   const { data: productsData, isLoading: productsLoading } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => stationApi.getProducts({ page_size: 100 }),
+    queryKey: ['products', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
   })
 
   const products = productsData?.results || []

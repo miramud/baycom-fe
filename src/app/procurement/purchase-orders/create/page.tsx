@@ -11,7 +11,9 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Badge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
+import { useQuery } from '@tanstack/react-query'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
@@ -95,18 +97,26 @@ function CreatePurchaseOrderContent() {
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<POItemForm[]>([emptyLine()])
 
-  const { data: suppliersData } = useApiList<Supplier>('suppliers-po-create', 'suppliers/', { page_size: 200 })
-  const { data: itemsData } = useApiList<ItemOrProduct>('items-po-create', 'items/', { page_size: 200 })
-  const { data: productsData } = useApiList<ItemOrProduct>('products-po-create', 'products/', { page_size: 200 })
+  const { data: suppliersData } = useQuery({
+    queryKey: ['suppliers-po-create', 'all'],
+    queryFn: () => fetchAllAsPage<Supplier>('suppliers/'),
+  })
+  const { data: itemsData } = useQuery({
+    queryKey: ['items-po-create', 'all'],
+    queryFn: () => fetchAllAsPage<ItemOrProduct>('items/'),
+  })
+  const { data: productsData } = useQuery({
+    queryKey: ['products-po-create', 'all'],
+    queryFn: () => fetchAllAsPage<ItemOrProduct>('products/'),
+  })
   const { data: busData } = useApiList<BusinessUnitOption>('bus-po-create', 'business-units/', { page_size: 50 })
   const createMutation = useApiCreate<any>('purchase-orders/', 'purchase-orders')
 
   // Fetch approved memos
-  const { data: memosData, isLoading: memosLoading } = useApiList<ApprovedMemo>(
-    'approved-memos',
-    'memos/approved/',
-    { page_size: 100 }
-  )
+  const { data: memosData, isLoading: memosLoading } = useQuery({
+    queryKey: ['approved-memos', 'all'],
+    queryFn: () => fetchAllAsPage<ApprovedMemo>('memos/approved/'),
+  })
 
   const suppliers = suppliersData?.results ?? []
   const itemsList = itemsData?.results ?? []
