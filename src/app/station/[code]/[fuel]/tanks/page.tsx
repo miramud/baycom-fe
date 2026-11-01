@@ -166,14 +166,15 @@ export default function TankManagementPage() {
     let activeTanks = 0
     let lowLevelTanks = 0
 
-    tanks.forEach((tank) => {
+    // An inactive tank (e.g. Kuchikau's 2 × 20,000 kg, replaced by its one 50,000 kg tank) holds no stock
+    tanks.filter((tank) => tank.status === 'active').forEach((tank) => {
       const capacity = Number(tank.capacity) || 0
       const currentLevel = Number(tank.current_level) || 0
       const minLevel = Number(tank.min_level) || 0
 
       totalCapacity += capacity
       totalCurrentLevel += currentLevel
-      if (tank.status === 'active') activeTanks++
+      activeTanks++
       if (currentLevel <= minLevel) lowLevelTanks++
     })
 

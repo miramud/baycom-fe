@@ -18,6 +18,7 @@ import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { useAuthStore } from '@/store/authStore'
+import { MemoInvoiceList, type MemoAttachment } from '@/components/memo/MemoInvoices'
 import {
   CheckCircle,
   Search,
@@ -48,6 +49,7 @@ interface ApprovedMemo {
   approved_by_name: string
   has_payment_voucher: boolean
   items_count: number
+  attachments?: MemoAttachment[]
 }
 
 interface CreatePVFormData {
@@ -135,6 +137,10 @@ function CreatePVDialog({ memo, onClose, onConfirm, isLoading }: CreatePVDialogP
                 <span className="text-slate-600">Total Amount:</span>
                 <p className="font-semibold text-lg text-green-600">{formatCurrency(memo.total_amount)}</p>
               </div>
+            </div>
+            <div className="pt-2 border-t border-slate-200">
+              <p className="text-xs font-semibold text-slate-600 mb-2">Invoices:</p>
+              <MemoInvoiceList attachments={memo.attachments ?? []} compact />
             </div>
             <div className="pt-2">
               <Link

@@ -11,7 +11,10 @@ import { Badge } from '@/components/ui/Badge'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useStation } from '@/contexts/StationContext'
-import stationApi, { type ReconRow, type ReconStatus } from '@/lib/station-api'
+import stationApi, { type PlantMonthExtras, type ReconRow, type ReconStatus } from '@/lib/station-api'
+import {
+  PlantDaysTable, PlantDealerSales, PlantLodgements, PlantLotsTables, PlantReconSheet, PlantTank, PlantTruckDays,
+} from '@/components/station/PlantReconciliation'
 import { formatDate, formatNumber } from '@/lib/utils'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, Loader2, XCircle } from 'lucide-react'
 
@@ -20,7 +23,19 @@ const TABS = [
   ['summary', 'Summary'], ['days', 'Day by day'], ['deliveries', 'Deliveries'], ['accessories', 'Accessories'],
   ['expenses', 'Expenses'], ['lots', 'Trucks & lots'], ['sheets', 'Workbook sheets'], ['notes', 'Notes'],
 ] as const
-type Tab = typeof TABS[number][0]
+// The Kuchikau plant's template, sheet by sheet, plus its tank and where its truck went
+const PLANT_TABS = [
+  ['summary', 'Summary'], ['days', 'LPG SALES'], ['dealers', 'DEALER SALES'], ['lots', 'PRODUCT PURCHASE'],
+  ['inventory', 'INVENTORY ANALYSIS'], ['expenses', 'EXPENSES'], ['lodgement', 'LODGEMENT'],
+  ['recon', 'RECONCILIATION'], ['tank', 'Tank gauge'], ['truck', 'Truck deliveries'],
+  ['sheets', 'Workbook sheets'], ['notes', 'Notes'],
+] as const
+type Tab = typeof TABS[number][0] | typeof PLANT_TABS[number][0]
+// The summary sections each plant tab shows above its own table
+const PLANT_SECTIONS: Partial<Record<Tab, string[]>> = {
+  days: ['stock'], dealers: ['dealers'], lots: ['purchases'], inventory: ['inventory'], expenses: ['expenses'],
+  lodgement: ['cash'], recon: ['recon'], tank: ['tank'], truck: ['truck'],
+}
 
 const fmt = (v: number | null | undefined, unit = '') => {
   if (v === null || v === undefined) return '—'
@@ -110,7 +125,10 @@ export default function StationReconciliationPage() {
   }
 
   const t = data?.totals
-  const days = (data?.days ?? []).filter(d => !onlyDiff || d.match === false)
+  const plant = data?.kind === 'plant' ? (data as unknown as PlantMonthExtras) : null
+  const tabs: readonly (readonly [Tab, string])[] = plant ? PLANT_TABS : TABS
+  const activeTab: Tab = tabs.some(([k]) => k === tab) ? tab : 'summary'
+  const days = (plant ? [] : (data?.days ?? [])).filter(d => !onlyDiff || d.match === false)
 
   return (
     <AppLayout>
@@ -180,6 +198,11 @@ export default function StationReconciliationPage() {
                     {data.report.title && <span><strong>Title:</strong> {data.report.title}</span>}
                     {data.report.prepared_by && <span><strong>Prepared by:</strong> {data.report.prepared_by}</span>}
                     <span><strong>Imported:</strong> {formatDate(data.report.imported_at)}</span>
+                    {plant?.report?.days_of && (plant.report.days_of[0] !== year || plant.report.days_of[1] !== month) && (
+                      <span className="text-amber-700 flex items-center gap-1"><AlertTriangle className="w-4 h-4" />
+                        This file&apos;s LPG SALES sheet is {MONTHS[plant.report.days_of[1] - 1]} {plant.report.days_of[0]}&apos;s — a copy of
+                        another month, so its days are not loaded. The month&apos;s net movement is bridged on its last day.</span>
+                    )}
                     {data.report.carried_forward && (
                       <span className="text-amber-700 flex items-center gap-1"><AlertTriangle className="w-4 h-4" />
                         This file is the previous month carried forward: only its deliveries and expenses are this month&apos;s.</span>
@@ -192,19 +215,35 @@ export default function StationReconciliationPage() {
             </Card>
 
             <div className="flex flex-wrap gap-2">
-              {TABS.map(([k, label]) => (
-                <Button key={k} size="sm" variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{label}</Button>
+              {tabs.map(([k, label]) => (
+                <Button key={k} size="sm" variant={activeTab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{label}</Button>
               ))}
             </div>
 
-            {tab === 'summary' && data.sections.map(sec => (
+            {(activeTab === 'summary' ? data.sections
+              : plant ? data.sections.filter(sec => PLANT_SECTIONS[activeTab]?.includes(sec.key)) : []).map(sec => (
               <Card key={sec.key}>
                 <CardHeader><CardTitle className="text-base">{sec.title}</CardTitle></CardHeader>
                 <CardContent className="overflow-x-auto"><SectionTable rows={sec.rows} /></CardContent>
               </Card>
             ))}
 
-            {tab === 'days' && (
+            {activeTab === 'days' && plant && (
+              <>
+                <label className="text-sm flex items-center gap-2">
+                  <input type="checkbox" checked={onlyDiff} onChange={e => setOnlyDiff(e.target.checked)} />Only days that differ
+                </label>
+                <PlantDaysTable days={plant.days.filter(d => !onlyDiff || d.match === false)} code={code} fuel={fuel} />
+              </>
+            )}
+            {activeTab === 'dealers' && plant && <PlantDealerSales data={plant} />}
+            {activeTab === 'lots' && plant && <PlantLotsTables data={plant} />}
+            {activeTab === 'lodgement' && plant && <PlantLodgements data={plant} />}
+            {activeTab === 'recon' && plant && <PlantReconSheet data={plant} />}
+            {activeTab === 'tank' && plant && <PlantTank data={plant} />}
+            {activeTab === 'truck' && plant && <PlantTruckDays data={plant} />}
+
+            {activeTab === 'days' && !plant && (
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <CardTitle className="text-base">DAILY SALES 2 and LODGEMENT, day by day</CardTitle>
@@ -269,7 +308,7 @@ export default function StationReconciliationPage() {
               </Card>
             )}
 
-            {tab === 'deliveries' && (
+            {activeTab === 'deliveries' && !plant && (
               <Card>
                 <CardHeader><CardTitle className="text-base">DELIVERY — {data.deliveries.length} dealer deliveries (LPG Trading)</CardTitle></CardHeader>
                 <CardContent className="overflow-x-auto">
@@ -317,7 +356,7 @@ export default function StationReconciliationPage() {
               </Card>
             )}
 
-            {tab === 'accessories' && (
+            {activeTab === 'accessories' && (
               <Card>
                 <CardHeader><CardTitle className="text-base">ACCESSORIES and ACCESSORIES UPDATED</CardTitle></CardHeader>
                 <CardContent className="overflow-x-auto">
@@ -355,7 +394,7 @@ export default function StationReconciliationPage() {
               </Card>
             )}
 
-            {tab === 'expenses' && (
+            {activeTab === 'expenses' && (
               <div className="grid lg:grid-cols-2 gap-4">
                 <Card>
                   <CardHeader><CardTitle className="text-base">EXPENSES sheet ({data.expenses.workbook.length})</CardTitle></CardHeader>
@@ -395,7 +434,7 @@ export default function StationReconciliationPage() {
               </div>
             )}
 
-            {tab === 'lots' && (
+            {activeTab === 'lots' && !plant && (
               <>
                 <Card>
                   <CardHeader><CardTitle className="text-base">PRODUCT PURCHASE — trucks bought</CardTitle></CardHeader>
@@ -452,7 +491,7 @@ export default function StationReconciliationPage() {
               </>
             )}
 
-            {tab === 'sheets' && (
+            {activeTab === 'sheets' && (
               <Card>
                 <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <CardTitle className="text-base">Every cell, as imported</CardTitle>
@@ -496,7 +535,7 @@ export default function StationReconciliationPage() {
               </Card>
             )}
 
-            {tab === 'notes' && (
+            {activeTab === 'notes' && (
               <Card>
                 <CardHeader><CardTitle className="text-base">What the import noted for this month</CardTitle></CardHeader>
                 <CardContent>

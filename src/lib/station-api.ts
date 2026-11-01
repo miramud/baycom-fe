@@ -295,6 +295,8 @@ export interface ReconAccessory {
 }
 
 export interface MonthReconciliation {
+  /** "plant" for the Kuchikau plant's template — see PlantMonthExtras */
+  kind?: 'plant'
   station: { id: number; code: string; name: string; activity_type: string | null }
   year: number
   month: number
@@ -321,6 +323,94 @@ export interface MonthReconciliation {
   totals: { compared: number; matched: number; explained: number; differs: number; days_compared: number; days_matched: number }
   /** Every non-empty cell of every sheet: {sheet: [[row, {column: value}], …]} (with ?sheets=1) */
   sheets?: Record<string, [number, Record<string, string | number | boolean>][]>
+}
+
+/** The Kuchikau plant's month (kind: "plant") — every sheet of its workbook against the system. */
+export interface PlantReconDay {
+  date: string
+  match: boolean | null
+  workbook: null | {
+    opening: number; received: number; truck: number; sold: number; dealers: number; adjustment: number
+    closing: number; gauge_pct: number | null; gauge_kg: number | null; price: number; value: number
+    pos: number; cash: number; transfer: number; remarks: string
+  }
+  system: null | {
+    opening: number; book_opening: number; activity_id: number; received: number; transit_loss: number | null
+    sent_out: number; sold: number; value: number | null; closing: number; physical: number | null
+    shortage: number | null; lodged: number
+  }
+  gauge: null | { pct: number | null; kg: number | null }
+}
+
+export interface PlantLotUse {
+  description: string; day: string | null; kg: number; price: number
+  arrived: number; loss: number; open: number; loads: [string, number][]
+}
+
+export interface PlantMonthExtras {
+  kind: 'plant'
+  report: null | (MonthReconciliation['report'] & {
+    days_of: [number, number] | null; purchases_of: [number, number] | null; purchases_title: string | null
+  })
+  sections: ReconSection[]
+  purchases: { day: string | null; raw_date: string; description: string; kg: number; price: number | null; amount: number | null; where: string }[]
+  lot_walk: PlantLotUse[]
+  lots_source: string
+  batches: { id: number; batch_number: string; received_date: string; supplier: string; kg: number; waybill: number | null; cost: number; value: number; remaining: number }[]
+  days: PlantReconDay[]
+  dealer_days: { date: string; match: boolean; workbook: { kg: number; price: number; value: number }; system: { kg: number; value: number } }[]
+  dealer_price: number | null
+  lodgement_days: {
+    date: string; match: boolean
+    workbook: { sales: number; lodged: number; diff: number; deposits: { kind: string; amount: number; bank: string; teller: string }[] }
+    system: { expected: number; lodged: number; deposits: { bank: string; amount: number; reference: string }[] }
+  }[]
+  lodgement_bank: string | null
+  gauge_days: {
+    date: string; match: boolean
+    workbook: null | { pct: number; kg: number; opening: number; variance: number | null }
+    system: null | { tank: string; pct: number; kg: number; capacity: number }
+  }[]
+  tank: null | {
+    tank_number: string; capacity: number; current_level: number; min_level: number; status: string
+    others: { tank_number: string; capacity: number; status: string }[]
+  }
+  truck_days: { date: string; match: boolean | null; truck: number | null; sent_out: number; to_garki: number; to_dealers: number; dealers_delivered: number }[]
+  inventory: [string, number | null][]
+  summary: [string, number | null][]
+  recon_rows: MonthReconciliation['recon_rows']
+  expenses: MonthReconciliation['expenses']
+}
+
+/** Kuchikau ↔ Garki: what the plant supplied, what Garki and the dealers sold, the cost due back. */
+export interface SupplyBookMonth {
+  year: number; month: number; label: string
+  kuchikau: {
+    opening_kg: number | null; received_kg: number; received_value: number
+    received_by_source: { source: string; kg: number; value: number }[]
+    missing_workbook_kg: number | null
+    dispatched_kg: number; dispatched_value: number; dispatched_cost_per_kg: number | null
+    sold_kg: number; book_closing_kg: number | null; physical_closing_kg: number | null
+  }
+  garki: {
+    received_kg: number; received_value: number; received_by_source: { source: string; kg: number; value: number }[]
+    sold_kg: number; sales_value: number; cost_of_sales: number; margin: number; closing_kg: number | null
+  }
+  dealers: {
+    received_kg: number; received_value: number; sold_kg: number; sales_value: number
+    cost_of_sales: number; margin: number; owed_by_dealers: number
+  }
+  truck: { picked_up_kg: number; to_garki_kg: number; to_dealers_kg: number; difference_kg: number }
+  due_to_kuchikau: number
+  due_to_kuchikau_to_date: number
+}
+
+export interface SupplyBook {
+  year: number
+  error?: string
+  units: Record<'kuchikau' | 'garki' | 'dealers', null | { id: number; name: string; code: string }>
+  months: SupplyBookMonth[]
+  totals: Record<string, number>
 }
 
 export interface PaginatedResponse<T> {
@@ -353,6 +443,10 @@ export const stationApi = {
   // Month reconciliation: the imported workbook against the system
   getMonthReports: async (id: number): Promise<StationMonth[]> => {
     return apiClient.get(`/stations/${id}/month-reports/`)
+  },
+
+  getSupplyBook: async (year: number): Promise<SupplyBook> => {
+    return apiClient.get('/stations/supply-book/', { params: { year } })
   },
 
   getMonthReconciliation: async (

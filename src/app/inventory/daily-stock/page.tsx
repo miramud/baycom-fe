@@ -30,6 +30,8 @@ interface ComputedStockRecord {
   opening_stock: number
   receipts: number
   sales: number
+  /** Sent to other units (Trading → Peddling, the Kuchikau plant's truck) */
+  sent_out?: number
   book_closing: number
   physical_closing: number | null
   variance: number | null
@@ -47,6 +49,7 @@ interface ComputedResponse {
     total_records: number
     total_sales: number
     total_receipts: number
+    total_sent_out?: number
     shortages: number
     overages: number
     closed_days: number
@@ -109,6 +112,7 @@ export default function DailyStockPage() {
     closedDays: data?.summary?.closed_days ?? 0,
     totalRecords: totalCount,
   }
+  const showSent = (data?.summary?.total_sent_out ?? 0) > 0
 
   const startEdit = (record: ComputedStockRecord, field: 'opening' | 'physical') => {
     const key = `${record.date}-${record.product_id}-${record.business_unit_id}`
@@ -275,6 +279,7 @@ export default function DailyStockPage() {
                       <TableHead className="text-right">Opening</TableHead>
                       <TableHead className="text-right">Receipts</TableHead>
                       <TableHead className="text-right">Sales</TableHead>
+                      {showSent && <TableHead className="text-right">Sent out</TableHead>}
                       <TableHead className="text-right">Book Closing</TableHead>
                       <TableHead className="text-right">Physical</TableHead>
                       <TableHead className="text-right">Variance</TableHead>
@@ -342,6 +347,12 @@ export default function DailyStockPage() {
                               <span className="text-gray-300">—</span>
                             )}
                           </TableCell>
+                          {showSent && (
+                            <TableCell className="text-right text-sm">
+                              {r.sent_out ? <span className="text-[#780E20] font-semibold">-{formatNumber(r.sent_out)}</span>
+                                : <span className="text-gray-300">—</span>}
+                            </TableCell>
+                          )}
                           <TableCell className="text-right font-mono text-sm font-semibold">{formatNumber(r.book_closing)}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-2">

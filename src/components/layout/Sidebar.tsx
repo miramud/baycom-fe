@@ -52,6 +52,7 @@ import {
   Plus,
   Repeat,
   CalendarRange,
+  ArrowLeftRight,
 } from 'lucide-react'
 
 type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
@@ -111,6 +112,11 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/${fuelCode}/expenses`, icon: DollarSign },
       { label: 'Reconciliation', href: `/station/${station.code.toLowerCase()}/${fuelCode}/reconciliation`, icon: FileText },
     )
+
+    // The LPG plants supply each other: Kuchikau's truck stocks Garki (and dealers) at Kuchikau's cost
+    if (fuelCode === 'lpg') {
+      baseItems.push({ label: 'Kuchikau vs Garki', href: `/station/${station.code.toLowerCase()}/${fuelCode}/supply-book`, icon: ArrowLeftRight })
+    }
 
     return baseItems
   }

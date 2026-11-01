@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useApiDetail } from '@/hooks/useApiQuery'
 import { MemoDocumentView } from '@/components/memo/MemoDocumentView'
 import { PaymentVoucherDocumentView } from '@/components/memo/PaymentVoucherDocumentView'
+import { MemoInvoicesCard, type MemoAttachment } from '@/components/memo/MemoInvoices'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import api from '@/lib/api-client'
@@ -92,6 +93,7 @@ interface MemoDetail {
   created_at: string
   updated_at: string
   items: MemoItem[]
+  attachments?: MemoAttachment[]
   payment_vouchers?: PaymentVoucherSummary[]
   purchase_order?: { id: number; po_number: string } | null
 }
@@ -523,6 +525,8 @@ export default function MemoDetailPage() {
                   )}
                 </CardContent>
               </Card>
+
+              <MemoInvoicesCard attachments={memo.attachments} />
             </div>
 
             {/* Right column */}

@@ -17,6 +17,7 @@ import { formatCurrency } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import api from '@/lib/api-client'
 import { useAuthStore } from '@/store/authStore'
+import { InvoiceAttachmentsField, syncMemoInvoices, type MemoAttachment } from '@/components/memo/MemoInvoices'
 import {
   ArrowLeft,
   Plus,
@@ -232,6 +233,11 @@ function CreateMemoForm() {
   const [loadingExisting, setLoadingExisting] = useState(isEditing)
   const [saving, setSaving] = useState(false)
 
+  // Invoices: what the memo already has (when editing), and changes saved with it
+  const [existingInvoices, setExistingInvoices] = useState<MemoAttachment[]>([])
+  const [removedInvoiceIds, setRemovedInvoiceIds] = useState<number[]>([])
+  const [newInvoiceFiles, setNewInvoiceFiles] = useState<File[]>([])
+
   // Expense Approval fields
   const [businessUnit, setBusinessUnit] = useState('')
   const [relatedTrip, setRelatedTrip] = useState('')
@@ -339,6 +345,7 @@ function CreateMemoForm() {
           return
         }
         setMemoType(memo?.memo_type || 'procurement')
+        setExistingInvoices(memo?.attachments || [])
         setSupplierType(memo?.supplier_type === 'trading_unit' ? 'trading_unit' : 'external')
         setTradingActivity(memo?.trading_activity || '')
         setTargetActivity(memo?.target_activity || '')
@@ -671,14 +678,31 @@ function CreateMemoForm() {
       }
     }
 
+    // The memo is saved first; a failed invoice upload doesn't lose it
+    const saveInvoices = async (memoId: number | string) => {
+      if (!newInvoiceFiles.length && !removedInvoiceIds.length) return true
+      try {
+        await syncMemoInvoices(memoId, newInvoiceFiles, removedInvoiceIds)
+        return true
+      } catch (error: any) {
+        addToast({
+          type: 'error',
+          title: 'Invoice not saved',
+          message: `The memo was saved, but the invoice changes failed: ${extractErrorMessage(error, 'upload failed')}. Edit the memo to try again.`,
+        })
+        return false
+      }
+    }
+
     if (isEditing && editingId) {
       setSaving(true)
       api
         .patch(`memos/${editingId}/`, payload)
-        .then(() => {
+        .then(async () => {
+          const invoicesSaved = await saveInvoices(editingId)
           queryClient.invalidateQueries({ queryKey: ['memos'] })
           queryClient.invalidateQueries({ queryKey: [`memo-${editingId}`] })
-          addToast({ type: 'success', title: 'Memo Updated', message: 'Changes have been saved.' })
+          if (invoicesSaved) addToast({ type: 'success', title: 'Memo Updated', message: 'Changes have been saved.' })
           router.push(`/procurement/memos/${editingId}`)
         })
         .catch((error: any) => {
@@ -689,8 +713,16 @@ function CreateMemoForm() {
     }
 
     createMutation.mutate(payload, {
-      onSuccess: () => {
-        addToast({ type: 'success', title: 'Memo Created', message: 'Procurement memo has been created successfully.' })
+      onSuccess: async (created: any) => {
+        setSaving(true)
+        const invoicesSaved = created?.id ? await saveInvoices(created.id) : true
+        setSaving(false)
+        queryClient.invalidateQueries({ queryKey: ['memos'] })
+        if (!invoicesSaved) {
+          router.push(`/procurement/memos/${created.id}`)
+          return
+        }
+        addToast({ type: 'success', title: 'Memo Created', message: `${memoTypeLabel} has been created successfully.` })
         router.push('/procurement/memos')
       },
       onError: (error: any) => {
@@ -1403,6 +1435,15 @@ function CreateMemoForm() {
               </Card>
             )}
 
+            {/* Invoices — every memo type */}
+            <InvoiceAttachmentsField
+              existing={existingInvoices}
+              removedIds={removedInvoiceIds}
+              onRemovedIdsChange={setRemovedInvoiceIds}
+              newFiles={newInvoiceFiles}
+              onNewFilesChange={setNewInvoiceFiles}
+              onError={(message) => addToast({ type: 'error', title: 'Invoice not added', message })}
+            />
           </div>
 
           {/* Sidebar - Summary */}

@@ -31,6 +31,8 @@ interface ComputedStockRecord {
   opening_stock: number
   receipts: number
   sales: number
+  /** Sent to other units (e.g. the Kuchikau plant's truck pickups) */
+  sent_out?: number
   book_closing: number
   physical_closing: number | null
   variance: number | null
@@ -48,6 +50,7 @@ interface ComputedResponse {
     total_records: number
     total_sales: number
     total_receipts: number
+    total_sent_out?: number
     shortages: number
     overages: number
     closed_days: number
@@ -117,11 +120,14 @@ export default function DailyStockPage() {
   const summary = {
     totalSales: data?.summary?.total_sales ?? 0,
     totalReceipts: data?.summary?.total_receipts ?? 0,
+    totalSentOut: data?.summary?.total_sent_out ?? 0,
     shortages: data?.summary?.shortages ?? 0,
     overages: data?.summary?.overages ?? 0,
     closedDays: data?.summary?.closed_days ?? 0,
     openDays: data?.summary?.open_days ?? 0,
   }
+  // Only units that send stock to others (a plant, Trading → Peddling) need the column
+  const showSent = summary.totalSentOut > 0
 
   const handleEdit = (recordKey: string, field: 'opening' | 'physical', currentValue: number | null) => {
     setEditingKey(recordKey)
@@ -290,6 +296,7 @@ export default function DailyStockPage() {
                       <TableHead className="text-right">Opening</TableHead>
                       <TableHead className="text-right">Receipts</TableHead>
                       <TableHead className="text-right">Sales</TableHead>
+                      {showSent && <TableHead className="text-right">Sent out</TableHead>}
                       <TableHead className="text-right">Book Closing</TableHead>
                       <TableHead className="text-right">Physical Closing</TableHead>
                       <TableHead className="text-right">Variance</TableHead>
@@ -345,6 +352,7 @@ export default function DailyStockPage() {
                           </TableCell>
                           <TableCell className="text-right">{formatNumber(record.receipts)}</TableCell>
                           <TableCell className="text-right">{formatNumber(record.sales)}</TableCell>
+                          {showSent && <TableCell className="text-right">{formatNumber(record.sent_out ?? 0)}</TableCell>}
                           <TableCell className="text-right font-semibold">{formatNumber(record.book_closing)}</TableCell>
                           <TableCell className="text-right">
                             {isEditingPhysical ? (

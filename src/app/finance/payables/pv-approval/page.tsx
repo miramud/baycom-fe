@@ -18,6 +18,7 @@ import api from '@/lib/api-client'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { useAuthStore } from '@/store/authStore'
+import { MemoInvoiceList, type MemoAttachment } from '@/components/memo/MemoInvoices'
 import {
   CheckCircle,
   XCircle,
@@ -35,9 +36,10 @@ import {
 interface PendingPV {
   id: number
   voucher_number: string
-  memo_id: number
+  memo: number | null
   memo_number: string
   memo_title: string
+  memo_attachments?: MemoAttachment[]
   supplier_name: string
   business_unit_name: string
   payee_name: string
@@ -136,9 +138,14 @@ function ApprovalDialog({ pv, action, onClose, onConfirm, isLoading }: ApprovalD
               <p className="text-sm">{pv.description}</p>
             </div>
 
+            <div className="pt-2 border-t border-slate-200">
+              <p className="text-xs font-semibold text-slate-600 mb-2">Memo Invoices:</p>
+              <MemoInvoiceList attachments={pv.memo_attachments ?? []} compact />
+            </div>
+
             <div className="pt-2">
               <Link
-                href={`/procurement/memos/${pv.memo_id}`}
+                href={`/procurement/memos/${pv.memo}`}
                 target="_blank"
                 className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1"
               >
