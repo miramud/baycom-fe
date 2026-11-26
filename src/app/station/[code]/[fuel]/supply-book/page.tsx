@@ -8,7 +8,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import stationApi, { type SupplyBookMonth } from '@/lib/station-api'
 import { formatNumber } from '@/lib/utils'
-import { AlertTriangle, ArrowLeftRight, Loader2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, History, Loader2 } from 'lucide-react'
+import Link from 'next/link'
 
 const kg = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v ? formatNumber(Math.round(v)) : '—')
 const naira = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `₦${formatNumber(Math.round(v))}`)
@@ -41,7 +42,7 @@ export default function SupplyBookPage() {
           <div className="flex items-center gap-3">
             <ArrowLeftRight className="w-8 h-8 text-[#164E20]" />
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Kuchikau vs Garki</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Kuchikau vs Garki{data?.operations_start ? ' (history)' : ''}</h1>
               <p className="text-gray-600 text-sm">What the Kuchikau plant supplied, what Garki and the dealers sold, and the cost due back to Kuchikau</p>
             </div>
           </div>
@@ -61,6 +62,19 @@ export default function SupplyBookPage() {
               This book only sets the units side by side — each unit&apos;s own records are unchanged.</p>
           </CardContent>
         </Card>
+
+        {data?.operations_start && (
+          <Card className="border-blue-200 bg-blue-50">
+            <CardContent className="py-4 text-sm text-blue-900 flex flex-wrap items-center gap-2">
+              <History className="w-5 h-5" />
+              <span>
+                This is the workbook history. From {data.operations_start} Kuchikau is an internal depot: it supplies Garki and
+                LPG Trading through Depot Supply, and what they owe is on the depot statements.
+              </span>
+              <Link href="/depot-supply/statements" className="font-semibold underline">Depot statements</Link>
+            </CardContent>
+          </Card>
+        )}
 
         {isLoading && <div className="py-12 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-400" /></div>}
         {isError && <Card><CardContent className="py-6 text-red-600">Could not load the book.</CardContent></Card>}

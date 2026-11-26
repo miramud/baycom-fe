@@ -88,6 +88,7 @@ type SupplierSpendPage = PageOf<SupplierPaymentRow, { po: number; paid: number; 
 const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' }, { value: 'bank_transfer', label: 'Bank Transfer' },
   { value: 'cheque', label: 'Cheque' }, { value: 'pos', label: 'POS' },
+  { value: 'internal_settlement', label: 'Internal settlement' },
 ]
 const PAGE_SIZE = 10
 type TabKey = 'payments' | 'customer-payments' | 'debtors' | 'supplier-payments'

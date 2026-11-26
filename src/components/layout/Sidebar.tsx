@@ -13,11 +13,14 @@ import {
   Building2,
   Package,
   Warehouse,
+  ShieldCheck,
   ShoppingCart,
   Fuel,
   CreditCard,
   Receipt,
   Truck,
+  Tag,
+  Lightbulb,
   Route,
   UserCircle,
   DollarSign,
@@ -77,6 +80,7 @@ interface FillingStation {
   products: string[] // ['PMS', 'AGO', 'LPG', 'DPK']
   is_active: boolean
   station_type: 'retail' | 'mega'
+  internal_depot?: number | null
 }
 
 // Helper function to generate a single station menu with all its fuel types
@@ -85,10 +89,14 @@ const generateStationMenu = (station: FillingStation): NavItem => {
 
   // Helper to filter menu items based on station type
   const getMenuItems = (fuelCode: string): NavItem[] => {
+    const isDepot = !!station.internal_depot
     const baseItems = [
       { label: 'Daily Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}`, icon: ShoppingCart },
-      { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
-      { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
+      // An internal depot (Kuchikau) has no pumps — it supplies other units
+      ...(isDepot ? [] : [
+        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
+        { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
+      ]),
       { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
       { label: 'Stock Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-management`, icon: Warehouse },
     ]
@@ -115,7 +123,23 @@ const generateStationMenu = (station: FillingStation): NavItem => {
 
     // The LPG plants supply each other: Kuchikau's truck stocks Garki (and dealers) at Kuchikau's cost
     if (fuelCode === 'lpg') {
-      baseItems.push({ label: 'Kuchikau vs Garki', href: `/station/${station.code.toLowerCase()}/${fuelCode}/supply-book`, icon: ArrowLeftRight })
+      baseItems.push({ label: 'Kuchikau vs Garki (history)', href: `/station/${station.code.toLowerCase()}/${fuelCode}/supply-book`, icon: ArrowLeftRight })
+    }
+
+    if (isDepot) {
+      baseItems.push(
+        { label: 'Depot Supply', href: '/depot-supply', icon: Truck },
+        { label: 'Depot Prices', href: '/depot-supply/prices', icon: Tag },
+        { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
+        { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
+        { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
+      )
+    } else if (fuelCode === 'lpg') {
+      // LPG units buy from the internal depot: order, track trucks, record receipts (GRN), see the account
+      baseItems.push(
+        { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
+        { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
+      )
     }
 
     return baseItems
@@ -289,6 +313,9 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
               { label: 'Customer Sales', href: '/operations/trading/lpg/customer-sales', icon: Users },
               { label: 'Lodgements', href: '/operations/trading/lpg/lodgements', icon: CreditCard },
               { label: 'Transfers & Receipts', href: '/operations/trading/lpg/transfers', icon: Repeat },
+              { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
+              { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
+              { label: 'Dealer Prices', href: '/lpg-trading/dealer-prices', icon: Tag },
               { label: 'Stock Management', href: '/lpg-trading/stock-management', icon: Warehouse },
               { label: 'Stock Ledger', href: '/operations/trading/lpg/stock-ledger', icon: BookOpen },
               { label: 'Batch Tracking', href: '/lpg-trading/batch-tracking', icon: Package },
@@ -370,6 +397,13 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           { label: 'Journal Entries', href: '/finance/accounting/journal-entries', icon: FileText },
           { label: 'Trial Balance', href: '/finance/accounting/trial-balance', icon: Scale },
         ],
+      },
+      {
+        label: 'Depot Unit Accounts',
+        href: '/depot-supply/statements',
+        icon: FileText,
+        color: 'from-[#780E20] to-[#9a1a30]',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
       },
       {
         label: 'Receivables',
@@ -623,6 +657,13 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         roles: ADMIN_ROLES,
       },
       {
+        label: 'Internal Depots',
+        href: '/internal-depots',
+        icon: Warehouse,
+        color: 'from-[#780E20] to-[#9a1a30]',
+        roles: ADMIN_ROLES,
+      },
+      {
         label: 'Filling Stations',
         href: '/filling-stations',
         icon: Fuel,
@@ -823,7 +864,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
       MAIN_MENU,
       ...filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess),
     ]
-  }, [userRole, stations.length, user?.accessible_business_units_details, user?.has_all_unit_access])
+  }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])
 

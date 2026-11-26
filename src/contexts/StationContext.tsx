@@ -16,6 +16,8 @@ export interface FillingStation {
   business_unit: number
   /** The business unit's sales activity (lpg_retail, lpg_mega…); null until set up */
   activity_type: string | null
+  /** Internal depot id when the unit is an internal depot (Kuchikau); null for stations */
+  internal_depot: number | null
 }
 
 interface StationContextType {
@@ -64,6 +66,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
       station_type: station.station_type || 'retail',
       business_unit: station.business_unit,
       activity_type: station.activity_type ?? null,
+      internal_depot: station.internal_depot ?? null,
     })),
     [stationsData, getStationProducts]
   )

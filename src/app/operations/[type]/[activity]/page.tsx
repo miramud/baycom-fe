@@ -23,6 +23,8 @@ import api from '@/lib/api-client'
 import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
+import { BELOW_COST_CODE, errorCode } from '@/lib/dealer-price-api'
+import { DealerPriceHint } from '@/components/dealer-prices/DealerPriceHint'
 import Link from 'next/link'
 import {
   Plus,
@@ -150,6 +152,8 @@ export default function OperationsActivityPage() {
   const [entryPrice, setEntryPrice] = useState('')
   const [entryAmountPaid, setEntryAmountPaid] = useState('')
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null)
+  // LPG Trading: a price below FIFO cost needs a reason (dealer price list, Phase 5)
+  const [belowCostReason, setBelowCostReason] = useState('')
   const [addingEntry, setAddingEntry] = useState(false)
   const [removingId, setRemovingId] = useState<number | null>(null)
 
@@ -375,6 +379,7 @@ export default function OperationsActivityPage() {
       }
       if (selectedVehicleId) payload.vehicle_id = selectedVehicleId
       if (isBackdated) payload.date = entryDate
+      if (belowCostReason.trim()) payload.below_cost_reason = belowCostReason.trim()
       const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', payload)
       // A back-dated entry returns that past day's record — keep today's panel as is
       if (!isBackdated) setTodayActivity(res as any)
@@ -383,6 +388,7 @@ export default function OperationsActivityPage() {
       setEntryAmountPaid('')
       setEntryWaybill('')
       setSelectedCustomerId(null)
+      setBelowCostReason('')
       // Keep depot — usually same depot for the day
       // Keep price — usually same for the day
       addToast({
@@ -394,7 +400,11 @@ export default function OperationsActivityPage() {
       // Refresh available stock
       fetchToday()
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not add sale entry.') })
+      addToast({
+        type: 'error',
+        title: errorCode(error) === BELOW_COST_CODE ? 'Below cost: reason needed' : 'Failed',
+        message: extractErrorMessage(error, 'Could not add sale entry.'),
+      })
     } finally {
       setAddingEntry(false)
     }
@@ -438,7 +448,7 @@ export default function OperationsActivityPage() {
     setEditingId(null)
   }
 
-  const saveEdit = async () => {
+  const saveEdit = async (belowCostReasonForEdit?: string) => {
     if (!editingId) return
     setUpdatingEntry(true)
     try {
@@ -447,6 +457,7 @@ export default function OperationsActivityPage() {
         quantity: editQty,
         unit_price: editPrice,
         amount_paid: editAmountPaid || '0',
+        ...(belowCostReasonForEdit ? { below_cost_reason: belowCostReasonForEdit } : {}),
       })
       setTodayActivity(res as any)
       setEditingId(null)
@@ -454,6 +465,15 @@ export default function OperationsActivityPage() {
       refetchHistory()
       fetchToday()
     } catch (error: any) {
+      if (errorCode(error) === BELOW_COST_CODE && !belowCostReasonForEdit) {
+        // The new price is below FIFO cost: ask why, then save again with the reason.
+        const reason = window.prompt(`${extractErrorMessage(error, 'Below cost.')}
+
+Reason:`)?.trim()
+        setUpdatingEntry(false)
+        if (reason) await saveEdit(reason)
+        return
+      }
       addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(error, 'Could not update entry.') })
     } finally {
       setUpdatingEntry(false)
@@ -783,6 +803,17 @@ export default function OperationsActivityPage() {
                     </button>
                   </div>
                 )}
+                <DealerPriceHint
+                  activityType={activityType}
+                  customerId={selectedCustomerId}
+                  date={entryDate}
+                  price={entryPrice}
+                  quantity={entryQuantity}
+                  amountPaid={entryAmountPaid}
+                  onPrice={setEntryPrice}
+                  reason={belowCostReason}
+                  onReason={setBelowCostReason}
+                />
                 {entryQuantity && entryPrice && (
                   <div className="flex items-center gap-4 text-xs text-gray-400 mt-2">
                     <span>Total: <span className="font-semibold text-gray-600">{formatCurrency(Number(entryQuantity) * Number(entryPrice))}</span></span>
@@ -913,7 +944,7 @@ export default function OperationsActivityPage() {
                             <TableCell>
                               {dayClosed ? null : isEditing ? (
                                 <div className="flex items-center gap-1">
-                                  <button type="button" onClick={saveEdit} disabled={updatingEntry}
+                                  <button type="button" onClick={() => saveEdit()} disabled={updatingEntry}
                                     className="p-1.5 text-green-500 hover:bg-green-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50">
                                     {updatingEntry ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                                   </button>

@@ -86,6 +86,8 @@ interface DashboardStats {
   previous_month_expenses?: number
   low_stock_count?: number
   pending_payments?: number
+  /** Sales between our own units, left out of the company-wide totals. */
+  inter_unit_eliminated?: { revenue: number; internal_purchases: number }
 }
 
 // Consolidated analytics from reports/executive-dashboard/ (MD-level endpoint)
@@ -340,6 +342,11 @@ export default function DashboardPage() {
                   <p className="text-xs text-gray-400">
                     Operations: {formatCurrency(stats.operations_revenue)}
                   </p>
+                  {Number(stats.inter_unit_eliminated?.revenue || 0) > 0 && (
+                    <p className="text-xs text-gray-400">
+                      Excludes {formatCurrency(Number(stats.inter_unit_eliminated?.revenue))} of sales between our units
+                    </p>
+                  )}
                 </CardContent>
               </Card>
 

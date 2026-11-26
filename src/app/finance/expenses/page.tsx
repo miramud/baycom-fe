@@ -106,6 +106,7 @@ const PAYMENT_METHODS = [
   { value: 'bank_transfer', label: 'Bank Transfer' },
   { value: 'cheque', label: 'Cheque' },
   { value: 'pos', label: 'POS' },
+  { value: 'internal_settlement', label: 'Internal settlement' },
 ]
 
 // ── Form types ───────────────────────────────────────────────────────────────

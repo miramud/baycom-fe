@@ -8,6 +8,8 @@ export interface Station {
   business_unit_code: string
   /** The business unit's sales activity (lpg_retail, lpg_mega…); null until set up */
   activity_type: string | null
+  /** Set when the unit is an internal depot (Kuchikau): it supplies other units, no pumps */
+  internal_depot: number | null
   station_code: string
   station_type: 'retail' | 'mega'
   location_coordinates: string
@@ -411,6 +413,9 @@ export interface SupplyBook {
   units: Record<'kuchikau' | 'garki' | 'dealers', null | { id: number; name: string; code: string }>
   months: SupplyBookMonth[]
   totals: Record<string, number>
+  /** Kuchikau's depot cut-over: the book covers only the months before it (Phase 7). */
+  operations_start?: string | null
+  note?: string
 }
 
 export interface PaginatedResponse<T> {

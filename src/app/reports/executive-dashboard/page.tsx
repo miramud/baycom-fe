@@ -27,6 +27,8 @@ interface ExecDashboard {
     gross_profit: number; net_profit: number; profit_margin_pct: number
     revenue_change_pct: number; inventory_value: number; total_customer_debt: number
     active_customers: number; active_trips: number; pending_memos: number; active_pos: number
+    /** Sales between our own units, left out of the company-wide totals. */
+    inter_unit_revenue_eliminated?: number; internal_purchases_eliminated?: number
   }
   unit_performance: { unit: string; code: string; activity_type: string; revenue: number; expenses: number; cost_of_goods: number; gross_profit: number; net_profit: number }[]
   daily_revenue_trend: { date: string; revenue: number }[]
@@ -103,6 +105,9 @@ export default function ExecutiveDashboardPage() {
                   <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Total Revenue</p>
                   <p className="text-lg font-bold text-[#780E20] mt-1">{formatCurrency(k.total_revenue)}</p>
                   <div className="mt-1"><ChangeBadge value={k.revenue_change_pct} /> <span className="text-[11px] text-gray-400 ml-1">vs last month</span></div>
+                  {Number(k.inter_unit_revenue_eliminated || 0) > 0 && (
+                    <p className="text-[11px] text-gray-400 mt-1">Excludes {formatCurrency(Number(k.inter_unit_revenue_eliminated))} of sales between our units</p>
+                  )}
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-[#780E20]/10 flex items-center justify-center"><DollarSign className="w-5 h-5 text-[#780E20]" /></div>
               </div>
