@@ -1,11 +1,14 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { formatCurrency, formatNumber } from '@/lib/utils'
 import api from '@/lib/api-client'
 import Link from 'next/link'
@@ -16,17 +19,27 @@ import {
 import {
   DollarSign, TrendingDown, TrendingUp, Loader2, ArrowLeft,
   Users, Truck, Package, FileText, ClipboardList, AlertTriangle,
-  ArrowUpRight, ArrowDownRight,
+  ArrowUpRight, ArrowDownRight, CalendarRange,
 } from 'lucide-react'
 
 const COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1']
 
+interface Period { start: string; end: string; days: number; kind: string; preset: string; label: string }
+type Granularity = 'day' | 'week' | 'month'
+
 interface ExecDashboard {
+  period: Period
+  comparison_period: Period
+  /** Stock, debt, open documents and trips on the road are as at this day, whatever the period. */
+  as_of: string
+  revenue_trend_granularity: Granularity
   kpis: {
     total_revenue: number; total_expenses: number; total_cost_of_goods: number
     gross_profit: number; net_profit: number; profit_margin_pct: number
     revenue_change_pct: number; inventory_value: number; total_customer_debt: number
     active_customers: number; active_trips: number; pending_memos: number; active_pos: number
+    planned_trips: number; trips_in_period: number
+    previous_revenue: number; previous_expenses: number; expense_change_pct: number
     /** Sales between our own units, left out of the company-wide totals. */
     inter_unit_revenue_eliminated?: number; internal_purchases_eliminated?: number
   }
@@ -54,14 +67,140 @@ const fmtK = (v: number) => {
   return String(v)
 }
 
-export default function ExecutiveDashboardPage() {
-  const { data, isLoading } = useQuery<ExecDashboard>({
-    queryKey: ['report-executive-dashboard'],
-    queryFn: () => api.get('reports/executive-dashboard/'),
-    staleTime: 60_000,
+// ── Period filter ────────────────────────────────────────────────────────────
+// Sent as one of ?period= | ?month=YYYY-MM | ?week=YYYY-Www | ?date_from=&date_to=
+type Mode = 'preset' | 'month' | 'week' | 'range'
+type PeriodParams = Record<string, string>
+
+const PRESETS: { value: string; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: 'this_week', label: 'This week' },
+  { value: 'last_week', label: 'Last week' },
+  { value: 'this_month', label: 'This month' },
+  { value: 'last_month', label: 'Last month' },
+  { value: 'last_7_days', label: 'Last 7 days' },
+  { value: 'last_30_days', label: 'Last 30 days' },
+  { value: 'last_90_days', label: 'Last 90 days' },
+  { value: 'this_quarter', label: 'This quarter' },
+  { value: 'last_quarter', label: 'Last quarter' },
+  { value: 'this_year', label: 'This year' },
+  { value: 'last_year', label: 'Last year' },
+]
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'preset', label: 'Quick' }, { value: 'month', label: 'Month' },
+  { value: 'week', label: 'Week' }, { value: 'range', label: 'Date range' },
+]
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+/** ISO week "YYYY-Www" — the value an <input type="week"> holds and the API reads. */
+function isoWeek(d: Date) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  const day = t.getUTCDay() || 7
+  t.setUTCDate(t.getUTCDate() + 4 - day)
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1))
+  const week = Math.ceil(((t.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
+  return `${t.getUTCFullYear()}-W${pad(week)}`
+}
+
+interface FilterValues { preset: string; month: string; week: string; from: string; to: string }
+
+function PeriodFilter({ onChange }: { onChange: (p: PeriodParams) => void }) {
+  const now = new Date()
+  const [mode, setMode] = useState<Mode>('preset')
+  const [v, setV] = useState<FilterValues>({
+    preset: 'this_month',
+    month: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`,
+    week: isoWeek(now),
+    from: isoDay(new Date(now.getFullYear(), now.getMonth(), 1)),
+    to: isoDay(now),
   })
 
-  const currentMonth = new Date().toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
+  const apply = (m: Mode, patch: Partial<FilterValues> = {}) => {
+    const next = { ...v, ...patch }
+    setMode(m)
+    setV(next)
+    if (m === 'preset') onChange({ period: next.preset })
+    else if (m === 'month' && next.month) onChange({ month: next.month })
+    else if (m === 'week' && next.week) onChange({ week: next.week })
+    else if (m === 'range' && next.from && next.to) onChange({ date_from: next.from, date_to: next.to })
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="inline-flex rounded-lg ring-1 ring-gray-200 bg-white p-0.5">
+        {MODES.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            onClick={() => apply(m.value)}
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+              mode === m.value ? 'bg-[#780E20] text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      {mode === 'preset' && (
+        <div className="w-44">
+          <Select value={v.preset} onValueChange={(preset) => apply('preset', { preset })}>
+            <SelectTrigger><SelectValue placeholder="Choose a period" /></SelectTrigger>
+            <SelectContent>
+              {PRESETS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {mode === 'month' && (
+        <Input type="month" className="w-44" value={v.month} max={`${now.getFullYear()}-${pad(now.getMonth() + 1)}`}
+          onChange={(e) => apply('month', { month: e.target.value })} />
+      )}
+      {mode === 'week' && (
+        <Input type="week" className="w-48" value={v.week} max={isoWeek(now)} placeholder="2026-W48"
+          onChange={(e) => apply('week', { week: e.target.value })} />
+      )}
+      {mode === 'range' && (
+        <div className="flex items-center gap-2">
+          <Input type="date" className="w-40" value={v.from} max={v.to || isoDay(now)}
+            onChange={(e) => apply('range', { from: e.target.value })} />
+          <span className="text-gray-400 text-sm">to</span>
+          <Input type="date" className="w-40" value={v.to} min={v.from} max={isoDay(now)}
+            onChange={(e) => apply('range', { to: e.target.value })} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const TREND_TITLE: Record<Granularity, string> = { day: 'Daily', week: 'Weekly', month: 'Monthly' }
+
+function trendTick(v: string, g: Granularity) {
+  const d = new Date(v)
+  if (g === 'month') return d.toLocaleDateString('en-NG', { month: 'short', year: '2-digit' })
+  if (g === 'week') return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })
+  return d.getDate().toString()
+}
+
+function trendLabel(v: string, g: Granularity) {
+  const d = new Date(v)
+  if (g === 'month') return d.toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
+  if (g === 'week') return `Week of ${d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}`
+  return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+const fmtDay = (v: string) => new Date(v).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+
+export default function ExecutiveDashboardPage() {
+  const [params, setParams] = useState<PeriodParams>({ period: 'this_month' })
+  const { data, isLoading, isFetching, error } = useQuery<ExecDashboard>({
+    queryKey: ['report-executive-dashboard', params],
+    queryFn: () => api.get('reports/executive-dashboard/', params),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    // A refused period (400) or no access (403) will not succeed on a retry
+    retry: (count, err: any) => (err?.response?.status ?? 500) >= 500 && count < 2,
+  })
 
   if (isLoading) {
     return (
@@ -75,26 +214,47 @@ export default function ExecutiveDashboardPage() {
   }
 
   if (!data) {
+    const status = (error as any)?.response?.status
     return (
       <AppLayout>
-        <div className="text-center py-24 text-gray-500">Unable to load dashboard.</div>
+        <div className="text-center py-24 text-gray-500">
+          {status === 403
+            ? 'The executive dashboard is open to the Managing Director, the COO and admins.'
+            : 'Unable to load dashboard.'}
+        </div>
       </AppLayout>
     )
   }
 
   const k = data.kpis
+  const g: Granularity = data.revenue_trend_granularity ?? 'day'
+  // Older API responses have no period block: they are always this month to date
+  const periodLabel = data.period?.label ?? 'This month'
+  // A period the API refused (e.g. one that has not started): keep showing the last good one
+  const refused = (error as any)?.response?.data
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center gap-3">
-          <Link href="/reports"><Button variant="outline" size="sm"><ArrowLeft className="w-4 h-4" /></Button></Link>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Executive Dashboard</h1>
-            <p className="text-gray-500 text-sm mt-0.5">{currentMonth} consolidated performance</p>
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Link href="/reports"><Button variant="outline" size="sm"><ArrowLeft className="w-4 h-4" /></Button></Link>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Executive Dashboard</h1>
+              <p className="text-gray-500 text-sm mt-0.5 flex items-center gap-1.5">
+                <CalendarRange className="w-3.5 h-3.5" /> {periodLabel} · consolidated performance
+                {isFetching && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#780E20]" />}
+              </p>
+            </div>
           </div>
+          <PeriodFilter onChange={setParams} />
         </div>
+        {error && refused && (
+          <p className="text-sm text-red-600">
+            {refused.message || refused.detail || 'That period could not be shown.'} Still showing {periodLabel}.
+          </p>
+        )}
 
         {/* ── Hero KPIs ─────────────────────────────────────────────────── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -104,7 +264,7 @@ export default function ExecutiveDashboardPage() {
                 <div>
                   <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Total Revenue</p>
                   <p className="text-lg font-bold text-[#780E20] mt-1">{formatCurrency(k.total_revenue)}</p>
-                  <div className="mt-1"><ChangeBadge value={k.revenue_change_pct} /> <span className="text-[11px] text-gray-400 ml-1">vs last month</span></div>
+                  <div className="mt-1"><ChangeBadge value={k.revenue_change_pct} /> <span className="text-[11px] text-gray-400 ml-1">vs {data.comparison_period?.label ?? 'last month'}</span></div>
                   {Number(k.inter_unit_revenue_eliminated || 0) > 0 && (
                     <p className="text-[11px] text-gray-400 mt-1">Excludes {formatCurrency(Number(k.inter_unit_revenue_eliminated))} of sales between our units</p>
                   )}
@@ -153,7 +313,10 @@ export default function ExecutiveDashboardPage() {
           </Card>
         </div>
 
-        {/* ── Secondary Stats ───────────────────────────────────────────── */}
+        {/* ── Secondary Stats (as at today, whatever the period) ────────── */}
+        <p className="text-[11px] text-gray-400 -mb-3">
+          Debt, customers, trips on the road, memos, POs and stock are as at {fmtDay(data.as_of ?? new Date().toISOString())}.
+        </p>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           <div className="flex items-center gap-3 p-3.5 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
             <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center"><AlertTriangle className="w-4 h-4 text-red-500" /></div>
@@ -165,7 +328,11 @@ export default function ExecutiveDashboardPage() {
           </div>
           <div className="flex items-center gap-3 p-3.5 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
             <div className="w-8 h-8 rounded-lg bg-[#D6892E]/10 flex items-center justify-center"><Truck className="w-4 h-4 text-[#D6892E]" /></div>
-            <div><p className="text-base font-bold text-gray-900">{k.active_trips}</p><p className="text-[11px] text-gray-500">Active Trips</p></div>
+            <div>
+              <p className="text-base font-bold text-gray-900">{k.active_trips}</p>
+              <p className="text-[11px] text-gray-500">On the road · {k.planned_trips ?? 0} planned</p>
+              <p className="text-[10px] text-gray-400">{k.trips_in_period ?? 0} trips in period</p>
+            </div>
           </div>
           <div className="flex items-center gap-3 p-3.5 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
             <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center"><FileText className="w-4 h-4 text-amber-500" /></div>
@@ -182,7 +349,7 @@ export default function ExecutiveDashboardPage() {
           {/* Revenue Trend (Area Chart) */}
           <Card className="lg:col-span-2 border-0 shadow-sm ring-1 ring-gray-100">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Daily Revenue Trend (30 days)</CardTitle>
+              <CardTitle className="text-base">{TREND_TITLE[g]} Revenue Trend · {periodLabel}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="h-72">
@@ -195,9 +362,9 @@ export default function ExecutiveDashboardPage() {
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={(v) => new Date(v).getDate().toString()} />
+                    <XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={(v) => trendTick(v, g)} />
                     <YAxis tick={{ fontSize: 10 }} tickFormatter={fmtK} />
-                    <Tooltip formatter={(v: number) => formatCurrency(v)} labelFormatter={(l) => new Date(l).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })} />
+                    <Tooltip formatter={(v: number) => formatCurrency(v)} labelFormatter={(l) => trendLabel(String(l), g)} />
                     <Area type="monotone" dataKey="revenue" stroke="#780E20" strokeWidth={2} fill="url(#revGrad)" />
                   </AreaChart>
                 </ResponsiveContainer>

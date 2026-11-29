@@ -92,6 +92,7 @@ interface DashboardStats {
 
 // Consolidated analytics from reports/executive-dashboard/ (MD-level endpoint)
 interface ExecAnalytics {
+  period?: { start: string; end: string; label: string }
   kpis: { total_customer_debt: number }
   unit_performance: { unit: string; code: string; activity_type: string; revenue: number; expenses: number; cost_of_goods: number; gross_profit: number; net_profit: number }[]
   daily_revenue_trend: { date: string; revenue: number }[]
@@ -100,8 +101,8 @@ interface ExecAnalytics {
   stock_levels: { product: string; business_unit: string; available: number }[]
 }
 
-// Mirrors IsManagingDirector on the backend
-const EXEC_ROLES = ['admin', 'managing_director']
+// Fallback when the API predates `can_view_executive_dashboard` (mirrors EXECUTIVE_ROLES on the backend)
+const EXEC_ROLES = ['admin', 'managing_director', 'coo']
 
 const CHART_COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1']
 
@@ -194,6 +195,7 @@ export default function DashboardPage() {
   const canViewExecAnalytics = useMemo(() => {
     if (!user) return false
     const u = user as any
+    if (typeof u.can_view_executive_dashboard === 'boolean') return u.can_view_executive_dashboard
     const role = u.role ?? user.roles?.[0]?.name
     return Boolean(u.is_superuser) || EXEC_ROLES.includes(role)
   }, [user])
@@ -567,7 +569,7 @@ export default function DashboardPage() {
                   {/* Revenue Trend (Area Chart) */}
                   <Card className="lg:col-span-2 border-0 shadow-sm ring-1 ring-gray-100">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-base">Daily Revenue Trend (30 days)</CardTitle>
+                      <CardTitle className="text-base">Daily Revenue Trend · {exec.period?.label ?? 'this month'}</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="h-72">
