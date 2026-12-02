@@ -215,6 +215,33 @@ const generateStationMenu = (station: FillingStation): NavItem => {
   }
 }
 
+// Every peddling unit has the same menu. The only difference is where its product
+// comes from: AGO/PMS from their trading unit (stock transfers), LPG from Kuchikau.
+const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavItem => {
+  const base = `/operations/peddling/${code}`
+  const fromDepot = code === 'lpg'
+  return {
+    label: `${label} Peddling`,
+    activity: `${code}_peddling`,
+    href: base,
+    icon,
+    children: [
+      { label: 'Daily Sales', href: base, icon: ShoppingCart },
+      { label: 'Customer Sales', href: `${base}/customer-sales`, icon: Users },
+      { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard },
+      { label: 'Receive Stock', href: fromDepot ? '/depot-supply' : `${base}/transfers`, icon: Truck },
+      { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText },
+      { label: 'Stock Management', href: `/${code}-peddling/stock-management`, icon: Warehouse },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
+      { label: 'Batch Tracking', href: `/${code}-peddling/batch-tracking`, icon: Package },
+      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList },
+      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
+      { label: 'Payments', href: `${base}/payments`, icon: Banknote },
+    ],
+  }
+}
+
 const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   {
     title: 'OPERATIONS',
@@ -225,65 +252,9 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Truck,
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
-          {
-            label: 'AGO Peddling',
-            activity: 'ago_peddling',
-            href: '/operations/peddling/ago',
-            icon: Fuel,
-            children: [
-              { label: 'Daily Sales', href: '/operations/peddling/ago', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/peddling/ago/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/peddling/ago/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/peddling/ago/transfers', icon: Repeat },
-              { label: 'Stock Management', href: '/ago-peddling/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/peddling/ago/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/ago-peddling/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/peddling/ago/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/peddling/ago/monthly', icon: CalendarRange },
-              { label: 'Expenses', href: '/operations/peddling/ago/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/peddling/ago/payments', icon: Banknote },
-            ],
-          },
-          {
-            label: 'PMS Peddling',
-            activity: 'pms_peddling',
-            href: '/operations/peddling/pms',
-            icon: Flame,
-            children: [
-              { label: 'Daily Sales', href: '/operations/peddling/pms', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/peddling/pms/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/peddling/pms/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/peddling/pms/transfers', icon: Repeat },
-              { label: 'Stock Management', href: '/pms-peddling/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/peddling/pms/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/pms-peddling/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/peddling/pms/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/peddling/pms/monthly', icon: CalendarRange },
-              { label: 'Expenses', href: '/operations/peddling/pms/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/peddling/pms/payments', icon: Banknote },
-            ],
-          },
-          {
-            label: 'LPG Peddling',
-            activity: 'lpg_peddling',
-            href: '/operations/peddling/lpg',
-            icon: Flame,
-            children: [
-              { label: 'Daily Sales', href: '/operations/peddling/lpg', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/peddling/lpg/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/peddling/lpg/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/peddling/lpg/transfers', icon: Repeat },
-              { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
-              { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
-              { label: 'Stock Management', href: '/lpg-peddling/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/peddling/lpg/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/lpg-peddling/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/peddling/lpg/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/peddling/lpg/monthly', icon: CalendarRange },
-              { label: 'Expenses', href: '/operations/peddling/lpg/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/peddling/lpg/payments', icon: Banknote },
-            ],
-          },
+          peddlingMenu('AGO', 'ago', Fuel),
+          peddlingMenu('PMS', 'pms', Flame),
+          peddlingMenu('LPG', 'lpg', Flame),
         ],
       },
       {
