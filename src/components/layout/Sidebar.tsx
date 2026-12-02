@@ -134,6 +134,8 @@ const generateStationMenu = (station: FillingStation): NavItem => {
     if (isDepot) {
       baseItems.push(
         { label: 'Depot Supply', href: '/depot-supply', icon: Truck },
+        // Supplier trucks discharging at the depot: each is recorded as a receipt on its purchase order
+        { label: 'Supplier Trucks (POs)', href: '/procurement/purchase-orders', icon: Package },
         { label: 'Depot Prices', href: '/depot-supply/prices', icon: Tag },
         { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
         { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
