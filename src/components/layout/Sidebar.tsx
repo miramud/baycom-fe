@@ -149,16 +149,11 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       { label: 'Reconciliation', href: `/station/${station.code.toLowerCase()}/${fuelCode}/reconciliation`, icon: FileText },
     )
 
-    // The LPG plants supply each other: Kuchikau's truck stocks Garki (and dealers) at Kuchikau's cost
     if (fuelCode === 'lpg') {
-      baseItems.push({ label: 'Kuchikau vs Garki (history)', href: `/station/${station.code.toLowerCase()}/${fuelCode}/supply-book`, icon: ArrowLeftRight })
-    }
-
-    if (fuelCode === 'lpg') {
-      // LPG units buy from the internal depot: order, track trucks, record receipts (GRN), see the account
+      // Garki is stocked from Kuchikau (by a peddling truck on its round), like every LPG unit
       baseItems.push(
-        { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
-        { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
+        { label: 'Receive Stock', href: '/depot-supply', icon: Truck },
+        { label: 'Supplier Account', href: '/depot-supply/statements', icon: FileText },
       )
     }
 
@@ -313,8 +308,8 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
               { label: 'Customer Sales', href: '/operations/trading/lpg/customer-sales', icon: Users },
               { label: 'Lodgements', href: '/operations/trading/lpg/lodgements', icon: CreditCard },
               { label: 'Transfers & Receipts', href: '/operations/trading/lpg/transfers', icon: Repeat },
-              { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
-              { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
+              { label: 'Receive Stock', href: '/depot-supply', icon: Truck },
+              { label: 'Supplier Account', href: '/depot-supply/statements', icon: FileText },
               { label: 'Dealer Prices', href: '/lpg-trading/dealer-prices', icon: Tag },
               { label: 'Stock Management', href: '/lpg-trading/stock-management', icon: Warehouse },
               { label: 'Stock Ledger', href: '/operations/trading/lpg/stock-ledger', icon: BookOpen },
@@ -666,8 +661,8 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         children: [
           { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
           { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
-          ...fillingStations.filter((st) => st.internal_depot).map((st) => ({
-            label: `${st.name} vs Garki (history)`,
+          ...fillingStations.filter((st) => st.internal_depot || st.products.includes('LPG')).map((st) => ({
+            label: `${st.name} — supply history`,
             href: `/station/${st.code.toLowerCase()}/lpg/supply-book`,
             icon: ArrowLeftRight,
           })),
