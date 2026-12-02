@@ -135,7 +135,9 @@ interface OpeningStockResponse {
 // ── Page Component ───────────────────────────────────────────────────────────
 
 export default function OperationsActivityPage() {
-  const { type, activity, activityType, basePath } = useOperationParams()
+  const { type, activity, activityType, basePath, station } = useOperationParams()
+  // A filling station sells only through its pumps (walk-in customers): no typed sales
+  const pumpSales = station?.station_type === 'retail'
 
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -587,10 +589,12 @@ Reason:`)?.trim()
                 Products
               </Button>
             </Link>
-            <Button variant="outline" onClick={() => setShowImport(true)}>
-              <Package className="w-4 h-4 mr-2" />
-              Import Sales
-            </Button>
+            {!pumpSales && (
+              <Button variant="outline" onClick={() => setShowImport(true)}>
+                <Package className="w-4 h-4 mr-2" />
+                Import Sales
+              </Button>
+            )}
             <Button variant="outline" onClick={() => {
               setShowOpeningStock(true)
               // Default to first day of current month
@@ -656,6 +660,17 @@ Reason:`)?.trim()
             </div>
 
             {/* ── Add Customer Sale Entry ────────────────────────────────────── */}
+            {pumpSales ? (
+              <Card className="border-0 shadow-sm ring-1 ring-blue-100 bg-blue-50/40">
+                <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-gray-900">Sales come from the pumps</p>
+                    <p className="text-sm text-gray-600">Walk-in customers are served at the pumps. Record each pump&apos;s opening and closing meter; the reading becomes the day&apos;s cash sale below.</p>
+                  </div>
+                  <Link href={`${basePath}/pump-readings`}><Button>Daily Pump Readings</Button></Link>
+                </CardContent>
+              </Card>
+            ) : (
             <Card className="border-0 shadow-sm ring-1 ring-gray-100">
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
@@ -826,6 +841,7 @@ Reason:`)?.trim()
                 )}
               </CardContent>
             </Card>
+            )}
 
             {/* ── Today's Customer Entries ───────────────────────────────────── */}
             {todayEntries.length > 0 && (

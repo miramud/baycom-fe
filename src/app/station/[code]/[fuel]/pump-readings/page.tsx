@@ -16,12 +16,13 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { useStation } from '@/contexts/StationContext'
 import stationApi, { type Product, type PumpReading } from '@/lib/station-api'
 import { fetchAllAsPage } from '@/lib/fetchAllPages'
-import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { formatCurrency, formatDate, formatNumber, todayISO } from '@/lib/utils'
 import { Activity, Download, Edit, Flame, Fuel, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 
 const FUEL_UNITS: Record<string, string> = { pms: 'L', ago: 'L', lpg: 'kg', dpk: 'L' }
 
-const thisMonth = () => new Date().toISOString().slice(0, 7)
+// Local dates: toISOString() is UTC, a day behind just after midnight in Lagos
+const thisMonth = () => todayISO().slice(0, 7)
 const monthBounds = (ym: string) => {
   const [y, m] = ym.split('-').map(Number)
   const last = new Date(y, m, 0).getDate()
@@ -178,7 +179,7 @@ export default function PumpReadingsPage() {
     const pn = pumpNumber ?? pumps.find(p => p.status === 'active')?.pump_number ?? pumps[0]?.pump_number ?? ''
     const lastPrice = readings.length ? readings[readings.length - 1].unit_price : ''
     setEditing(null)
-    setForm({ pump_number: pn, date: date ?? new Date().toISOString().slice(0, 10),
+    setForm({ pump_number: pn, date: date ?? todayISO(),
               opening_meter: String(lastClosing(pn) || ''), closing_meter: '', unit_price: String(lastPrice) })
     setFormOpen(true)
   }
@@ -192,7 +193,7 @@ export default function PumpReadingsPage() {
 
   const downloadTemplate = () => {
     const first = pumps[0]?.pump_number ?? `${fuelUpper}-P01`
-    const csv = `date,pump_number,opening_meter,closing_meter,unit_price\n${new Date().toISOString().slice(0, 10)},${first},1000,1500,1350\n`
+    const csv = `date,pump_number,opening_meter,closing_meter,unit_price\n${todayISO()},${first},1000,1500,1350\n`
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
     const a = document.createElement('a')
     a.href = url
