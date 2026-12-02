@@ -346,7 +346,7 @@ export default function DepotSupplyPage() {
           </>
         )}
 
-        <NewOrderDialog open={newOrder} onOpenChange={setNewOrder} depots={depots} units={units}
+        <NewOrderDialog open={newOrder} onOpenChange={setNewOrder} depots={depots} units={filterUnits}
           onDone={(o) => {
             refresh()
             addToast({ type: 'success', title: `Order ${o.number} raised`, message: ORDER_STATUS_LABELS[o.status] })

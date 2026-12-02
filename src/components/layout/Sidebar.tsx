@@ -258,6 +258,8 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
               { label: 'Customer Sales', href: '/operations/peddling/lpg/customer-sales', icon: Users },
               { label: 'Lodgements', href: '/operations/peddling/lpg/lodgements', icon: CreditCard },
               { label: 'Transfers & Receipts', href: '/operations/peddling/lpg/transfers', icon: Repeat },
+              { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
+              { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
               { label: 'Stock Management', href: '/lpg-peddling/stock-management', icon: Warehouse },
               { label: 'Stock Ledger', href: '/operations/peddling/lpg/stock-ledger', icon: BookOpen },
               { label: 'Batch Tracking', href: '/lpg-peddling/batch-tracking', icon: Package },
