@@ -129,6 +129,10 @@ export interface Dispatch {
   transit_loss_pct: string | null
   overage_qty: string
   needs_review: boolean
+  /** Dispatched and received by the same person (the LPG officer): flagged for HQ / accounts. */
+  self_received: boolean
+  reviewed_by_name: string | null
+  reviewed_at: string | null
   cancelled_at: string | null
   cancelled_by_name: string | null
   cancel_reason: string
@@ -288,6 +292,7 @@ const depotSupplyApi = {
   dispatches: (params?: Record<string, any>) =>
     api.get<Paginated<Dispatch>>('depot-dispatches/', { page_size: 50, ...params }),
   receive: (id: number, data: ReceiveInput) => api.post<Dispatch>(`depot-dispatches/${id}/receive/`, data),
+  markReviewed: (id: number, notes = '') => api.post<Dispatch>(`depot-dispatches/${id}/mark-reviewed/`, { notes }),
   returnToDepot: (id: number, reason: string) =>
     api.post<Dispatch>(`depot-dispatches/${id}/return-to-depot/`, { reason }),
   reverse: (id: number, reason: string) => api.post<Dispatch>(`depot-dispatches/${id}/reverse/`, { reason }),
