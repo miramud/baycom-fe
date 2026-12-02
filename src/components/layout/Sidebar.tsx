@@ -71,6 +71,10 @@ interface NavItem {
   isNew?: boolean
   color?: string
   roles?: UserRole[]
+  /** The unit this menu belongs to, by activity type: unit users see only their units' menus. */
+  activity?: string
+  /** …or by business unit id (stations, the depot). */
+  unitId?: number
 }
 
 interface FillingStation {
@@ -81,6 +85,7 @@ interface FillingStation {
   is_active: boolean
   station_type: 'retail' | 'mega'
   internal_depot?: number | null
+  business_unit?: number
 }
 
 // Helper function to generate a single station menu with all its fuel types
@@ -190,6 +195,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
     href: `/station/${station.code.toLowerCase()}`,
     icon: Building2,
     color: 'from-[#780E20] to-[#9a1a30]',
+    unitId: station.business_unit,
     children: fuelMenus,
   }
 }
@@ -206,6 +212,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         children: [
           {
             label: 'AGO Peddling',
+            activity: 'ago_peddling',
             href: '/operations/peddling/ago',
             icon: Fuel,
             children: [
@@ -224,6 +231,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           },
           {
             label: 'PMS Peddling',
+            activity: 'pms_peddling',
             href: '/operations/peddling/pms',
             icon: Flame,
             children: [
@@ -242,6 +250,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           },
           {
             label: 'LPG Peddling',
+            activity: 'lpg_peddling',
             href: '/operations/peddling/lpg',
             icon: Flame,
             children: [
@@ -268,6 +277,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         children: [
           {
             label: 'AGO Trading',
+            activity: 'ago_trading',
             href: '/operations/trading/ago',
             icon: Fuel,
             children: [
@@ -287,6 +297,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           },
           {
             label: 'PMS Trading',
+            activity: 'pms_trading',
             href: '/operations/trading/pms',
             icon: Flame,
             children: [
@@ -306,6 +317,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           },
           {
             label: 'LPG Trading',
+            activity: 'lpg_trading',
             href: '/operations/trading/lpg',
             icon: Flame,
             children: [
@@ -339,6 +351,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         label: 'Logistics',
         href: '/logistics',
         icon: Truck,
+        roles: ['admin', 'coo', 'managing_director', 'accountant', 'fleet_manager'] as UserRole[],
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
           {
@@ -766,16 +779,31 @@ const hasBusinessUnitAccess = (
   }
 }
 
+// Company-wide roles work across every unit (mirrors commons/unit_access.py on the backend)
+const COMPANY_WIDE_ROLES = ['admin', 'coo', 'managing_director', 'accountant']
+
+// Keep only the user's own units' menus; a parent left with no children goes too.
+const filterByUnits = (items: NavItem[], activities: Set<string>, unitIds: Set<number>): NavItem[] =>
+  items
+    .filter((item) => (!item.activity || activities.has(item.activity)) && (item.unitId == null || unitIds.has(item.unitId)))
+    .map((item) => (item.children ? { ...item, children: filterByUnits(item.children, activities, unitIds) } : item))
+    .filter((item) => !item.children || item.children.length > 0 || !item.href)
+
 const filterNavigationSections = (
   sections: ReturnType<typeof getNavigationSections>,
   userRole: string | undefined,
   userBusinessUnits: { id: number; name: string; code: string }[] | undefined,
   hasAllAccess: boolean | undefined
 ) => {
+  const allUnits = !!hasAllAccess || COMPANY_WIDE_ROLES.includes(userRole as string)
+  const activities = new Set((userBusinessUnits || []).map((bu: any) => bu.activity_type).filter(Boolean))
+  const unitIds = new Set((userBusinessUnits || []).map((bu) => bu.id))
   return sections
     .filter((section: { title: string; items: NavItem[] }) =>
       hasBusinessUnitAccess(section.title, userBusinessUnits, hasAllAccess, userRole)
     )
+    .map((section: { title: string; items: NavItem[] }) =>
+      allUnits ? section : { ...section, items: filterByUnits(section.items, activities, unitIds) })
     .map((section: { title: string; items: NavItem[] }) => ({
       ...section,
       items: section.items

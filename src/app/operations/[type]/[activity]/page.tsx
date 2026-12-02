@@ -278,6 +278,7 @@ export default function OperationsActivityPage() {
         name,
         customer_type: customerType,
         phone: '',
+        activity_type: activityType, // the customer belongs to this unit
       })
       addToast({ type: 'success', title: 'Customer Added', message: `${name} has been added.` })
       refetchCustomers()
@@ -340,7 +341,8 @@ export default function OperationsActivityPage() {
   const todayEntries = todayActivity?.sale_entries ?? []
   const todayRevenue = todayActivity?.revenue || 0
   const todaySold = todayActivity?.quantity_sold || 0
-  const todayCustomers = todayEntries.length
+  // Distinct customers: one buyer taking two loads is still one customer served
+  const todayCustomers = new Set(todayEntries.map((e) => e.customer ?? e.customer_name)).size
 
   // Summary from history
   const totalRevenue = historyTotals?.revenue ?? 0
@@ -981,11 +983,11 @@ Reason:`)?.trim()
                           </TableCell>
                           <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatCurrency(todayRevenue)}</TableCell>
                           <TableCell className="text-right text-sm font-semibold text-[#164E20]">
-                            {formatCurrency(todayEntries.reduce((s, e) => s + (e.amount_paid || 0), 0))}
+                            {formatCurrency(todayEntries.reduce((s, e) => s + (Number(e.amount_paid) || 0), 0))}
                           </TableCell>
                           <TableCell className="text-right text-sm font-semibold text-red-500">
                             {(() => {
-                              const totalBal = todayEntries.reduce((s, e) => s + (e.balance || 0), 0)
+                              const totalBal = todayEntries.reduce((s, e) => s + (Number(e.balance) || 0), 0)
                               return totalBal > 0 ? formatCurrency(totalBal) : ''
                             })()}
                           </TableCell>
