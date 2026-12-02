@@ -46,6 +46,8 @@ export default function InternalDepotsPage() {
   const [editing, setEditing] = useState<{ depot: InternalDepot; product: DepotProduct } | null>(null)
   const [history, setHistory] = useState<{ depot: InternalDepot; product: DepotProduct } | null>(null)
   const [disabling, setDisabling] = useState<{ depot: InternalDepot; product: DepotProduct } | null>(null)
+  const [capacityFor, setCapacityFor] = useState<InternalDepot | null>(null)
+  const [capacityValue, setCapacityValue] = useState('')
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['internal-depots'] })
@@ -84,6 +86,13 @@ export default function InternalDepotsPage() {
     mutationFn: (depot: InternalDepot) => internalDepotApi.update(depot.id, { is_active: !depot.is_active }),
     onSuccess: refresh,
     onError: fail('Could not update depot'),
+  })
+
+  const setCapacity = useMutation({
+    mutationFn: ({ depot, capacity }: { depot: InternalDepot; capacity: number | null }) =>
+      internalDepotApi.update(depot.id, { capacity }),
+    onSuccess: () => { refresh(); setCapacityFor(null) },
+    onError: fail('Could not set capacity'),
   })
 
   const depotUnitIds = useMemo(() => new Set(depots.map((d) => d.business_unit)), [depots])
@@ -135,6 +144,11 @@ export default function InternalDepotsPage() {
                       {depot.operations_start && (
                         <p className="text-xs text-gray-500">Depot operations since {depot.operations_start}; earlier months are workbook history</p>
                       )}
+                      <p className="text-xs text-gray-500">
+                        {depot.capacity
+                          ? `Holds up to ${Number(depot.capacity).toLocaleString()} (receipts above this are refused)`
+                          : 'Storage capacity not set'}
+                      </p>
                     </div>
                     <Badge variant={depot.is_active ? 'default' : 'destructive'} className={depot.is_active ? 'bg-[#164E20]' : ''}>
                       {depot.is_active ? 'Active' : 'Inactive'}
@@ -142,6 +156,9 @@ export default function InternalDepotsPage() {
                   </div>
                   {isHQ && (
                     <div className="flex gap-2">
+                      <Button variant="outline" size="sm" onClick={() => { setCapacityValue(depot.capacity ? String(Number(depot.capacity)) : ''); setCapacityFor(depot) }}>
+                        <Pencil className="w-4 h-4 mr-1" /> Capacity
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => { setNewProduct(''); setAddProductFor(depot) }}>
                         <Package className="w-4 h-4 mr-1" /> Add product
                       </Button>
@@ -262,6 +279,24 @@ export default function InternalDepotsPage() {
         </Dialog>
 
         {/* Add a product */}
+        <Dialog open={!!capacityFor} onOpenChange={(o) => !o && setCapacityFor(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Storage capacity of {capacityFor?.business_unit_name}</DialogTitle>
+              <DialogDescription>In the product&apos;s unit (kg for LPG; 50 tonnes = 50,000). Leave blank to stop checking.</DialogDescription>
+            </DialogHeader>
+            <div className="px-7 pb-4">
+              <Input type="number" min="0" value={capacityValue} placeholder="e.g. 50000"
+                onChange={(e) => setCapacityValue(e.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setCapacityFor(null)}>Cancel</Button>
+              <Button loading={setCapacity.isPending}
+                onClick={() => capacityFor && setCapacity.mutate({ depot: capacityFor, capacity: capacityValue === '' ? null : Number(capacityValue) })}>Save</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         <Dialog open={!!addProductFor} onOpenChange={(o) => !o && setAddProductFor(null)}>
           <DialogContent className="max-w-md">
             <DialogHeader>
