@@ -89,19 +89,42 @@ interface FillingStation {
 }
 
 // Helper function to generate a single station menu with all its fuel types
+// An internal depot (Kuchikau) is not a filling station: it receives supplier trucks, holds
+// stock, loads the units' trucks and keeps their accounts. No customers, pumps or accessories.
+const generateDepotMenu = (station: FillingStation): NavItem => {
+  const product = (station.products[0] || 'lpg').toLowerCase()
+  const base = `/station/${station.code.toLowerCase()}/${product}`
+  return {
+    label: station.name,
+    href: base,
+    icon: Warehouse,
+    color: 'from-[#780E20] to-[#9a1a30]',
+    unitId: station.business_unit,
+    children: [
+      { label: 'Supplier Trucks', href: '/procurement/purchase-orders', icon: Package },
+      { label: 'Dispatch to Units', href: '/depot-supply', icon: Truck },
+      { label: 'Stock Management', href: `${base}/stock-management`, icon: Warehouse },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
+      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList },
+      { label: 'Tank Management', href: `${base}/tanks`, icon: Droplets },
+      { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
+      { label: 'Prices to Units', href: '/depot-supply/prices', icon: Tag },
+      { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
+      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
+    ],
+  }
+}
+
 const generateStationMenu = (station: FillingStation): NavItem => {
+  if (station.internal_depot) return generateDepotMenu(station)
   const fuelMenus: NavItem[] = []
 
   // Helper to filter menu items based on station type
   const getMenuItems = (fuelCode: string): NavItem[] => {
-    const isDepot = !!station.internal_depot
     const baseItems = [
       { label: 'Daily Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}`, icon: ShoppingCart },
-      // An internal depot (Kuchikau) has no pumps — it supplies other units
-      ...(isDepot ? [] : [
-        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
-        { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
-      ]),
+      { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
+      { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
       { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
       { label: 'Stock Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-management`, icon: Warehouse },
     ]
@@ -131,17 +154,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       baseItems.push({ label: 'Kuchikau vs Garki (history)', href: `/station/${station.code.toLowerCase()}/${fuelCode}/supply-book`, icon: ArrowLeftRight })
     }
 
-    if (isDepot) {
-      baseItems.push(
-        { label: 'Depot Supply', href: '/depot-supply', icon: Truck },
-        // Supplier trucks discharging at the depot: each is recorded as a receipt on its purchase order
-        { label: 'Supplier Trucks (POs)', href: '/procurement/purchase-orders', icon: Package },
-        { label: 'Depot Prices', href: '/depot-supply/prices', icon: Tag },
-        { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
-        { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
-        { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
-      )
-    } else if (fuelCode === 'lpg') {
+    if (fuelCode === 'lpg') {
       // LPG units buy from the internal depot: order, track trucks, record receipts (GRN), see the account
       baseItems.push(
         { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
@@ -679,6 +692,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Warehouse,
         color: 'from-[#780E20] to-[#9a1a30]',
         roles: ADMIN_ROLES,
+        children: [
+          { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
+          { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
+          ...fillingStations.filter((st) => st.internal_depot).map((st) => ({
+            label: `${st.name} vs Garki (history)`,
+            href: `/station/${st.code.toLowerCase()}/lpg/supply-book`,
+            icon: ArrowLeftRight,
+          })),
+        ],
       },
       {
         label: 'Filling Stations',
