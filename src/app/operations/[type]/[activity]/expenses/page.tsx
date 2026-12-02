@@ -1,451 +1,276 @@
 'use client'
 
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, DollarSign, Loader2, Plus, Search, Trash2, TrendingDown, X } from 'lucide-react'
 import { useOperationParams } from '@/hooks/useOperationParams'
-
-import { useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
-import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { ACTIVITY_LABELS } from '@/constants/activities'
-import { PAYMENT_METHODS } from '@/constants/payments'
-import { Plus, Loader2, DollarSign, Search, Flame, TrendingDown, Calendar, Upload } from 'lucide-react'
-import { CsvImportDialog } from '@/components/expenses/CsvImportDialog'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
+import { useAuthStore } from '@/store/authStore'
+import api from '@/lib/api-client'
 
+/** A unit's running cost, from the finance expenses table (stock bought is not an expense). */
 interface Expense {
   id: number
-  date: string
+  expense_number: string
+  category: number
+  category_name: string
+  total_amount: string
   description: string
-  category: string
-  amount: number
+  date: string
   payment_method: string
-  reference: string
-  notes: string
+  payment_method_display: string
+  vendor_name: string
+  status: 'pending' | 'approved' | 'rejected' | 'paid'
+  status_display: string
 }
 
-const EXPENSE_CATEGORIES = [
-  'Diesel',
-  'Filling Valve',
-  'Engineer Workmanship',
-  'POS Paper',
-  'Allowance',
-  'Rubber',
-  'Maintenance',
-  'Utilities',
-  'Salaries',
-  'Transportation',
-  'Office Supplies',
-  'Other',
+interface Category { id: number; name: string; is_active: boolean }
+
+// Recorded automatically, never typed here: stock (procurement) and product issued to
+// company trucks / HQ at cost (an internal-use sale)
+const NON_OPERATING = ['Cost of Goods (GRN)', 'Supplier Payment']
+const AUTOMATIC = [...NON_OPERATING, 'Internal product use']
+
+const PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+  { value: 'pos', label: 'POS' },
+  { value: 'cheque', label: 'Cheque' },
 ]
 
-const emptyForm = {
-  date: new Date().toISOString().split('T')[0],
-  description: '',
-  category: '',
-  amount: '',
-  payment_method: 'Cash',
-  reference: '',
-  notes: '',
+const STATUS_STYLE: Record<Expense['status'], string> = {
+  pending: 'border-amber-300 text-amber-700 bg-amber-50',
+  approved: 'border-green-300 text-green-700 bg-green-50',
+  paid: 'border-green-300 text-green-700 bg-green-50',
+  rejected: 'border-red-300 text-red-700 bg-red-50',
 }
+
+// Local dates (Lagos is UTC+1: toISOString would give yesterday just after midnight)
+const today = () => todayISO()
+const monthStart = () => `${todayISO().slice(0, 7)}-01`
+const emptyForm = () => ({ date: today(), category: '', amount: '', description: '', vendor_name: '', payment_method: 'cash' })
 
 export default function ExpensesPage() {
   const { type, activity, activityType } = useOperationParams()
-
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
-
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState(emptyForm)
-  const [dateFrom, setDateFrom] = useState(new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0])
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0])
-  const [filterCategory, setFilterCategory] = useState('')
-  const [importDialogOpen, setImportDialogOpen] = useState(false)
-
   const { addToast } = useToast()
+  const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user) as any
+  const canApprove = !!user && (user.is_superuser || ['admin', 'coo'].includes(user.role))
 
-  // Mock data - replace with actual API
-  const mockExpenses: Expense[] = [
-    { id: 1, date: '2025-06-02', description: 'DIESEL', category: 'Diesel', amount: 83160, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 2, date: '2025-06-06', description: 'DIESEL', category: 'Diesel', amount: 226000, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 3, date: '2025-06-09', description: 'DIESEL', category: 'Diesel', amount: 81160, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 4, date: '2025-06-11', description: 'FILLING VALVE', category: 'Maintenance', amount: 15000, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 5, date: '2025-06-13', description: 'ENGINEER WORKMANSHIP', category: 'Engineer Workmanship', amount: 11000, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 6, date: '2025-06-17', description: 'DIESEL', category: 'Diesel', amount: 84700, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 7, date: '2025-06-23', description: 'POS PAPER', category: 'Office Supplies', amount: 35000, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 8, date: '2025-06-23', description: 'DIESEL', category: 'Diesel', amount: 86250, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 9, date: '2025-06-25', description: 'ALLOWANCE', category: 'Allowance', amount: 30000, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 10, date: '2025-06-26', description: 'RUBBER', category: 'Maintenance', amount: 31000, payment_method: 'Cash', reference: '', notes: '' },
-    { id: 11, date: '2025-06-30', description: 'DIESEL', category: 'Diesel', amount: 86240, payment_method: 'Cash', reference: '', notes: '' },
-  ]
+  const [dateFrom, setDateFrom] = useState(monthStart())
+  const [dateTo, setDateTo] = useState(today())
+  const [search, setSearch] = useState('')
+  const [filterCategory, setFilterCategory] = useState('all')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [form, setForm] = useState(emptyForm())
+  const [rejecting, setRejecting] = useState<Expense | null>(null)
+  const [reason, setReason] = useState('')
 
-  const filteredExpenses = useMemo(() => {
-    let result = mockExpenses
-    if (search) {
-      result = result.filter((e) =>
-        e.description.toLowerCase().includes(search.toLowerCase()) ||
-        e.category.toLowerCase().includes(search.toLowerCase())
-      )
-    }
-    if (filterCategory) {
-      result = result.filter((e) => e.category === filterCategory)
-    }
-    return result
-  }, [search, filterCategory])
+  const { data: catData } = useQuery({
+    queryKey: ['expense-categories', 'all'],
+    queryFn: () => fetchAllAsPage<Category>('expense-categories/'),
+  })
+  const allCategories = (catData?.results ?? []).filter((c) => c.is_active !== false && !NON_OPERATING.includes(c.name))
+  const categories = allCategories.filter((c) => !AUTOMATIC.includes(c.name))   // what can be typed
+
+  const queryKey = ['unit-expenses', activityType, dateFrom, dateTo]
+  const { data, isLoading } = useQuery({
+    queryKey,
+    queryFn: () => fetchAllAsPage<Expense>('expenses/', {
+      activity: activityType, operating: 1, date_from: dateFrom, date_to: dateTo,
+    }),
+    enabled: !!activityType,
+  })
+  const expenses = data?.results ?? []
+
+  const shown = useMemo(() => expenses.filter((e) =>
+    (filterCategory === 'all' || String(e.category) === filterCategory)
+    && (!search || `${e.description} ${e.vendor_name} ${e.category_name}`.toLowerCase().includes(search.toLowerCase()))
+  ), [expenses, filterCategory, search])
 
   const summary = useMemo(() => {
-    let totalExpenses = 0
+    const counted = shown.filter((e) => e.status !== 'rejected')
     const byCategory: Record<string, number> = {}
-
-    filteredExpenses.forEach((e) => {
-      totalExpenses += e.amount
-      if (!byCategory[e.category]) byCategory[e.category] = 0
-      byCategory[e.category] += e.amount
-    })
-
-    const topCategory = Object.entries(byCategory).sort((a, b) => b[1] - a[1])[0]
-
+    counted.forEach((e) => { byCategory[e.category_name] = (byCategory[e.category_name] || 0) + Number(e.total_amount) })
     return {
-      totalExpenses,
-      byCategory,
-      topCategory: topCategory ? { name: topCategory[0], amount: topCategory[1] } : null,
-      count: filteredExpenses.length,
+      total: counted.reduce((s, e) => s + Number(e.total_amount), 0),
+      pending: shown.filter((e) => e.status === 'pending').reduce((s, e) => s + Number(e.total_amount), 0),
+      byCategory: Object.entries(byCategory).sort((a, b) => b[1] - a[1]),
     }
-  }, [filteredExpenses])
+  }, [shown])
 
-  const openCreate = () => {
-    setForm(emptyForm)
-    setDialogOpen(true)
-  }
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['unit-expenses'] })
+  const fail = (title: string) => (e: any) => addToast({ type: 'error', title, message: extractErrorMessage(e, 'Please try again.') })
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    // TODO: Implement API call
-    addToast({ type: 'success', title: 'Success', message: 'Expense recorded successfully' })
-    setDialogOpen(false)
-  }
+  const create = useMutation({
+    mutationFn: () => api.post('expenses/', {
+      activity: activityType, category: Number(form.category), amount: form.amount, date: form.date,
+      description: form.description, vendor_name: form.vendor_name, payment_method: form.payment_method,
+    }),
+    onSuccess: () => {
+      refresh(); setDialogOpen(false); setForm(emptyForm())
+      addToast({ type: 'success', title: 'Expense recorded', message: 'It counts in the P&L once HQ approves it.' })
+    },
+    onError: fail('Could not record expense'),
+  })
+  const approve = useMutation({ mutationFn: (e: Expense) => api.post(`expenses/${e.id}/approve/`, {}), onSuccess: refresh, onError: fail('Could not approve') })
+  const reject = useMutation({
+    mutationFn: () => api.post(`expenses/${rejecting!.id}/reject/`, { reason }),
+    onSuccess: () => { refresh(); setRejecting(null); setReason('') },
+    onError: fail('Could not reject'),
+  })
+  const remove = useMutation({ mutationFn: (e: Expense) => api.delete(`expenses/${e.id}/`), onSuccess: refresh, onError: fail('Could not remove') })
 
-  const getCategoryBadge = (category: string) => {
-    const colors: Record<string, string> = {
-      Diesel: 'bg-blue-100 text-blue-800 border-blue-200',
-      Maintenance: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-      Salaries: 'bg-purple-100 text-purple-800 border-purple-200',
-      Utilities: 'bg-green-100 text-green-800 border-green-200',
-      'Office Supplies': 'bg-pink-100 text-pink-800 border-pink-200',
-      Allowance: 'bg-orange-100 text-orange-800 border-orange-200',
-    }
-    return <Badge className={colors[category] || 'bg-gray-100 text-gray-800 border-gray-200'}>{category}</Badge>
-  }
+  const canSave = form.category && Number(form.amount) > 0 && form.date
 
   return (
     <AppLayout>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Flame className="w-8 h-8 text-orange-600" />
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">{pageTitle} - Expenses</h1>
-              <p className="text-gray-600 mt-1">Track and manage operation expenses</p>
-            </div>
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">{pageTitle} - Expenses</h1>
+            <p className="text-gray-600 mt-1">Running costs of the unit. They count in the P&amp;L once HQ approves them; stock bought is not an expense.</p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
-              <Upload className="w-4 h-4 mr-2" />
-              Import CSV
-            </Button>
-            <Button onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-2" />
-              Record Expense
-            </Button>
-          </div>
+          <Button onClick={() => { setForm(emptyForm()); setDialogOpen(true) }}>
+            <Plus className="w-4 h-4 mr-2" /> Record Expense
+          </Button>
         </div>
 
-        {/* Summary Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Total Expenses</p>
-                  <p className="text-2xl font-bold text-red-600">{formatCurrency(summary.totalExpenses)}</p>
-                  <p className="text-xs text-gray-500 mt-1">{summary.count} transactions</p>
-                </div>
-                <div className="p-3 bg-red-100 rounded-lg">
-                  <TrendingDown className="w-6 h-6 text-red-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {summary.topCategory && (
-            <Card>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Top Category</p>
-                    <p className="text-xl font-bold text-gray-900">{summary.topCategory.name}</p>
-                    <p className="text-sm text-gray-500 mt-1">{formatCurrency(summary.topCategory.amount)}</p>
-                  </div>
-                  <div className="p-3 bg-blue-100 rounded-lg">
-                    <DollarSign className="w-6 h-6 text-blue-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Date Range</p>
-                  <p className="text-sm font-bold text-gray-900">{formatDate(dateFrom)}</p>
-                  <p className="text-xs text-gray-500">to {formatDate(dateTo)}</p>
-                </div>
-                <div className="p-3 bg-purple-100 rounded-lg">
-                  <Calendar className="w-6 h-6 text-purple-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <Card><CardContent className="p-5 flex items-center justify-between">
+            <div><p className="text-sm text-gray-500">Total (excl. rejected)</p><p className="text-2xl font-bold text-[#780E20]">{formatCurrency(summary.total)}</p></div>
+            <TrendingDown className="w-6 h-6 text-[#780E20]" />
+          </CardContent></Card>
+          <Card><CardContent className="p-5 flex items-center justify-between">
+            <div><p className="text-sm text-gray-500">Awaiting HQ approval</p><p className="text-2xl font-bold text-amber-600">{formatCurrency(summary.pending)}</p></div>
+            <DollarSign className="w-6 h-6 text-amber-600" />
+          </CardContent></Card>
+          <Card><CardContent className="p-5">
+            <p className="text-sm text-gray-500 mb-1">By category</p>
+            {summary.byCategory.length === 0 ? <p className="text-sm text-gray-400">No expenses in this period</p> :
+              summary.byCategory.slice(0, 4).map(([name, amt]) => (
+                <div key={name} className="flex justify-between text-sm"><span className="text-gray-600">{name}</span><span className="font-medium">{formatCurrency(amt)}</span></div>
+              ))}
+          </CardContent></Card>
         </div>
 
-        {/* Filters */}
         <Card>
-          <CardContent className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <Input
-                  placeholder="Search expenses..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-10"
-                />
+          <CardHeader className="pb-3">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
+              <CardTitle className="text-base">Expenses ({shown.length})</CardTitle>
+              <div className="flex flex-wrap gap-2">
+                <div className="relative"><Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <Input className="pl-9 w-56" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+                <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-40" />
+                <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
+                <Select value={filterCategory} onValueChange={setFilterCategory}>
+                  <SelectTrigger className="w-48"><SelectValue placeholder="All categories" />
+                    <SelectContent>
+                      <SelectItem value="all">All categories</SelectItem>
+                      {allCategories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                    </SelectContent>
+                  </SelectTrigger>
+                </Select>
               </div>
-              <div>
-                <Input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  placeholder="From date"
-                />
-              </div>
-              <div>
-                <Input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  placeholder="To date"
-                />
-              </div>
-              <Select value={filterCategory} onValueChange={setFilterCategory}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All Categories" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Categories</SelectItem>
-                  {EXPENSE_CATEGORIES.map((cat) => (
-                    <SelectItem key={cat} value={cat}>
-                      {cat}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Expenses by Category */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Expenses by Category</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {Object.entries(summary.byCategory).map(([category, amount]) => (
-                <div key={category} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-                  <p className="text-sm text-gray-600">{category}</p>
-                  <p className="text-xl font-bold text-gray-900">{formatCurrency(amount)}</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {((amount / summary.totalExpenses) * 100).toFixed(1)}% of total
-                  </p>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Expenses Table */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Expense Records ({filteredExpenses.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
+            {isLoading ? (
+              <div className="flex items-center justify-center py-12 text-gray-500"><Loader2 className="w-6 h-6 animate-spin mr-2" />Loading…</div>
+            ) : shown.length === 0 ? (
+              <p className="text-center text-gray-500 py-12">No expenses recorded for this period.</p>
+            ) : (
               <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Payment Method</TableHead>
-                    <TableHead>Reference</TableHead>
-                    <TableHead>Notes</TableHead>
-                  </TableRow>
-                </TableHeader>
+                <TableHeader><TableRow>
+                  <TableHead>Date</TableHead><TableHead>Category</TableHead><TableHead>Description</TableHead>
+                  <TableHead>Paid to</TableHead><TableHead>Method</TableHead>
+                  <TableHead className="text-right">Amount</TableHead><TableHead>Status</TableHead><TableHead />
+                </TableRow></TableHeader>
                 <TableBody>
-                  {filteredExpenses.map((expense) => (
-                    <TableRow key={expense.id}>
-                      <TableCell className="font-medium">{formatDate(expense.date)}</TableCell>
-                      <TableCell>{expense.description}</TableCell>
-                      <TableCell>{getCategoryBadge(expense.category)}</TableCell>
-                      <TableCell className="text-right font-bold text-red-600">
-                        {formatCurrency(expense.amount)}
-                      </TableCell>
+                  {shown.map((e) => (
+                    <TableRow key={e.id}>
+                      <TableCell className="whitespace-nowrap">{formatDate(e.date)}</TableCell>
+                      <TableCell>{e.category_name}</TableCell>
+                      <TableCell className="max-w-xs text-sm text-gray-700 whitespace-pre-line">{e.description || '—'}</TableCell>
+                      <TableCell className="text-sm">{e.vendor_name || '—'}</TableCell>
+                      <TableCell className="text-sm">{e.payment_method_display}</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(Number(e.total_amount))}</TableCell>
+                      <TableCell><Badge variant="outline" className={STATUS_STYLE[e.status]}>{e.status_display}</Badge></TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{expense.payment_method}</Badge>
+                        {e.status === 'pending' && (
+                          <div className="flex justify-end gap-1">
+                            {canApprove && <Button size="sm" variant="ghost" title="Approve" loading={approve.isPending} onClick={() => approve.mutate(e)}><Check className="w-4 h-4 text-green-700" /></Button>}
+                            {canApprove && <Button size="sm" variant="ghost" title="Reject" onClick={() => { setReason(''); setRejecting(e) }}><X className="w-4 h-4 text-red-600" /></Button>}
+                            <Button size="sm" variant="ghost" title="Remove" onClick={() => remove.mutate(e)}><Trash2 className="w-4 h-4 text-gray-500" /></Button>
+                          </div>
+                        )}
                       </TableCell>
-                      <TableCell className="font-mono text-sm">{expense.reference || '-'}</TableCell>
-                      <TableCell className="text-sm text-gray-500">{expense.notes || '-'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            )}
           </CardContent>
         </Card>
-      </div>
 
-      {/* Create Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Record Expense</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSubmit}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Date *</label>
-                <Input
-                  type="date"
-                  value={form.date}
-                  onChange={(e) => setForm({ ...form, date: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Category *</label>
-                <Select value={form.category} onValueChange={(val) => setForm({ ...form, category: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select category" />
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader><DialogTitle>Record expense — {pageTitle}</DialogTitle></DialogHeader>
+            <div className="px-7 pb-4 grid grid-cols-2 gap-4">
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Date *</label>
+                <Input type="date" value={form.date} max={today()} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Amount (₦) *</label>
+                <Input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" /></div>
+              <div className="col-span-2"><label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
+                <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
+                  <SelectTrigger><SelectValue placeholder="Choose category" />
+                    <SelectContent>{categories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
                   </SelectTrigger>
-                  <SelectContent>
-                    {EXPENSE_CATEGORIES.map((cat) => (
-                      <SelectItem key={cat} value={cat}>
-                        {cat}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Description *</label>
-                <Input
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="e.g. DIESEL for generator"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Amount (₦) *</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={form.amount}
-                  onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                  placeholder="0.00"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Payment Method *</label>
-                <Select value={form.payment_method} onValueChange={(val) => setForm({ ...form, payment_method: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select payment method" />
+                </Select></div>
+              <div className="col-span-2"><label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. Diesel for JJJ347YK" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Paid to</label>
+                <Input value={form.vendor_name} onChange={(e) => setForm({ ...form, vendor_name: e.target.value })} placeholder="Optional" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1">Payment method</label>
+                <Select value={form.payment_method} onValueChange={(v) => setForm({ ...form, payment_method: v })}>
+                  <SelectTrigger><SelectValue />
+                    <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
                   </SelectTrigger>
-                  <SelectContent>
-                    {PAYMENT_METHODS.map((method) => (
-                      <SelectItem key={method} value={method}>
-                        {method}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Reference</label>
-                <Input
-                  value={form.reference}
-                  onChange={(e) => setForm({ ...form, reference: e.target.value })}
-                  placeholder="Receipt number, voucher ID, etc."
-                />
-              </div>
-
-              <div className="col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Notes</label>
-                <Input
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  placeholder="Additional notes (optional)"
-                />
-              </div>
-
-              {form.amount && (
-                <div className="col-span-2 p-4 bg-red-50 rounded-lg border border-red-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm text-red-600 font-medium">Total Expense</p>
-                      <p className="text-2xl font-bold text-red-600">{formatCurrency(parseFloat(form.amount) || 0)}</p>
-                    </div>
-                    <TrendingDown className="w-8 h-8 text-red-600" />
-                  </div>
-                </div>
-              )}
+                </Select></div>
             </div>
-
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">
-                Record Expense
-              </Button>
+              <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+              <Button disabled={!canSave} loading={create.isPending} onClick={() => create.mutate()}>Save</Button>
             </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+          </DialogContent>
+        </Dialog>
 
-      {/* CSV Import Dialog */}
-      <CsvImportDialog
-        open={importDialogOpen}
-        onOpenChange={setImportDialogOpen}
-        expenseCategories={EXPENSE_CATEGORIES}
-        getCategoryBadge={getCategoryBadge}
-      />
+        <Dialog open={!!rejecting} onOpenChange={(o) => !o && setRejecting(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader><DialogTitle>Reject expense</DialogTitle></DialogHeader>
+            <div className="px-7 pb-4">
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (the unit will see it)" />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRejecting(null)}>Cancel</Button>
+              <Button disabled={!reason.trim()} loading={reject.isPending} onClick={() => reject.mutate()}>Reject</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
     </AppLayout>
   )
 }
