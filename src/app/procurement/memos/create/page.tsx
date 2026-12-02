@@ -893,33 +893,21 @@ function CreateMemoForm() {
                         </div>
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setSupplierType('trading_unit'); setSelectedSupplier('') }}
-                      className={`rounded-xl border-2 p-4 text-left transition-all ${
-                        supplierType === 'trading_unit'
-                          ? 'border-[#D6892E] bg-[#D6892E]/5'
-                          : 'border-gray-200 bg-white hover:border-gray-300'
-                      }`}
+                    {/* Trading → peddling is a stock transfer, not a memo: a memo only adds stock to the receiver */}
+                    <a
+                      href="/operations/trading/ago/transfers"
+                      className="rounded-xl border-2 border-dashed border-gray-200 bg-white p-4 text-left transition-all hover:border-[#D6892E]"
                     >
                       <div className="flex items-center gap-3">
-                        <div className={`rounded-lg p-2 ${
-                          supplierType === 'trading_unit' ? 'bg-[#D6892E]/10' : 'bg-gray-100'
-                        }`}>
-                          <TrendingUp className={`w-5 h-5 ${
-                            supplierType === 'trading_unit' ? 'text-[#D6892E]' : 'text-gray-400'
-                          }`} />
+                        <div className="rounded-lg p-2 bg-gray-100">
+                          <TrendingUp className="w-5 h-5 text-gray-400" />
                         </div>
                         <div>
-                          <span className={`text-sm font-semibold ${
-                            supplierType === 'trading_unit' ? 'text-[#D6892E]' : 'text-gray-700'
-                          }`}>
-                            Trading Business Unit
-                          </span>
-                          <p className="text-xs text-gray-500 mt-0.5">Internal trading unit supply</p>
+                          <span className="text-sm font-semibold text-gray-700">From a Trading Unit?</span>
+                          <p className="text-xs text-gray-500 mt-0.5">Use Transfers &amp; Receipts instead of a memo</p>
                         </div>
                       </div>
-                    </button>
+                    </a>
                   </div>
                 </div>
 
