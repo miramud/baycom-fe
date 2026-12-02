@@ -90,7 +90,7 @@ interface FillingStation {
 
 // Helper function to generate a single station menu with all its fuel types
 // An internal depot (Kuchikau) is not a filling station: it receives supplier trucks, holds
-// stock, loads the units' trucks and keeps their accounts. No customers, pumps or accessories.
+// stock, loads the units' trucks and keeps their accounts. No customers, pumps, accessories or expenses.
 const generateDepotMenu = (station: FillingStation): NavItem => {
   const product = (station.products[0] || 'lpg').toLowerCase()
   const base = `/station/${station.code.toLowerCase()}/${product}`
@@ -109,7 +109,7 @@ const generateDepotMenu = (station: FillingStation): NavItem => {
       { label: 'Tank Management', href: `${base}/tanks`, icon: Droplets },
       { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
       { label: 'Prices to Units', href: '/depot-supply/prices', icon: Tag },
-      { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
+      // No Expenses: Kuchikau does not keep its own expenses
       { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
     ],
   }
