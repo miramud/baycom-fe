@@ -18,6 +18,7 @@ import { Plus, Loader2, Fuel, Settings, AlertTriangle, Droplet, Eye, History, Pa
 import stationApi from '@/lib/station-api'
 import { toast } from 'sonner'
 import { useStation } from '@/contexts/StationContext'
+import { isFuelProduct } from '@/lib/fuel'
 
 interface Tank {
   id: number
@@ -98,7 +99,7 @@ export default function TankManagementPage() {
   })
 
   const products = productsData?.results || []
-  const currentProduct = products.find(p => p.code === fuelUpper)
+  const currentProduct = products.find(p => isFuelProduct(p, fuelUpper))
 
   const isDataLoading = stationsLoading || productsLoading
 

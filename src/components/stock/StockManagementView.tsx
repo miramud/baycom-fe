@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { isFuelProduct } from '@/lib/fuel'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -925,7 +926,7 @@ function AddStockDialog({
   // Filter products by fuel type for station scope
   if (scope === 'station' && fuelCode) {
     const fuelCodeUpper = fuelCode.toUpperCase()
-    products = products.filter(p => p.code === fuelCodeUpper)
+    products = products.filter(p => isFuelProduct(p, fuelCodeUpper))
   }
 
   // Fetch station by code (for station scope)
