@@ -1,8 +1,8 @@
 'use client'
 
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
@@ -1044,13 +1044,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
       {/* Logo */}
       <div className={cn('flex h-[72px] shrink-0 items-center border-b border-slate-100', collapsed ? 'justify-center' : 'px-5')}>
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <Image
-            src="/bayscom-logo.jpg"
-            alt="Bayscom Energy"
-            width={36}
-            height={36}
-            className="h-9 w-9 rounded-md object-cover"
-          />
+          <BrandLogo variant="mark" className="h-6" priority />
           {!collapsed && (
             <div className="leading-tight">
               <p className="text-[17px] font-bold tracking-tight text-slate-900">

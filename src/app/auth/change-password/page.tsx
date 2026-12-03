@@ -1,8 +1,8 @@
 'use client'
 
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -98,15 +98,7 @@ export default function ChangePasswordPage() {
       <div className="w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-2xl p-8">
           <div className="text-center mb-8">
-            <div className="w-56 h-56 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom Energy"
-                width={224}
-                height={224}
-                className="object-cover w-full h-full"
-              />
-            </div>
+            <div className="flex justify-center mb-6"><BrandLogo className="h-20" priority /></div>
             <h1 className="text-2xl font-bold text-gray-900">Change Password</h1>
             <p className="text-gray-600 mt-1">Update your account password</p>
           </div>

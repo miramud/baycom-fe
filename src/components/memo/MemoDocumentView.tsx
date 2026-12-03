@@ -1,6 +1,6 @@
 'use client'
 
-import Image from 'next/image'
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import { formatCurrency } from '@/lib/utils'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -132,15 +132,7 @@ export function MemoDocumentView({ memo, company }: Props) {
         {/* Header */}
         <header className="flex items-start justify-between gap-6 pb-4 border-b-2 border-gray-800">
           <div className="flex items-center gap-3">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-white">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom Energy"
-                width={64}
-                height={64}
-                className="object-cover w-full h-full"
-              />
-            </div>
+            <BrandLogo className="h-16 shrink-0" />
           </div>
           <div className="text-right">
             <h2 className="text-2xl font-bold uppercase text-gray-900 tracking-wide">{c.name}</h2>
@@ -297,15 +289,7 @@ export function MemoDocumentView({ memo, company }: Props) {
         <article className="p-10 border border-gray-200 shadow-sm rounded-lg mt-6 print:shadow-none print:border-0 print:p-[20mm] print:break-before-page">
           {/* Page 2 header */}
           <header className="flex items-start justify-between gap-6 pb-3 border-b-2 border-gray-800">
-            <div className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-white">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom Energy"
-                width={56}
-                height={56}
-                className="object-cover w-full h-full"
-              />
-            </div>
+            <BrandLogo className="h-14 shrink-0" />
             <div className="text-right text-sm">
               <p className="font-bold">REF: {memo.memo_number}</p>
               <p className="text-xs text-gray-500">Page 2 of 2 — Items Breakdown</p>
