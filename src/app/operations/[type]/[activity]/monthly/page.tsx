@@ -37,7 +37,7 @@ interface Pack {
     tiers: { unit_price: number; cost_price: N; volume: number; sales_value: number; gross_margin: N }[]
     totals: { volume: number; sales_value: number; gross_margin: number; uncosted_volume: number; shortage_value: number; net_margin: number }
     internal_use: { volume: number; value_at_cost: number }
-    cash: { customer_sales: number; banked: number; difference: number; still_owed_by_customers: number
+    cash: { customer_sales: number; accessory_sales?: number; banked: number; difference: number; still_owed_by_customers: number
             unexplained: number; inter_unit_sales: number; inter_unit_unsettled: number }
   }
   pnl: {
@@ -359,9 +359,12 @@ function MarginTab({ pack, unit }: { pack: Pack; unit: string }) {
           <CardHeader className="pb-1"><CardTitle className="text-base">Cash to bank</CardTitle></CardHeader>
           <CardContent>
             <Row label="Customer sales" value={formatCurrency(m.cash.customer_sales)} />
+            {(m.cash.accessory_sales ?? 0) > 0 && (
+              <Row label="Accessory sales" value={formatCurrency(m.cash.accessory_sales ?? 0)} />
+            )}
             <Row label="Banked (lodgements)" value={formatCurrency(m.cash.banked)} />
-            <Row label="Under / (over) lodged" value={formatCurrency(m.cash.customer_sales - m.cash.banked)} strong
-                 tone={m.cash.customer_sales - m.cash.banked > 0 ? 'bad' : undefined} />
+            <Row label="Under / (over) lodged" value={formatCurrency(-m.cash.difference || 0)} strong
+                 tone={-m.cash.difference > 0 ? 'bad' : undefined} />
             <Row label="   still owed by customers" value={formatCurrency(m.cash.still_owed_by_customers)} />
             <Row label="   not explained by credit" value={formatCurrency(-m.cash.unexplained)}
                  tone={Math.abs(m.cash.unexplained) > 0.5 ? 'bad' : 'good'} />

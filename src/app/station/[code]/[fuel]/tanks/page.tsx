@@ -701,8 +701,8 @@ export default function TankManagementPage() {
             </DialogHeader>
 
             {/* Tabs */}
-            <div className="border-b border-gray-200">
-              <nav className="flex gap-4">
+            <div className="border-b border-gray-200 px-7">
+              <nav className="flex gap-4 overflow-x-auto">
                 {[
                   { id: 'info', label: 'Tank Info', icon: Fuel },
                   { id: 'calibration', label: 'Calibration History', icon: History },
@@ -726,7 +726,7 @@ export default function TankManagementPage() {
               </nav>
             </div>
 
-            <div className="py-4">
+            <div className="px-7 py-5 overflow-x-auto">
               {detailsTab === 'info' && <TankInfoTab tank={viewingTank} unit={unit} />}
               {detailsTab === 'calibration' && <CalibrationHistoryTab tankId={viewingTank.id} unit={unit} />}
               {detailsTab === 'receipts' && <StockReceiptsTab businessUnit={station?.business_unit} productId={currentProduct?.id} unit={unit} />}
