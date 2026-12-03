@@ -58,9 +58,14 @@ import {
   ArrowLeftRight,
 } from 'lucide-react'
 
-type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
+type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'hr_officer' | 'managing_director'
 
 const ADMIN_ROLES: UserRole[] = ['admin', 'coo', 'managing_director']
+// Department menus: Finance for accounts, HR & Admin for HR officers; management sees both
+const FINANCE_ROLES: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant']
+const HR_ROLES: UserRole[] = ['admin', 'coo', 'managing_director', 'hr_officer']
+// The sales side (customers, stock and sales reports) is not the HR department's
+const NOT_HR: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant', 'sales_officer', 'warehouse_officer', 'fleet_manager']
 
 interface NavItem {
   label: string
@@ -511,14 +516,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
     items: [
       {
         label: 'HR & Admin Dashboard',
-        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
+        roles: HR_ROLES,
         href: '/hr',
         icon: Briefcase,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
         label: 'Employees',
-        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
+        roles: HR_ROLES,
         href: '/hr/employees',
         icon: Users,
         color: 'from-blue-600 to-blue-700',
@@ -529,7 +534,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       },
       {
         label: 'Compensation',
-        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
+        roles: HR_ROLES,
         href: '/hr/compensation',
         icon: DollarSign,
         color: 'from-green-600 to-green-700',
@@ -537,6 +542,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       {
         label: 'Payroll',
         href: '/hr/payroll',
+        roles: [...HR_ROLES, 'accountant'] as UserRole[],
         icon: Calculator,
         color: 'from-emerald-600 to-emerald-700',
         children: [
@@ -546,14 +552,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       },
       {
         label: 'Assets',
-        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
+        roles: HR_ROLES,
         href: '/hr/assets',
         icon: Package,
         color: 'from-orange-600 to-orange-700',
       },
       {
         label: 'Requests',
-        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
+        roles: HR_ROLES,
         href: '/hr/requests',
         icon: FileText,
         color: 'from-purple-600 to-purple-700',
@@ -566,7 +572,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       },
     ] as NavItem[],
     // accounts see Payroll only (read)
-    roles: ['admin', 'coo', 'managing_director', 'accountant'] as UserRole[],
+    roles: [...HR_ROLES, 'accountant'] as UserRole[],
   },
   {
     title: 'MEMOS',
@@ -589,12 +595,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       {
         label: 'Customers',
         href: '/customers',
+        roles: NOT_HR,
         icon: UserCircle,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
         label: 'Debtors',
         href: '/finance/receivables/debtors',
+        roles: FINANCE_ROLES,
         icon: Wallet,
         color: 'from-red-600 to-red-700',
       },
@@ -609,10 +617,10 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: BarChart3,
         color: 'from-[#164E20] to-[#1d6629]',
         children: [
-          { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse },
-          { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp },
-          { label: 'P&L Reports', href: '/reports/pnl', icon: PieChart },
-          { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark },
+          { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
+          { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
+          { label: 'P&L Reports', href: '/reports/pnl', icon: PieChart, roles: FINANCE_ROLES },
+          { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark, roles: FINANCE_ROLES },
         ],
       },
     ] as NavItem[],
@@ -815,7 +823,9 @@ const filterNavigationSections = (
         .map((item: NavItem) => ({
           ...item,
           children: item.children ? filterNavigation(item.children, userRole) : undefined,
-        })),
+        }))
+        // a menu whose every entry is hidden goes too (e.g. Reports for the fleet manager)
+        .filter((item: NavItem) => !item.children || item.children.length > 0),
     }))
     .filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
 }
