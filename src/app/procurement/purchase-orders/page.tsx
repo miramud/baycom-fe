@@ -21,11 +21,11 @@ import {
   ShoppingCart,
   CheckCircle,
   TruckIcon,
-  DollarSign,
   Plus,
   FileText,
   Filter,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import Link from 'next/link'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ACTIVITY_LABELS } from '@/constants/activities'

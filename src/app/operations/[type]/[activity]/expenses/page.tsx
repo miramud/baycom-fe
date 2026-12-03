@@ -2,7 +2,16 @@
 
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, DollarSign, Loader2, Plus, Search, Trash2, TrendingDown, X } from 'lucide-react'
+import {
+  Check,
+  Loader2,
+  Plus,
+  Search,
+  Trash2,
+  TrendingDown,
+  X,
+} from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import { useOperationParams } from '@/hooks/useOperationParams'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'

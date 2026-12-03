@@ -19,7 +19,6 @@ import {
   MapPin,
   CreditCard,
   Calendar,
-  DollarSign,
   Receipt,
   Download,
   ArrowUpRight,
@@ -35,6 +34,7 @@ import {
   CheckCircle,
   Filter,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

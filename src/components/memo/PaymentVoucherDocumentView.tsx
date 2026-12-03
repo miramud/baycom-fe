@@ -14,7 +14,6 @@ import {
   ArrowLeft,
   FileText,
   User,
-  DollarSign,
   Calendar,
   CreditCard,
   CheckCircle,
@@ -22,6 +21,7 @@ import {
   Banknote,
   Loader2,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

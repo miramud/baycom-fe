@@ -11,7 +11,6 @@ import {
   Calculator,
   TrendingUp,
   TrendingDown,
-  DollarSign,
   Users,
   Truck,
   Receipt,
@@ -23,6 +22,7 @@ import {
   PieChart,
   BarChart3,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface FinancialSummary {
   total_revenue: number

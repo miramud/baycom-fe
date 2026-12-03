@@ -13,7 +13,6 @@ import {
   BarChart3,
   Download,
   Calendar,
-  DollarSign,
   TrendingUp,
   TrendingDown,
   Truck,
@@ -22,6 +21,7 @@ import {
   Loader2,
   Package,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 export default function LogisticsReportsPage() {
   const [selectedMonth, setSelectedMonth] = useState<string>('all')

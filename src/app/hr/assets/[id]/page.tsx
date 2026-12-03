@@ -22,13 +22,13 @@ import {
   Package,
   User,
   Calendar,
-  DollarSign,
   MapPin,
   UserCheck,
   RotateCcw,
   Edit,
   History,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface Asset {
   id: number
@@ -68,10 +68,9 @@ interface AssignmentHistory {
 interface Employee {
   id: number
   employee_number: string
-  user: {
-    first_name: string
-    last_name: string
-  }
+  first_name: string
+  last_name: string
+  user_name?: string
 }
 
 export default function AssetDetailPage() {
@@ -467,7 +466,7 @@ export default function AssetDetailPage() {
             <DialogHeader>
               <DialogTitle>Assign Asset to Employee</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="space-y-4 px-7 pb-2">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Employee <span className="text-red-500">*</span>
@@ -479,7 +478,7 @@ export default function AssetDetailPage() {
                   <SelectContent>
                     {employees.map((emp) => (
                       <SelectItem key={emp.id} value={emp.id.toString()}>
-                        {emp.user.first_name} {emp.user.last_name} ({emp.employee_number})
+                        {emp.user_name || `${emp.first_name} ${emp.last_name}`} ({emp.employee_number})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -533,7 +532,7 @@ export default function AssetDetailPage() {
             <DialogHeader>
               <DialogTitle>Return Asset</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="space-y-4 px-7 pb-2">
               <div>
                 <p className="text-sm text-gray-600">
                   Returning asset from: <span className="font-medium">{asset.assigned_to_name}</span>

@@ -24,12 +24,12 @@ import {
   Download,
   MapPin,
   ArrowRight,
-  DollarSign,
   Calendar,
   Package,
   Loader2,
   Activity,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const nigerianStates = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',

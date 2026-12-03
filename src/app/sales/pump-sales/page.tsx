@@ -22,10 +22,10 @@ import {
   Search,
   Loader2,
   Gauge,
-  DollarSign,
   Activity,
   BarChart3,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface Product {
   id: number

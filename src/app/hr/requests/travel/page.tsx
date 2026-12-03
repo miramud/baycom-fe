@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuthStore } from '@/store/authStore'
 import { useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -27,6 +28,7 @@ import {
 
 interface TravelRequest {
   id: number
+  requested_by?: number | null
   request_number: string
   requested_by_name: string
   travel_type: string
@@ -56,6 +58,9 @@ const emptyForm = {
 }
 
 export default function TravelRequestsPage() {
+  const me = useAuthStore().user as any
+  const myId = me?.id                                  // whoever raised a request does not review it
+  const reviewer = ['admin', 'coo', 'managing_director', 'hr_officer'].includes(me?.role)   // HR and management review
   const { addToast } = useToast()
 
   const [page, setPage] = useState(1)
@@ -284,7 +289,7 @@ export default function TravelRequestsPage() {
                           {getStatusBadge(request.status)}
                         </TableCell>
                         <TableCell className="text-right">
-                          {request.status === 'pending' && (
+                          {reviewer && request.status === 'pending' && request.requested_by !== myId && (
                             <div className="flex justify-end gap-1">
                               <Button
                                 variant="ghost"

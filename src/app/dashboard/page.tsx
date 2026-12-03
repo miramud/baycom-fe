@@ -14,7 +14,6 @@ import api from '@/lib/api-client'
 import { formatCurrency, formatNumber } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import {
-  DollarSign,
   Package,
   TrendingUp,
   TrendingDown,
@@ -41,6 +40,7 @@ import {
   ArrowDownRight,
   Activity,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import Link from 'next/link'
 import { useMemo } from 'react'
 

@@ -27,9 +27,9 @@ import {
   ClipboardCheck,
   Clock,
   CheckCircle,
-  DollarSign,
   FileSpreadsheet,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import { ImportDialog } from '@/components/ui/ImportDialog'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ACTIVITY_LABELS, TARGET_OPERATIONS } from '@/constants/activities'

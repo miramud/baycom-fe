@@ -2,6 +2,7 @@
 
 import { useAuthStore } from '@/store/authStore'
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useRouter, useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -23,8 +24,8 @@ import {
   FileText,
   Calendar,
   Users,
-  DollarSign,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface PayrollLine {
   id: number
@@ -70,6 +71,7 @@ interface Payroll {
   notes: string
   created_at: string
   created_by_name: string
+  created_by?: number | null
   payroll_lines: PayrollLine[]
 }
 
@@ -79,7 +81,8 @@ const MONTHS = [
 ]
 
 export default function PayrollDetailPage() {
-  const readOnly = (useAuthStore().user as any)?.role === 'accountant'   // accounts read payroll only
+  const me = useAuthStore().user as any
+  const readOnly = me?.role === 'accountant'   // accounts read payroll only
   const router = useRouter()
   const params = useParams()
   const { addToast } = useToast()
@@ -92,7 +95,24 @@ export default function PayrollDetailPage() {
 
   const payrollId = params?.id as string
 
-  const { data: payroll, isLoading, refetch } = useApiDetail<Payroll>('payrolls', `hr/payrolls/${payrollId}/`)
+  const { data: payroll, isLoading, refetch: refetchPayroll } = useApiDetail<Payroll>('payrolls', `hr/payrolls/${payrollId}/`)
+
+  // Payslips once generated: one per line, printable as PDF
+  const { data: payslipsData, refetch: refetchPayslips } = useQuery({
+    queryKey: ['payslips', payrollId],
+    queryFn: () => api.get<any>('hr/payslips/', { params: { payroll_line__payroll: payrollId, page_size: 500 } }),
+    enabled: !!payrollId,
+  })
+  const payslipByLine = new Map<number, { id: number; payslip_number: string }>(
+    ((payslipsData as any)?.results ?? []).map((p: any) => [p.payroll_line, p]))
+  const refetch = () => { refetchPayroll(); refetchPayslips() }
+  const openPayslip = async (payslipId: number) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+    const base = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
+    const r = await fetch(`${base}/hr/payslips/${payslipId}/download/`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!r.ok) { addToast({ type: 'error', title: 'Payslip', message: 'Could not open the payslip.' }); return }
+    window.open(URL.createObjectURL(await r.blob()), '_blank')
+  }
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, { color: string; label: string }> = {
@@ -169,7 +189,7 @@ export default function PayrollDetailPage() {
       addToast({
         type: 'success',
         title: 'Payslips Generated',
-        message: response.data.message || 'Payslips have been generated successfully.',
+        message: (response?.message ?? response?.data?.message) || 'Payslips have been generated successfully.',
       })
       refetch()
     } catch (error: any) {
@@ -309,13 +329,18 @@ export default function PayrollDetailPage() {
                       <XCircle className="w-4 h-4 mr-2" />
                       Reject
                     </Button>
-                    <Button
-                      onClick={() => setApproveDialogOpen(true)}
-                      disabled={actionLoading}
-                    >
-                      <CheckCircle className="w-4 h-4 mr-2" />
-                      Approve
-                    </Button>
+                    {/* a second person approves: not the one who prepared it */}
+                    {payroll.created_by !== me?.id ? (
+                      <Button
+                        onClick={() => setApproveDialogOpen(true)}
+                        disabled={actionLoading}
+                      >
+                        <CheckCircle className="w-4 h-4 mr-2" />
+                        Approve
+                      </Button>
+                    ) : (
+                      <span className="self-center text-xs text-slate-500">Waiting for another person to approve</span>
+                    )}
                   </>
                 )}
                 {!readOnly && payroll.status === 'approved' && (
@@ -384,17 +409,16 @@ export default function PayrollDetailPage() {
                     <TableHead className="text-right">Pension</TableHead>
                     <TableHead className="text-right">Deductions</TableHead>
                     <TableHead className="text-right">Net Pay</TableHead>
+                    {payslipByLine.size > 0 && <TableHead className="text-right">Payslip</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {payroll.payroll_lines.map((line) => {
-                    const totalAllowances =
-                      line.housing_allowance +
-                      line.transport_allowance +
-                      line.medical_allowance +
-                      line.lunch_allowance +
-                      line.utility_allowance +
-                      line.other_allowances
+                    // amounts come from the API as decimal strings
+                    const totalAllowances = [
+                      line.housing_allowance, line.transport_allowance, line.medical_allowance,
+                      line.lunch_allowance, line.utility_allowance, line.other_allowances,
+                    ].reduce((sum, v) => sum + (Number(v) || 0), 0)
 
                     return (
                       <TableRow key={line.id}>
@@ -424,6 +448,15 @@ export default function PayrollDetailPage() {
                         <TableCell className="text-right font-bold text-[#780E20]">
                           {formatCurrency(line.net_pay)}
                         </TableCell>
+                        {payslipByLine.size > 0 && (
+                          <TableCell className="text-right">
+                            {payslipByLine.get(line.id) ? (
+                              <Button size="sm" variant="outline" onClick={() => openPayslip(payslipByLine.get(line.id)!.id)}>
+                                PDF
+                              </Button>
+                            ) : '—'}
+                          </TableCell>
+                        )}
                       </TableRow>
                     )
                   })}

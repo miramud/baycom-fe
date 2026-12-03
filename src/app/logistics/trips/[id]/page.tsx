@@ -14,9 +14,26 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { useToast } from '@/components/ui/Toast'
 import { logisticsApi, TripExpense } from '@/lib/logistics-api'
 import {
-  Route, ArrowLeft, Truck, MapPin, ArrowRight, DollarSign, Calendar, Package, Plus, Edit2, Trash2,
-  FileText, AlertCircle, CheckCircle, TrendingUp, Loader2, PlayCircle, XCircle, User,
+  Route,
+  ArrowLeft,
+  Truck,
+  MapPin,
+  ArrowRight,
+  Calendar,
+  Package,
+  Plus,
+  Edit2,
+  Trash2,
+  FileText,
+  AlertCircle,
+  CheckCircle,
+  TrendingUp,
+  Loader2,
+  PlayCircle,
+  XCircle,
+  User,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const EXPENSE_TYPES: { value: TripExpense['expense_type']; label: string }[] = [
   { value: 'fuel', label: 'Fuel' },

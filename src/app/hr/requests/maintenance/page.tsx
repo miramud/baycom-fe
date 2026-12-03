@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuthStore } from '@/store/authStore'
 import { useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -28,6 +29,7 @@ import {
 
 interface MaintenanceRequest {
   id: number
+  requested_by?: number | null
   request_number: string
   requested_by_name: string
   asset_name: string | null
@@ -55,6 +57,9 @@ const emptyForm = {
 }
 
 export default function MaintenanceRequestsPage() {
+  const me = useAuthStore().user as any
+  const myId = me?.id                                  // whoever raised a request does not review it
+  const reviewer = ['admin', 'coo', 'managing_director', 'hr_officer'].includes(me?.role)   // HR and management review
   const { addToast } = useToast()
 
   const [page, setPage] = useState(1)
@@ -342,7 +347,7 @@ export default function MaintenanceRequestsPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex gap-2 justify-end">
-                            {request.status === 'pending' && (
+                            {reviewer && request.status === 'pending' && request.requested_by !== myId && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -355,7 +360,7 @@ export default function MaintenanceRequestsPage() {
                                 Review
                               </Button>
                             )}
-                            {(request.status === 'approved' || request.status === 'in_progress') && (
+                            {reviewer && (request.status === 'approved' || request.status === 'in_progress') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -393,7 +398,7 @@ export default function MaintenanceRequestsPage() {
             <DialogHeader>
               <DialogTitle>New Maintenance Request</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="space-y-4 px-7 pb-2">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Subject <span className="text-red-500">*</span>
@@ -481,7 +486,7 @@ export default function MaintenanceRequestsPage() {
               <DialogTitle>Review Maintenance Request</DialogTitle>
             </DialogHeader>
             {selectedRequest && (
-              <div className="space-y-4">
+              <div className="space-y-4 px-7 pb-2">
                 <div className="bg-gray-50 p-4 rounded-lg space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -551,7 +556,7 @@ export default function MaintenanceRequestsPage() {
               <DialogTitle>Complete Maintenance Request</DialogTitle>
             </DialogHeader>
             {selectedRequest && (
-              <div className="space-y-4">
+              <div className="space-y-4 px-7 pb-2">
                 <div className="bg-gray-50 p-4 rounded-lg">
                   <p className="text-sm text-gray-500">Subject</p>
                   <p className="font-medium">{selectedRequest.subject}</p>

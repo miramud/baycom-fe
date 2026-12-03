@@ -23,7 +23,6 @@ import {
   Lightbulb,
   Route,
   UserCircle,
-  DollarSign,
   Banknote,
   BarChart3,
   TrendingUp,
@@ -57,6 +56,7 @@ import {
   CalendarRange,
   ArrowLeftRight,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'hr_officer' | 'managing_director'
 
@@ -557,9 +557,16 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Package,
         color: 'from-orange-600 to-orange-700',
       },
+    ] as NavItem[],
+    // accounts see Payroll only (read)
+    roles: [...HR_ROLES, 'accountant'] as UserRole[],
+  },
+  {
+    // Every member of staff raises requests; HR and management review them
+    title: 'REQUESTS',
+    items: [
       {
         label: 'Requests',
-        roles: HR_ROLES,
         href: '/hr/requests',
         icon: FileText,
         color: 'from-purple-600 to-purple-700',
@@ -567,12 +574,10 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           { label: 'Travel Requests', href: '/hr/requests/travel', icon: Route },
           { label: 'Fuel Requests', href: '/hr/requests/fuel', icon: Fuel },
           { label: 'Maintenance', href: '/hr/requests/maintenance', icon: Wrench },
-          { label: 'Consumables', href: '/hr/requests/consumables', icon: Package },
+          { label: 'Stores (consumables)', href: '/hr/requests/consumables', icon: Package },
         ],
       },
     ] as NavItem[],
-    // accounts see Payroll only (read)
-    roles: [...HR_ROLES, 'accountant'] as UserRole[],
   },
   {
     title: 'MEMOS',

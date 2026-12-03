@@ -25,7 +25,6 @@ import {
   Loader2,
   AlertCircle,
   ClipboardList,
-  DollarSign,
   TruckIcon,
   FileText,
   Package,
@@ -33,6 +32,7 @@ import {
   Box,
   Star,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import Link from 'next/link'
 
 // ── Types ────────────────────────────────────────────────────────────────────

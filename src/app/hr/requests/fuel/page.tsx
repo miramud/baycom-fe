@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuthStore } from '@/store/authStore'
 import { useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -27,6 +28,7 @@ import {
 
 interface FuelRequest {
   id: number
+  requested_by?: number | null
   request_number: string
   requested_by_name: string
   vehicle_registration: string
@@ -53,6 +55,9 @@ const emptyForm = {
 }
 
 export default function FuelRequestsPage() {
+  const me = useAuthStore().user as any
+  const myId = me?.id                                  // whoever raised a request does not review it
+  const reviewer = ['admin', 'coo', 'managing_director', 'hr_officer'].includes(me?.role)   // HR and management review
   const { addToast } = useToast()
 
   const [page, setPage] = useState(1)
@@ -288,7 +293,7 @@ export default function FuelRequestsPage() {
                           <div className="text-xs text-gray-500">{request.requested_by_name}</div>
                         </TableCell>
                         <TableCell className="text-right">
-                          {request.status === 'pending' && (
+                          {reviewer && request.status === 'pending' && request.requested_by !== myId && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -325,7 +330,7 @@ export default function FuelRequestsPage() {
             <DialogHeader>
               <DialogTitle>New Fuel Request</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="space-y-4 px-7 pb-2">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Vehicle Registration <span className="text-red-500">*</span>
@@ -428,7 +433,7 @@ export default function FuelRequestsPage() {
               <DialogTitle>Review Fuel Request</DialogTitle>
             </DialogHeader>
             {selectedRequest && (
-              <div className="space-y-4">
+              <div className="space-y-4 px-7 pb-2">
                 <div className="bg-gray-50 p-4 rounded-lg space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div>

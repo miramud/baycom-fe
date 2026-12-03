@@ -13,9 +13,19 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { useApiList } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import {
-  Search, Loader2, CreditCard, CheckCircle, Clock, AlertTriangle,
-  Eye, FileText, DollarSign, User, Banknote, ArrowRight,
+  Search,
+  Loader2,
+  CreditCard,
+  CheckCircle,
+  Clock,
+  AlertTriangle,
+  Eye,
+  FileText,
+  User,
+  Banknote,
+  ArrowRight,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const PAGE_SIZE = 15
 

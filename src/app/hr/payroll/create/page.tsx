@@ -13,9 +13,9 @@ import { useApiCreate } from '@/hooks/useApiQuery'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import {
   ArrowLeft,
-  DollarSign,
   AlertCircle,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const MONTHS = [
   { value: '1', label: 'January' },

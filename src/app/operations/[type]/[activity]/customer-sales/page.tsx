@@ -23,11 +23,11 @@ import {
   Users,
   Eye,
   TrendingUp,
-  DollarSign,
   AlertTriangle,
   CheckCircle,
   Fuel,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface CustomerLedger {
   customer_id: number

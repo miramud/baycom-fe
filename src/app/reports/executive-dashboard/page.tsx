@@ -17,10 +17,21 @@ import {
   PieChart, Pie, Cell, Legend, AreaChart, Area,
 } from 'recharts'
 import {
-  DollarSign, TrendingDown, TrendingUp, Loader2, ArrowLeft,
-  Users, Truck, Package, FileText, ClipboardList, AlertTriangle,
-  ArrowUpRight, ArrowDownRight, CalendarRange,
+  TrendingDown,
+  TrendingUp,
+  Loader2,
+  ArrowLeft,
+  Users,
+  Truck,
+  Package,
+  FileText,
+  ClipboardList,
+  AlertTriangle,
+  ArrowUpRight,
+  ArrowDownRight,
+  CalendarRange,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1']
 

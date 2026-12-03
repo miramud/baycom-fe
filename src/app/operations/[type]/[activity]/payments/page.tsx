@@ -18,7 +18,16 @@ import { extractErrorMessage } from '@/lib/errorUtils'
 import { ACTIVITY_LABELS } from '@/constants/activities'
 import { PAYMENT_TYPES, PAYMENT_METHODS, PAYMENT_STATUS_OPTIONS, PaymentStatus } from '@/constants/payments'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { Plus, Loader2, Banknote, Search, DollarSign, CreditCard, Building, TrendingUp } from 'lucide-react'
+import {
+  Plus,
+  Loader2,
+  Banknote,
+  Search,
+  CreditCard,
+  Building,
+  TrendingUp,
+} from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface Payment {
   id: number

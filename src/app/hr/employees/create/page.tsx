@@ -90,7 +90,7 @@ function CreateEmployeeForm() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!form.first_name || !form.last_name || !form.email || !form.position || !form.hire_date) {
+    if (!form.first_name || !form.last_name || !form.position || !form.hire_date) {
       addToast({
         type: 'error',
         title: 'Validation Error',
@@ -122,7 +122,7 @@ function CreateEmployeeForm() {
         last_name: form.last_name,
         email: form.email,
         phone: form.phone,
-        department: form.department || null,
+        department: form.department || '',
       }
     }
 
@@ -220,7 +220,7 @@ function CreateEmployeeForm() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Email <span className="text-red-500">*</span>
+                      Email
                     </label>
                     <Input
                       type="email"
@@ -289,7 +289,7 @@ function CreateEmployeeForm() {
                       <SelectContent>
                         <SelectItem value="">No Department</SelectItem>
                         {departments.map((dept) => (
-                          <SelectItem key={dept.id} value={String(dept.id)}>
+                          <SelectItem key={dept.id} value={dept.name}>
                             {dept.name}
                           </SelectItem>
                         ))}

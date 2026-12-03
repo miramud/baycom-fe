@@ -15,7 +15,6 @@ import {
   Truck,
   ArrowLeft,
   TrendingUp,
-  DollarSign,
   Calendar,
   MapPin,
   ArrowRight,
@@ -24,6 +23,7 @@ import {
   Download,
   Plus,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import { logisticsApi, VehicleLedgerEntry, VehicleMaintenance, Trip } from '@/lib/logistics-api'
 import { fetchAllPages } from '@/lib/fetchAllPages'
 

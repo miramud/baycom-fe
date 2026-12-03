@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuthStore } from '@/store/authStore'
 import { useState, useMemo, useEffect } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -28,6 +29,7 @@ import {
 
 interface ConsumableRequest {
   id: number
+  requested_by?: number | null
   request_number: string
   requested_by_name: string
   consumable_name: string
@@ -63,6 +65,9 @@ const emptyForm = {
 }
 
 export default function ConsumableRequestsPage() {
+  const me = useAuthStore().user as any
+  const myId = me?.id                                  // whoever raised a request does not review it
+  const reviewer = ['admin', 'coo', 'managing_director', 'hr_officer'].includes(me?.role)   // HR and management review
   const { addToast } = useToast()
 
   const [page, setPage] = useState(1)
@@ -146,6 +151,20 @@ export default function ConsumableRequestsPage() {
         })
       },
     })
+  }
+
+  // An approved request is handed out from stock (stock goes down; the request is completed)
+  const handleIssue = async (id: number) => {
+    try {
+      setActionLoading(true)
+      const r: any = await api.post(`hr/consumable-requests/${id}/issue/`, {})
+      addToast({ type: 'success', title: 'Issued', message: r?.message ?? 'Items issued from stock.' })
+      refetch()
+    } catch (error: any) {
+      addToast({ type: 'error', title: 'Not issued', message: extractErrorMessage(error) })
+    } finally {
+      setActionLoading(false)
+    }
   }
 
   const handleApproveReject = async (action: 'approve' | 'reject') => {
@@ -337,7 +356,7 @@ export default function ConsumableRequestsPage() {
                           <div className="text-xs text-gray-500">{request.requested_by_name}</div>
                         </TableCell>
                         <TableCell className="text-right">
-                          {request.status === 'pending' && (
+                          {reviewer && request.status === 'pending' && request.requested_by !== myId && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -349,6 +368,12 @@ export default function ConsumableRequestsPage() {
                             >
                               <CheckCircle className="w-4 h-4 mr-1" />
                               Review
+                            </Button>
+                          )}
+                          {reviewer && request.status === 'approved' && (
+                            <Button variant="ghost" size="sm" disabled={actionLoading} onClick={() => handleIssue(request.id)}>
+                              <CheckCircle className="w-4 h-4 mr-1" />
+                              Issue
                             </Button>
                           )}
                         </TableCell>
@@ -375,7 +400,7 @@ export default function ConsumableRequestsPage() {
             <DialogHeader>
               <DialogTitle>New Consumable Request</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="space-y-4 px-7 pb-2">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Item <span className="text-red-500">*</span>
@@ -454,7 +479,7 @@ export default function ConsumableRequestsPage() {
               <DialogTitle>Review Consumable Request</DialogTitle>
             </DialogHeader>
             {selectedRequest && (
-              <div className="space-y-4">
+              <div className="space-y-4 px-7 pb-2">
                 <div className="bg-gray-50 p-4 rounded-lg space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div>

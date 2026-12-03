@@ -26,12 +26,12 @@ import {
   Download,
   TrendingUp,
   Calendar,
-  DollarSign,
   Package,
   Activity,
   MapPin,
   Loader2,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const emptyForm = {
   registration_number: '',
