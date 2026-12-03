@@ -807,13 +807,39 @@ function CreateMemoForm() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-sm font-medium text-gray-700">Memo body</label>
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-[#780E20] hover:underline"
+                      onClick={() => {
+                        if (description.trim() && !window.confirm('Replace what you have written with the outline?')) return
+                        const amount = grandTotal > 0
+                          ? `₦${grandTotal.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                          : '₦________'
+                        setDescription(
+                          `Background:\n[What has happened, and where we are now.]\n\n` +
+                          `What we need:\n[What is required: items, work or service, and for which truck, station or unit.]\n\n` +
+                          `Why it is needed:\n[The reason, and what happens if it is not done.]\n\n` +
+                          `In view of the above, we humbly request that the sum of ${amount} only be approved and released ` +
+                          `for the purpose stated.\n\nThank you.`
+                        )
+                      }}
+                    >
+                      Insert outline
+                    </button>
+                  </div>
                   <Textarea
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Provide additional context or details..."
-                    rows={3}
+                    placeholder="Write the memo in your own words: what we need, why it is needed, and the request to release the amount."
+                    rows={12}
+                    className="leading-relaxed"
                   />
+                  <p className="text-xs text-gray-500 mt-1">
+                    This is the letter the reviewer and approver read and the one printed on the memo; the lines below are its breakdown.
+                    {grandTotal > 0 && ` The memo total is ₦${grandTotal.toLocaleString('en-NG', { minimumFractionDigits: 2 })} — make sure the amount in your text matches.`}
+                  </p>
                 </div>
               </CardContent>
             </Card>

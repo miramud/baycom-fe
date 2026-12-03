@@ -431,6 +431,18 @@ export default function MemoDetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Left column */}
             <div className="lg:col-span-2 space-y-6">
+              {/* The memo itself, in the writer's words */}
+              {memo.description && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Memo</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="whitespace-pre-wrap leading-relaxed text-[15px] text-gray-900">{memo.description}</div>
+                  </CardContent>
+                </Card>
+              )}
+
               <Card>
                 <CardHeader>
                   <CardTitle>Memo Details</CardTitle>
@@ -488,12 +500,6 @@ export default function MemoDetailPage() {
                       <div className="sm:col-span-2">
                         <p className="text-sm text-gray-500">Justification</p>
                         <p className="font-medium text-gray-900 mt-0.5 whitespace-pre-line">{memo.justification}</p>
-                      </div>
-                    )}
-                    {memo.description && (
-                      <div className="sm:col-span-2">
-                        <p className="text-sm text-gray-500">Description</p>
-                        <p className="font-medium text-gray-900 mt-0.5">{memo.description}</p>
                       </div>
                     )}
                     {memo.review_notes && (

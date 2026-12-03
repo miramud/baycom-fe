@@ -108,6 +108,7 @@ const formatActivityName = (s?: string | null) => {
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function MemoDocumentView({ memo, company }: Props) {
+  const hasBody = !!memo.description?.trim()
   const c = {
     name: company?.name || 'BAYSCOM LIMITED',
     tagline: company?.tagline || 'Oil & Gas | Logistics | Marine Services',
@@ -179,19 +180,23 @@ export function MemoDocumentView({ memo, company }: Props) {
           {memo.title || 'Procurement Request'}
         </h2>
 
-        {/* Description / body */}
-        {memo.description && (
-          <div className="mb-6 whitespace-pre-wrap text-[15px]">{memo.description}</div>
+        {/* The memo body: the writer's own words (what is needed, why, and the request) */}
+        {hasBody && (
+          <div className="mb-6 whitespace-pre-wrap text-[15px] leading-relaxed">{memo.description}</div>
         )}
 
         {(memo.memo_type ?? 'procurement') === 'procurement' ? (
           <>
         {/* Amount request paragraph */}
-        <p className="mb-4 text-[15px]">
-          Kindly approve the release of the sum of{' '}
-          <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>{' '}
-          only payable to:
-        </p>
+        {hasBody ? (
+          <p className="mb-2 text-[15px] font-semibold">Payable to:</p>
+        ) : (
+          <p className="mb-4 text-[15px]">
+            Kindly approve the release of the sum of{' '}
+            <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>{' '}
+            only payable to:
+          </p>
+        )}
 
         {/* Supplier block */}
         <div className="ml-8 mb-6 space-y-1 text-[15px]">
@@ -215,10 +220,14 @@ export function MemoDocumentView({ memo, company }: Props) {
         ) : memo.memo_type === 'expense' ? (
           <>
             {/* Expense approval: what the money is for, line by line */}
-            <p className="mb-4 text-[15px]">
-              Kindly approve the sum of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> only
-              for {(memo.business_unit_name || 'the unit').toUpperCase()} as follows:
-            </p>
+            {hasBody ? (
+              <p className="mb-2 text-[15px] font-semibold">Breakdown:</p>
+            ) : (
+              <p className="mb-4 text-[15px]">
+                Kindly approve the sum of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> only
+                for {(memo.business_unit_name || 'the unit').toUpperCase()} as follows:
+              </p>
+            )}
             <table className="ml-8 mb-4 text-[15px]">
               <tbody>
                 {(memo.expense_lines || []).map((l, i) => (
@@ -239,10 +248,12 @@ export function MemoDocumentView({ memo, company }: Props) {
         ) : (
           <>
             {/* Activity approval */}
-            <p className="mb-4 text-[15px]">
-              Kindly approve <strong>{memo.activity_title || memo.title}</strong> at an estimated cost
-              of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>.
-            </p>
+            {!hasBody && (
+              <p className="mb-4 text-[15px]">
+                Kindly approve <strong>{memo.activity_title || memo.title}</strong> at an estimated cost
+                of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>.
+              </p>
+            )}
             {memo.activity_description && (
               <p className="ml-8 mb-2 text-[15px] whitespace-pre-wrap">{memo.activity_description}</p>
             )}
