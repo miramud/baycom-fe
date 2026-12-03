@@ -57,6 +57,13 @@ interface MemoDocumentData {
   approved_by_name?: string | null
   items: MemoItem[]
   payment_vouchers?: PaymentVoucherRef[]
+  memo_type?: 'procurement' | 'expense' | 'activity'
+  justification?: string
+  related_trip?: string
+  expense_lines?: { id: number; expense_type_name?: string; amount: string | number; description?: string }[]
+  activity_title?: string
+  activity_description?: string
+  expected_start_date?: string | null
 }
 
 interface Props {
@@ -177,6 +184,8 @@ export function MemoDocumentView({ memo, company }: Props) {
           <div className="mb-6 whitespace-pre-wrap text-[15px]">{memo.description}</div>
         )}
 
+        {(memo.memo_type ?? 'procurement') === 'procurement' ? (
+          <>
         {/* Amount request paragraph */}
         <p className="mb-4 text-[15px]">
           Kindly approve the release of the sum of{' '}
@@ -202,6 +211,46 @@ export function MemoDocumentView({ memo, company }: Props) {
             {deliveryLocation.toUpperCase()}
           </p>
         </div>
+          </>
+        ) : memo.memo_type === 'expense' ? (
+          <>
+            {/* Expense approval: what the money is for, line by line */}
+            <p className="mb-4 text-[15px]">
+              Kindly approve the sum of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> only
+              for {(memo.business_unit_name || 'the unit').toUpperCase()} as follows:
+            </p>
+            <table className="ml-8 mb-4 text-[15px]">
+              <tbody>
+                {(memo.expense_lines || []).map((l, i) => (
+                  <tr key={l.id || i}>
+                    <td className="pr-6">{i + 1}. {l.expense_type_name || 'Expense'}{l.description ? ` — ${l.description}` : ''}</td>
+                    <td className="text-right font-semibold">₦{Number(l.amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {memo.related_trip && (
+              <p className="ml-8 mb-2 text-[15px]"><strong className="uppercase tracking-wide">Related Trip:</strong> {memo.related_trip}</p>
+            )}
+            {memo.justification && (
+              <p className="ml-8 mb-6 text-[15px] whitespace-pre-wrap"><strong className="uppercase tracking-wide">Justification:</strong> {memo.justification}</p>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Activity approval */}
+            <p className="mb-4 text-[15px]">
+              Kindly approve <strong>{memo.activity_title || memo.title}</strong> at an estimated cost
+              of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>.
+            </p>
+            {memo.activity_description && (
+              <p className="ml-8 mb-2 text-[15px] whitespace-pre-wrap">{memo.activity_description}</p>
+            )}
+            {memo.justification && (
+              <p className="ml-8 mb-6 text-[15px] whitespace-pre-wrap"><strong className="uppercase tracking-wide">Justification:</strong> {memo.justification}</p>
+            )}
+          </>
+        )}
 
         {/* Requested By */}
         <p className="mb-10 text-[15px]">

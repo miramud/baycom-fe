@@ -93,6 +93,15 @@ interface MemoDetail {
   created_at: string
   updated_at: string
   items: MemoItem[]
+  // expense and activity memos carry their own details instead of supplier items
+  memo_type?: 'procurement' | 'expense' | 'activity'
+  justification?: string
+  related_trip?: string
+  expense_lines?: { id: number; expense_type_name?: string; amount: string | number; description?: string; receipt_number?: string }[]
+  activity_title?: string
+  activity_description?: string
+  estimated_cost?: string | number
+  expected_start_date?: string | null
   attachments?: MemoAttachment[]
   payment_vouchers?: PaymentVoucherSummary[]
   purchase_order?: { id: number; po_number: string } | null
@@ -325,6 +334,7 @@ export default function MemoDetailPage() {
 
   const sc = statusConfig[memo.status] || statusConfig.draft
   const hasPdf = hasPdfForMemo
+  const memoType = memo.memo_type || 'procurement'
   const vouchers = memo.payment_vouchers || []
 
   return (
@@ -346,7 +356,7 @@ export default function MemoDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {memo.status !== 'approved' && (
+            {(memo.status === 'draft' || memo.status === 'rejected') && (
               <Button
                 variant="outline"
                 size="sm"
@@ -427,16 +437,59 @@ export default function MemoDetailPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-gray-500">Supplier</p>
-                      <p className="font-medium text-gray-900 mt-0.5">{getSupplierName()}</p>
-                    </div>
+                    {memoType === 'procurement' ? (
+                      <div>
+                        <p className="text-sm text-gray-500">Supplier</p>
+                        <p className="font-medium text-gray-900 mt-0.5">{getSupplierName()}</p>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className="text-sm text-gray-500">Memo type</p>
+                        <p className="font-medium text-gray-900 mt-0.5">
+                          {memoType === 'expense' ? 'Expense approval' : 'Activity approval'}
+                        </p>
+                      </div>
+                    )}
                     <div>
                       <p className="text-sm text-gray-500">Business Unit</p>
                       <p className="font-medium text-gray-900 mt-0.5">
                         {memo.business_unit_name || (memo.business_unit ? `Unit #${memo.business_unit}` : '—')}
                       </p>
                     </div>
+                    {memoType === 'expense' && memo.related_trip && (
+                      <div>
+                        <p className="text-sm text-gray-500">Related trip</p>
+                        <p className="font-medium text-gray-900 mt-0.5">{memo.related_trip}</p>
+                      </div>
+                    )}
+                    {memoType === 'activity' && (
+                      <>
+                        <div>
+                          <p className="text-sm text-gray-500">Activity</p>
+                          <p className="font-medium text-gray-900 mt-0.5">{memo.activity_title || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-sm text-gray-500">Expected start</p>
+                          <p className="font-medium text-gray-900 mt-0.5">{memo.expected_start_date ? formatDate(memo.expected_start_date) : '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-sm text-gray-500">Estimated cost</p>
+                          <p className="font-medium text-gray-900 mt-0.5">{formatCurrency(Number(memo.estimated_cost) || 0)}</p>
+                        </div>
+                        {memo.activity_description && (
+                          <div className="sm:col-span-2">
+                            <p className="text-sm text-gray-500">What will be done</p>
+                            <p className="font-medium text-gray-900 mt-0.5 whitespace-pre-line">{memo.activity_description}</p>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {memo.justification && memoType !== 'procurement' && (
+                      <div className="sm:col-span-2">
+                        <p className="text-sm text-gray-500">Justification</p>
+                        <p className="font-medium text-gray-900 mt-0.5 whitespace-pre-line">{memo.justification}</p>
+                      </div>
+                    )}
                     {memo.description && (
                       <div className="sm:col-span-2">
                         <p className="text-sm text-gray-500">Description</p>
@@ -461,6 +514,56 @@ export default function MemoDetailPage() {
                 </CardContent>
               </Card>
 
+              {memoType === 'expense' && (
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardTitle>Expense Lines</CardTitle>
+                      <span className="text-sm text-gray-500">{memo.expense_lines?.length || 0} lines</span>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {memo.expense_lines && memo.expense_lines.length > 0 ? (
+                      <>
+                        <div className="overflow-x-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>#</TableHead>
+                                <TableHead>Expense type</TableHead>
+                                <TableHead>Description</TableHead>
+                                <TableHead>Receipt #</TableHead>
+                                <TableHead className="text-right">Amount</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {memo.expense_lines.map((line, index) => (
+                                <TableRow key={line.id || index}>
+                                  <TableCell className="text-gray-500">{index + 1}</TableCell>
+                                  <TableCell className="font-medium">{line.expense_type_name || '—'}</TableCell>
+                                  <TableCell>{line.description || '—'}</TableCell>
+                                  <TableCell className="text-gray-500">{line.receipt_number || '—'}</TableCell>
+                                  <TableCell className="text-right font-semibold">{formatCurrency(Number(line.amount) || 0)}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                        <div className="flex justify-end mt-4 pt-4 border-t">
+                          <div className="text-right">
+                            <span className="text-sm text-gray-500 mr-3">Total</span>
+                            <span className="text-2xl font-bold text-[#780E20]">{formatCurrency(memo.total_amount)}</span>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-center py-8 text-gray-500"><p>No expense lines.</p></div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
+              {memoType === 'procurement' && (
               <Card>
                 <CardHeader>
                   <div className="flex items-center justify-between">
@@ -525,6 +628,7 @@ export default function MemoDetailPage() {
                   )}
                 </CardContent>
               </Card>
+              )}
 
               <MemoInvoicesCard attachments={memo.attachments} />
             </div>
