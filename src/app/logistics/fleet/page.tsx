@@ -67,13 +67,13 @@ export default function FleetManagementPage() {
   // Fetch one page of vehicles — searched and paged on the server
   const { data: vehiclesData, isLoading, isError, error } = useQuery({
     queryKey: ['vehicles', 'page', page, search],
-    queryFn: () => logisticsApi.getVehicles({ page, page_size: PAGE_SIZE, search: search || undefined }),
+    queryFn: () => logisticsApi.getVehicles({ page, page_size: PAGE_SIZE, search: search || undefined, haulage: 1 }),
   })
 
   // Fleet-wide stats cover every truck, not just the page on screen
   const { data: allVehicles } = useQuery({
     queryKey: ['vehicles', 'all'],
-    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/'),
+    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/', { haulage: 1 }),
   })
 
   // Create mutation

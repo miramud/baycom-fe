@@ -46,7 +46,7 @@ export default function VehicleMaintenancePage() {
 
   const { data: trucksData } = useQuery({
     queryKey: ['vehicles', 'for-maintenance'],
-    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/'),
+    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/', { haulage: 1 }),
   })
   const trucks = trucksData || []
 

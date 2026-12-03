@@ -153,19 +153,6 @@ const TARGET_OPERATIONS = [
   { value: 'administration', label: 'Administration' },
 ]
 
-const BUSINESS_UNITS = [
-  { value: 'logistics', label: 'Logistics' },
-  { value: 'ago_peddling', label: 'AGO Peddling' },
-  { value: 'pms_peddling', label: 'PMS Peddling' },
-  { value: 'dpk_peddling', label: 'DPK Peddling' },
-  { value: 'lpg_peddling', label: 'LPG Peddling' },
-  { value: 'ago_trading', label: 'AGO Trading' },
-  { value: 'pms_trading', label: 'PMS Trading' },
-  { value: 'dpk_trading', label: 'DPK Trading' },
-  { value: 'lpg_trading', label: 'LPG Trading' },
-  { value: 'lubricant_trading', label: 'Lubricant Trading' },
-  { value: 'administration', label: 'Administration' },
-]
 
 const PRODUCT_TYPES = [
   { value: 'ago', label: 'AGO (Diesel)' },
@@ -297,35 +284,14 @@ function CreateMemoForm() {
   const createMutation = useApiCreate('memos/', 'memos')
 
   // Filter business units based on user's accessible business units
+  // Expense and activity memos belong to a real unit (sent by id): the user's own units, or every
+  // unit for company-wide users (admin, MD, COO, accounts)
+  const wholeCompany = !!user?.has_all_unit_access || ['admin', 'managing_director', 'coo', 'accountant'].includes((user as any)?.role)
+  const { data: allUnitsData } = useApiList<{ id: number; name: string }>('business-units-select', 'business-units/', { page_size: 200 })
   const availableBusinessUnits = useMemo(() => {
-    // If user has all unit access, show all business units
-    if (user?.has_all_unit_access) {
-      return BUSINESS_UNITS
-    }
-
-    // If user has no accessible business units, show none
-    if (!user?.accessible_business_units_details || user.accessible_business_units_details.length === 0) {
-      return []
-    }
-
-    // Filter based on user's accessible business unit codes/names
-    const userBUCodes = user.accessible_business_units_details.map(bu => bu.code.toLowerCase())
-    const userBUNames = user.accessible_business_units_details.map(bu => bu.name.toLowerCase())
-
-    return BUSINESS_UNITS.filter(bu => {
-      const buValue = bu.value.toLowerCase()
-      const buLabel = bu.label.toLowerCase()
-
-      // Check if business unit matches any user's accessible units
-      return userBUCodes.some(code =>
-        buValue.includes(code) || code.includes(buValue) ||
-        buLabel.includes(code) || code.includes(buLabel)
-      ) || userBUNames.some(name =>
-        buValue.includes(name) || name.includes(buValue) ||
-        buLabel.includes(name) || name.includes(buLabel)
-      )
-    })
-  }, [user?.accessible_business_units_details, user?.has_all_unit_access])
+    const units = wholeCompany ? (allUnitsData?.results ?? []) : (user?.accessible_business_units_details ?? [])
+    return units.map(u => ({ value: String(u.id), label: u.name }))
+  }, [wholeCompany, allUnitsData, user?.accessible_business_units_details])
   const createSupplierMutation = useApiCreate<any>('suppliers/', 'suppliers')
   const createItemMutation = useApiCreate<any>('items/', 'items')
   const createProductMutation = useApiCreate<any>('products/', 'products')
@@ -355,7 +321,7 @@ function CreateMemoForm() {
 
         // Load type-specific fields
         if (memo?.memo_type === 'expense') {
-          setBusinessUnit(memo?.business_unit || '')
+          setBusinessUnit(memo?.business_unit ? String(memo.business_unit) : '')
           setRelatedTrip(memo?.related_trip || '')
           setExpenseJustification(memo?.justification || '')
           if (Array.isArray(memo?.expense_lines) && memo.expense_lines.length > 0) {
@@ -371,7 +337,7 @@ function CreateMemoForm() {
           setActivityDescription(memo?.activity_description || '')
           setEstimatedCost(String(memo?.estimated_cost || ''))
           setActivityJustification(memo?.justification || '')
-          setActivityBusinessUnit(memo?.business_unit || '')
+          setActivityBusinessUnit(memo?.business_unit ? String(memo.business_unit) : '')
           setExpectedStartDate(memo?.expected_start_date || '')
         }
 
@@ -1484,7 +1450,7 @@ function CreateMemoForm() {
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-500">Business Unit</span>
                         <span className="font-medium text-right">
-                          {businessUnit ? BUSINESS_UNITS.find(bu => bu.value === businessUnit)?.label || '-' : '-'}
+                          {businessUnit ? availableBusinessUnits.find(bu => bu.value === businessUnit)?.label || '-' : '-'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
@@ -1505,7 +1471,7 @@ function CreateMemoForm() {
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-500">Business Unit</span>
                         <span className="font-medium text-right">
-                          {activityBusinessUnit ? BUSINESS_UNITS.find(bu => bu.value === activityBusinessUnit)?.label || '-' : '-'}
+                          {activityBusinessUnit ? availableBusinessUnits.find(bu => bu.value === activityBusinessUnit)?.label || '-' : '-'}
                         </span>
                       </div>
                       {expectedStartDate && (

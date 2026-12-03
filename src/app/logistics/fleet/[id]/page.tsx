@@ -24,7 +24,8 @@ import {
   Download,
   Plus,
 } from 'lucide-react'
-import { logisticsApi, VehicleLedgerEntry, VehicleMaintenance } from '@/lib/logistics-api'
+import { logisticsApi, VehicleLedgerEntry, VehicleMaintenance, Trip } from '@/lib/logistics-api'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 
 interface TruckDetails {
   id: number
@@ -64,74 +65,6 @@ interface MonthlyData {
   profit: number
 }
 
-// Mock data
-const mockTruck: TruckDetails = {
-  id: 1,
-  registration_number: 'ABC-123-XY',
-  truck_type: 'Tanker 45KL',
-  capacity_liters: 45000,
-  purchase_price: 25000000,
-  purchase_date: '2023-01-15',
-  total_trips: 48,
-  total_revenue: 15200000,
-  total_expenses: 6700000,
-  total_earnings: 8500000,
-  roi_percentage: 34.0,
-  is_active: true,
-}
-
-const mockTrips: TripHistory[] = [
-  {
-    id: 1,
-    trip_number: 'TRP-2024-001',
-    route: 'Lagos → Taraba',
-    origin: 'Lagos',
-    destination: 'Taraba',
-    product: 'AGO',
-    volume: 45000,
-    revenue: 855000,
-    expenses: 320000,
-    profit: 535000,
-    trip_date: '2024-04-15',
-    status: 'completed',
-  },
-  {
-    id: 2,
-    trip_number: 'TRP-2024-010',
-    route: 'Lagos → Abuja',
-    origin: 'Lagos',
-    destination: 'Abuja',
-    product: 'PMS',
-    volume: 45000,
-    revenue: 720000,
-    expenses: 280000,
-    profit: 440000,
-    trip_date: '2024-04-10',
-    status: 'completed',
-  },
-  {
-    id: 3,
-    trip_number: 'TRP-2024-005',
-    route: 'Port Harcourt → Kano',
-    origin: 'Port Harcourt',
-    destination: 'Kano',
-    product: 'LPG',
-    volume: 45000,
-    revenue: 810000,
-    expenses: 350000,
-    profit: 460000,
-    trip_date: '2024-04-05',
-    status: 'completed',
-  },
-]
-
-const mockMonthlyData: MonthlyData[] = [
-  { month: 'Jan 2024', trips: 8, revenue: 2400000, expenses: 1100000, profit: 1300000 },
-  { month: 'Feb 2024', trips: 7, revenue: 2100000, expenses: 950000, profit: 1150000 },
-  { month: 'Mar 2024', trips: 9, revenue: 2700000, expenses: 1200000, profit: 1500000 },
-  { month: 'Apr 2024', trips: 10, revenue: 3000000, expenses: 1300000, profit: 1700000 },
-]
-
 export default function TruckBookPage() {
   const params = useParams()
   const router = useRouter()
@@ -146,8 +79,59 @@ export default function TruckBookPage() {
     date: new Date().toISOString().split('T')[0],
   })
 
-  // Mock truck data - would fetch based on params.id
-  const truck = mockTruck
+  const vehicleId = Number(params.id)
+  const { data: vehicle, isLoading: isLoadingTruck } = useQuery({
+    queryKey: ['vehicle', vehicleId],
+    queryFn: () => logisticsApi.getVehicle(vehicleId),
+    enabled: !!vehicleId,
+  })
+  const truck: TruckDetails = {
+    id: vehicleId,
+    registration_number: vehicle?.registration_number || (isLoadingTruck ? '…' : 'Truck not found'),
+    truck_type: vehicle?.truck_type || '',
+    capacity_liters: Number(vehicle?.capacity_liters) || 0,
+    purchase_price: Number(vehicle?.purchase_price) || 0,
+    purchase_date: vehicle?.purchase_date || '',
+    total_trips: vehicle?.total_trips || 0,
+    total_revenue: Number(vehicle?.total_revenue) || 0,
+    total_expenses: Number(vehicle?.total_expenses) || 0,
+    total_earnings: Number(vehicle?.total_earnings) || 0,
+    roi_percentage: vehicle?.roi_percentage || 0,
+    is_active: vehicle?.is_active ?? true,
+  }
+
+  // This truck's trips and month-by-month results
+  const { data: tripRows } = useQuery({
+    queryKey: ['trips', 'vehicle', vehicleId],
+    queryFn: () => fetchAllPages<Trip>('logistics/trips/', { vehicle: vehicleId, ordering: '-trip_date' }),
+    enabled: !!vehicleId,
+  })
+  const trips: TripHistory[] = (tripRows || []).map(t => ({
+    id: t.id,
+    trip_number: t.trip_number,
+    route: `${t.origin_state || t.origin} → ${t.destination_state || t.destination}`,
+    origin: t.origin_state || t.origin,
+    destination: t.destination_state || t.destination,
+    product: t.product_name || t.product_code || '—',
+    volume: Number(t.volume_liters) || 0,
+    revenue: Number(t.total_revenue) || 0,
+    expenses: Number(t.total_expenses) || 0,
+    profit: Number(t.net_profit) || 0,
+    trip_date: t.trip_date || '',
+    status: t.status,
+  }))
+  const { data: monthlyRows } = useQuery({
+    queryKey: ['logistics-monthly', 'vehicle', vehicleId],
+    queryFn: () => logisticsApi.getMonthlyPL({ vehicle: vehicleId }),
+    enabled: !!vehicleId,
+  })
+  const monthlyData: MonthlyData[] = (monthlyRows || []).map(m => ({
+    month: m.month,
+    trips: m.total_trips,
+    revenue: Number(m.total_revenue) || 0,
+    expenses: Number(m.total_expenses) || 0,
+    profit: Number(m.net_profit) || 0,
+  }))
 
   // Fetch ledger data — one page at a time, newest first; balances are run server-side
   const LEDGER_PAGE_SIZE = 50
@@ -215,7 +199,7 @@ export default function TruckBookPage() {
     }
   }
 
-  const recoveryPercentage = (truck.total_earnings / truck.purchase_price) * 100
+  const recoveryPercentage = truck.purchase_price ? (truck.total_earnings / truck.purchase_price) * 100 : 0
   const maxRecovery = Math.min(recoveryPercentage, 100)
 
   return (
@@ -253,7 +237,7 @@ export default function TruckBookPage() {
                 <p className="text-xs font-medium text-slate-600 mb-2">Purchase Price</p>
                 <p className="text-2xl font-bold text-slate-900">{formatCurrency(truck.purchase_price)}</p>
                 <p className="text-xs text-slate-500 mt-1">
-                  {new Date(truck.purchase_date).toLocaleDateString('en-GB')}
+                  {truck.purchase_date ? new Date(truck.purchase_date).toLocaleDateString('en-GB') : 'No purchase date'}
                 </p>
               </div>
               <div>
@@ -309,7 +293,7 @@ export default function TruckBookPage() {
                 <div>
                   <p className="text-xs text-slate-600">Avg Profit/Trip</p>
                   <p className="text-lg font-bold text-green-600">
-                    {formatCurrency(truck.total_earnings / truck.total_trips)}
+                    {formatCurrency(truck.total_trips ? truck.total_earnings / truck.total_trips : 0)}
                   </p>
                 </div>
               </div>
@@ -337,7 +321,7 @@ export default function TruckBookPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Trip History ({mockTrips.length})
+            Trip History ({trips.length})
           </button>
           <button
             onClick={() => setTab('monthly')}
@@ -465,7 +449,7 @@ export default function TruckBookPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {mockTrips.map((trip) => (
+                  {trips.map((trip) => (
                     <TableRow key={trip.id}>
                       <TableCell className="font-medium">{trip.trip_number}</TableCell>
                       <TableCell>
@@ -522,7 +506,7 @@ export default function TruckBookPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {mockMonthlyData.map((data, idx) => {
+                  {monthlyData.map((data, idx) => {
                     const margin = ((data.profit / data.revenue) * 100).toFixed(1)
                     return (
                       <TableRow key={idx}>
@@ -558,25 +542,25 @@ export default function TruckBookPage() {
                   <div>
                     <p className="text-xs text-slate-600">Total Trips</p>
                     <p className="text-lg font-bold text-slate-900">
-                      {mockMonthlyData.reduce((sum, d) => sum + d.trips, 0)}
+                      {monthlyData.reduce((sum, d) => sum + d.trips, 0)}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-slate-600">Total Revenue</p>
                     <p className="text-lg font-bold text-slate-900">
-                      {formatCurrency(mockMonthlyData.reduce((sum, d) => sum + d.revenue, 0))}
+                      {formatCurrency(monthlyData.reduce((sum, d) => sum + d.revenue, 0))}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-slate-600">Total Expenses</p>
                     <p className="text-lg font-bold text-red-600">
-                      {formatCurrency(mockMonthlyData.reduce((sum, d) => sum + d.expenses, 0))}
+                      {formatCurrency(monthlyData.reduce((sum, d) => sum + d.expenses, 0))}
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-slate-600">Total Profit</p>
                     <p className="text-lg font-bold text-green-600">
-                      {formatCurrency(mockMonthlyData.reduce((sum, d) => sum + d.profit, 0))}
+                      {formatCurrency(monthlyData.reduce((sum, d) => sum + d.profit, 0))}
                     </p>
                   </div>
                 </div>

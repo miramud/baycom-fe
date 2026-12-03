@@ -794,6 +794,9 @@ const filterNavigationSections = (
   const activities = new Set((userBusinessUnits || []).map((bu: any) => bu.activity_type).filter(Boolean))
   const unitIds = new Set((userBusinessUnits || []).map((bu) => bu.id))
   return sections
+    // A section may name the roles that see it at all (HR & Admin: admin, COO, MD)
+    .filter((section: { title: string; items: NavItem[]; roles?: UserRole[] }) =>
+      !section.roles || section.roles.includes(userRole as UserRole))
     .filter((section: { title: string; items: NavItem[] }) =>
       hasBusinessUnitAccess(section.title, userBusinessUnits, hasAllAccess, userRole)
     )

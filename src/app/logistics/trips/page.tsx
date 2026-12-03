@@ -52,7 +52,7 @@ const emptyForm = {
   vehicle: '',
   driver: '',
   product: '',
-  business_entity: 'AYM-SHAFA' as 'BAYSCOM' | 'AYM-SHAFA',
+  business_entity: '' as '' | 'BAYSCOM' | 'AYM-SHAFA',
   origin_state: '',
   destination_state: '',
   volume_liters: 0,
@@ -108,7 +108,7 @@ export default function TripManagementPage() {
   // Fetch vehicles for the dropdown
   const { data: vehiclesData } = useQuery({
     queryKey: ['vehicles', 'options'],
-    queryFn: () => fetchAllAsPage<Vehicle>('logistics/vehicles/'),
+    queryFn: () => fetchAllAsPage<Vehicle>('logistics/vehicles/', { haulage: 1 }),
   })
 
   // Drivers and products for the trip form
@@ -273,6 +273,7 @@ export default function TripManagementPage() {
 
   const handleSubmit = () => {
     const missing = [
+      !form.business_entity && 'company',
       !form.vehicle && 'truck',
       !form.driver && 'driver',
       !form.product && 'product',
@@ -1045,7 +1046,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                     <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-slate-500 mt-1">Who the trip was hauled for</p>
+                <p className="text-xs text-slate-500 mt-1">Bayscom when Bayscom uses the truck, AYM-Shafa when they do</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
