@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { isFuelProduct } from '@/lib/fuel'
 import { useParams } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Papa from 'papaparse'
@@ -66,12 +67,12 @@ export default function PumpReadingsPage() {
     queryKey: ['products', 'all'],
     queryFn: () => fetchAllAsPage<Product>('products/'),
   })
-  const product = productsData?.results?.find(p => p.code?.toUpperCase() === fuelUpper)
+  const product = productsData?.results?.find(p => isFuelProduct(p, fuelUpper))
 
   const { data: pumpsData } = useQuery({
-    queryKey: ['pumps', station?.id, fuelUpper],
-    queryFn: () => stationApi.getPumps({ station: station!.id, product__code: fuelUpper, page_size: 100 }),
-    enabled: !!station,
+    queryKey: ['pumps', station?.id, product?.id],
+    queryFn: () => stationApi.getPumps({ station: station!.id, product: product!.id, page_size: 100 }),
+    enabled: !!station && !!product,
   })
   const pumps = useMemo(
     () => [...(pumpsData?.results ?? [])].sort((a, b) => a.pump_number.localeCompare(b.pump_number)),
@@ -410,8 +411,8 @@ export default function PumpReadingsPage() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>{editing ? 'Edit reading' : 'Record reading'}</DialogTitle></DialogHeader>
-          <form onSubmit={e => { e.preventDefault(); save.mutate(form) }} className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
+          <form onSubmit={e => { e.preventDefault(); save.mutate(form) }} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 px-7 pb-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Pump</label>
                 <Select value={form.pump_number}
@@ -458,7 +459,7 @@ export default function PumpReadingsPage() {
       <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Bulk upload readings</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2 text-sm">
+          <div className="space-y-4 px-7 pb-4 text-sm">
             <p className="text-gray-600">CSV columns: <code>date, pump_number, opening_meter, closing_meter, unit_price</code>.
               Pump numbers must be this station&apos;s ({pumpNumbers.join(', ') || 'none yet'}).</p>
             <Button variant="outline" size="sm" onClick={downloadTemplate}><Download className="w-4 h-4 mr-2" />Template</Button>

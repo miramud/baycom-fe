@@ -408,7 +408,7 @@ export default function PumpManagementPage() {
             <DialogTitle>{selectedPump ? 'Edit Pump' : 'Create New Pump'}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSubmit}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 px-7 py-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Pump Number *</label>
                 <Input
@@ -506,7 +506,7 @@ export default function PumpManagementPage() {
               Delete Pump
             </DialogTitle>
           </DialogHeader>
-          <div className="py-4">
+          <div className="px-7 py-4">
             <p className="text-gray-700">
               Are you sure you want to delete <strong>{pumpToDelete?.pump_number}</strong>? This action cannot be undone.
             </p>

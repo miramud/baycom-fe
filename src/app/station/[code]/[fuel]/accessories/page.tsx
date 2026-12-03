@@ -279,7 +279,7 @@ export default function AccessoriesPage() {
       <Dialog open={!!moveFor} onOpenChange={o => !o && setMoveFor(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{moveFor?.label}</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
+          <div className="grid grid-cols-2 gap-4 px-7 pb-4">
             <div className="col-span-2">
               <label className="block text-sm font-medium mb-1">What happened</label>
               <Select value={move.type} onValueChange={v => setMove({ ...move, type: v as any, price: v === 'sale' ? moveFor!.unit_price : (moveFor!.cost_price ?? moveFor!.unit_price) })}>
@@ -307,7 +307,7 @@ export default function AccessoriesPage() {
       <Dialog open={itemOpen} onOpenChange={setItemOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Add accessory</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
+          <div className="grid grid-cols-2 gap-4 px-7 pb-4">
             <div className="col-span-2"><label className="block text-sm font-medium mb-1">Type</label>
               <Select value={item.item_type} onValueChange={v => setItem({ ...item, item_type: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
