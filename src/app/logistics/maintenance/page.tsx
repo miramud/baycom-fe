@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { logisticsApi, VehicleMaintenance } from '@/lib/logistics-api'
+import { logisticsApi, VehicleMaintenance, Vehicle } from '@/lib/logistics-api'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -43,6 +44,12 @@ export default function VehicleMaintenancePage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
+  const { data: trucksData } = useQuery({
+    queryKey: ['vehicles', 'for-maintenance'],
+    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/'),
+  })
+  const trucks = trucksData || []
+
   // Fetch maintenance records
   const { data: maintenanceData, isLoading } = useQuery({
     queryKey: ['vehicle-maintenance', searchTerm],
@@ -60,7 +67,7 @@ export default function VehicleMaintenancePage() {
       resetForm()
     },
     onError: (error: any) => {
-      addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to create maintenance record' })
+      addToast({ type: 'error', title: 'Error', message: error?.detail || error?.message || 'Failed to create maintenance record' })
     },
   })
 
@@ -178,15 +185,22 @@ export default function VehicleMaintenancePage() {
               <DialogHeader>
                 <DialogTitle>{editingMaintenance ? 'Edit Maintenance' : 'Record Maintenance'}</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="space-y-4 px-7 py-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label>Vehicle ID *</Label>
-                    <Input
-                      placeholder="Enter vehicle ID"
-                      value={maintenanceForm.vehicle}
-                      onChange={(e) => setMaintenanceForm({ ...maintenanceForm, vehicle: e.target.value })}
-                    />
+                    <Label>Truck *</Label>
+                    <Select value={maintenanceForm.vehicle} onValueChange={(value) => setMaintenanceForm({ ...maintenanceForm, vehicle: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Choose truck" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {trucks.length === 0 ? (
+                          <div className="p-2 text-xs text-slate-500">No trucks yet. Add one under Fleet Management.</div>
+                        ) : trucks.map(v => (
+                          <SelectItem key={v.id} value={v.id.toString()}>{v.registration_number} · {v.truck_type}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div>
                     <Label>Maintenance Type *</Label>

@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { logisticsApi, TripExpense } from '@/lib/logistics-api'
+import { logisticsApi, TripExpense, Trip } from '@/lib/logistics-api'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -41,6 +42,13 @@ export default function TripExpensesPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
+  // Trips an expense can belong to (newest first; cancelled ones left out)
+  const { data: tripsData } = useQuery({
+    queryKey: ['trips', 'for-expenses'],
+    queryFn: () => fetchAllPages<Trip>('logistics/trips/', { ordering: '-trip_date' }),
+  })
+  const tripsList = (tripsData || []).filter(t => t.status !== 'cancelled')
+
   // Fetch expenses
   const { data: expensesData, isLoading } = useQuery({
     queryKey: ['trip-expenses', searchTerm],
@@ -58,7 +66,7 @@ export default function TripExpensesPage() {
       resetForm()
     },
     onError: (error: any) => {
-      addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to record expense' })
+      addToast({ type: 'error', title: 'Error', message: error?.detail || error?.message || 'Failed to record expense' })
     },
   })
 
@@ -176,15 +184,24 @@ export default function TripExpensesPage() {
               <DialogHeader>
                 <DialogTitle>{editingExpense ? 'Edit Expense' : 'Record New Expense'}</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="space-y-4 px-7 py-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label>Trip Number *</Label>
-                    <Input
-                      placeholder="Enter trip number or ID"
-                      value={expenseForm.trip}
-                      onChange={(e) => setExpenseForm({ ...expenseForm, trip: e.target.value })}
-                    />
+                    <Label>Trip *</Label>
+                    <Select value={expenseForm.trip} onValueChange={(value) => setExpenseForm({ ...expenseForm, trip: value })}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Choose trip" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {tripsList.length === 0 ? (
+                          <div className="p-2 text-xs text-slate-500">No trips yet. Create one under Trip Management.</div>
+                        ) : tripsList.map(t => (
+                          <SelectItem key={t.id} value={t.id.toString()}>
+                            {t.trip_number} · {t.vehicle_registration} · {t.origin_state || t.origin} → {t.destination_state || t.destination}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div>
                     <Label>Expense Type *</Label>

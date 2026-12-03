@@ -724,6 +724,9 @@ const hasBusinessUnitAccess = (
   // Admin roles bypass business unit restrictions entirely
   if (ADMIN_ROLES.includes(userRole as UserRole)) return true
 
+  // The fleet manager runs logistics for the whole company, not one sales unit
+  if (sectionTitle === 'LOGISTICS' && userRole === 'fleet_manager') return true
+
   // If no business units assigned, deny access to business unit sections and procurement
   if (!userBusinessUnits || userBusinessUnits.length === 0) {
     // Only allow non-business-unit sections

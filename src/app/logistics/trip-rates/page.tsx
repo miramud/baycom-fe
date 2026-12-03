@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { logisticsApi, TripRate } from '@/lib/logistics-api'
+import { fetchAllAsPage } from '@/lib/fetchAllPages'
+import type { Product } from '@/types'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -58,6 +60,13 @@ export default function TripRatesPage() {
   const [importPreview, setImportPreview] = useState<any[]>([])
   const [importFile, setImportFile] = useState<File | null>(null)
 
+  // The real products: a rate is for one of them
+  const { data: productsData } = useQuery({
+    queryKey: ['products-list', 'all'],
+    queryFn: () => fetchAllAsPage<Product>('products/'),
+  })
+  const productsList = productsData?.results || []
+
   // Fetch trip rates
   const { data: ratesData, isLoading, isError, error } = useQuery({
     queryKey: ['tripRates'],
@@ -78,7 +87,7 @@ export default function TripRatesPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to create rate. Please try again.',
+        message: error?.detail || error?.message || 'Failed to create rate. Please try again.',
       })
     },
   })
@@ -98,7 +107,7 @@ export default function TripRatesPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to update rate. Please try again.',
+        message: error?.detail || error?.message || 'Failed to update rate. Please try again.',
       })
     },
   })
@@ -116,7 +125,7 @@ export default function TripRatesPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to delete rate. Please try again.',
+        message: error?.detail || error?.message || 'Failed to delete rate. Please try again.',
       })
     },
   })
@@ -127,7 +136,7 @@ export default function TripRatesPage() {
   const rates = ratesList.filter(r =>
     r.origin_state.toLowerCase().includes(search.toLowerCase()) ||
     r.destination_state.toLowerCase().includes(search.toLowerCase()) ||
-    r.product_code.toLowerCase().includes(search.toLowerCase())
+    (r.product_name || r.product_code || '').toLowerCase().includes(search.toLowerCase())
   )
 
   const activeRates = rates.filter(r => r.is_active).length
@@ -256,7 +265,7 @@ export default function TripRatesPage() {
       addToast({
         type: 'error',
         title: 'Import Failed',
-        message: error.message || 'Failed to import some rates. Please try again.'
+        message: error?.detail || error?.message || 'Failed to import some rates. Please try again.'
       })
     }
   }
@@ -447,7 +456,7 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary" className="bg-blue-100 text-blue-700">
-                          {rate.product_code}
+                          {rate.product_name || rate.product_code}
                         </Badge>
                       </TableCell>
                       <TableCell className="font-bold text-[#780E20]">
@@ -542,9 +551,11 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                     <SelectValue placeholder="Select product" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="1">AGO (Automotive Gas Oil)</SelectItem>
-                    <SelectItem value="2">PMS (Premium Motor Spirit)</SelectItem>
-                    <SelectItem value="3">LPG (Liquefied Petroleum Gas)</SelectItem>
+                    {productsList.length === 0 ? (
+                      <div className="p-2 text-xs text-slate-500">No products yet. HQ adds them under Products.</div>
+                    ) : productsList.map(p => (
+                      <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -603,7 +614,7 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                 <span className="font-semibold">
                   {deletingRate?.origin_state} → {deletingRate?.destination_state}
                 </span>{' '}
-                ({deletingRate?.product_code})?
+                ({deletingRate?.product_name || deletingRate?.product_code})?
                 This action cannot be undone.
               </p>
             </div>

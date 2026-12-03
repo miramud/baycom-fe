@@ -135,7 +135,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to create trip. Please try again.',
+        message: error?.detail || error?.message || 'Failed to create trip. Please try again.',
       })
     },
   })
@@ -155,7 +155,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to update trip. Please try again.',
+        message: error?.detail || error?.message || 'Failed to update trip. Please try again.',
       })
     },
   })
@@ -173,7 +173,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to delete trip. Please try again.',
+        message: error?.detail || error?.message || 'Failed to delete trip. Please try again.',
       })
     },
   })
@@ -190,7 +190,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to update trip status. Please try again.',
+        message: error?.detail || error?.message || 'Failed to update trip status. Please try again.',
       })
     },
   })
@@ -896,7 +896,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary" className="bg-blue-100 text-blue-700">
-                          {trip.product_code}
+                          {trip.product_name || trip.product_code}
                         </Badge>
                       </TableCell>
                       <TableCell>{parseFloat(trip.volume_liters).toLocaleString()}L</TableCell>
@@ -1139,7 +1139,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                     </SelectTrigger>
                     <SelectContent>
                       {driversList.length === 0 ? (
-                        <div className="p-2 text-xs text-slate-500">No drivers found. Add one under Fleet first.</div>
+                        <div className="p-2 text-xs text-slate-500">No drivers yet. Add one on the Fleet Management page.</div>
                       ) : (
                         driversList.map((driver) => (
                           <SelectItem key={driver.id} value={driver.id.toString()}>

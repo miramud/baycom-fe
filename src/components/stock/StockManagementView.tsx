@@ -1487,7 +1487,7 @@ function VehicleFormDialog({
 
 // ── Drivers tab ──────────────────────────────────────────────────────────────
 
-function DriversTab({ accent }: { accent: string }) {
+export function DriversTab({ accent }: { accent: string }) {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Driver | null>(null)
   const [page, setPage] = useState(1)
