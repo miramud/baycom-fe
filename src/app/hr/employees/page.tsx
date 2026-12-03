@@ -274,7 +274,7 @@ export default function EmployeesPage() {
                   </TableHeader>
                   <TableBody>
                     {paginatedRecords.map((record) => (
-                      <TableRow key={record.userId} className={!record.hasEmployeeRecord ? 'bg-amber-50/30' : ''}>
+                      <TableRow key={record.employee ? `e${record.employee.id}` : `u${record.userId}`} className={!record.hasEmployeeRecord ? 'bg-amber-50/30' : ''}>
                         <TableCell className="font-medium">
                           {record.firstName} {record.lastName}
                           {!record.hasEmployeeRecord && (
