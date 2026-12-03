@@ -1,5 +1,7 @@
 'use client'
 
+import { useToast } from '@/components/ui/Toast'
+import { openAuthenticatedFile } from '@/lib/openAuthenticatedFile'
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -63,6 +65,7 @@ const PAGE_SIZE = 10
 // ── Page Component ───────────────────────────────────────────────────────────
 
 export default function PurchaseOrdersPage() {
+  const { addToast } = useToast()
   const router = useRouter()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -97,7 +100,7 @@ export default function PurchaseOrdersPage() {
   }
 
   const handleDownloadPdf = (id: number) => {
-    window.open(`http://127.0.0.1:8000/api/v1/purchase-orders/${id}/download-pdf/`)
+    openAuthenticatedFile(`purchase-orders/${id}/download-pdf/`).catch((e: Error) => addToast({ type: 'error', title: 'PDF', message: e.message }))
   }
 
   return (

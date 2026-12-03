@@ -1,5 +1,6 @@
 'use client'
 
+import { openAuthenticatedFile } from '@/lib/openAuthenticatedFile'
 import { useAuthStore } from '@/store/authStore'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -106,13 +107,9 @@ export default function PayrollDetailPage() {
   const payslipByLine = new Map<number, { id: number; payslip_number: string }>(
     ((payslipsData as any)?.results ?? []).map((p: any) => [p.payroll_line, p]))
   const refetch = () => { refetchPayroll(); refetchPayslips() }
-  const openPayslip = async (payslipId: number) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-    const base = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
-    const r = await fetch(`${base}/hr/payslips/${payslipId}/download/`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-    if (!r.ok) { addToast({ type: 'error', title: 'Payslip', message: 'Could not open the payslip.' }); return }
-    window.open(URL.createObjectURL(await r.blob()), '_blank')
-  }
+  const openPayslip = (payslipId: number) =>
+    openAuthenticatedFile(`hr/payslips/${payslipId}/download/`)
+      .catch((e: Error) => addToast({ type: 'error', title: 'Payslip', message: e.message }))
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, { color: string; label: string }> = {
@@ -330,7 +327,7 @@ export default function PayrollDetailPage() {
                       Reject
                     </Button>
                     {/* a second person approves: not the one who prepared it */}
-                    {payroll.created_by !== me?.id ? (
+                    {payroll.created_by !== me?.id && ['admin', 'coo', 'managing_director'].includes(me?.role) ? (
                       <Button
                         onClick={() => setApproveDialogOpen(true)}
                         disabled={actionLoading}
@@ -339,7 +336,7 @@ export default function PayrollDetailPage() {
                         Approve
                       </Button>
                     ) : (
-                      <span className="self-center text-xs text-slate-500">Waiting for another person to approve</span>
+                      <span className="self-center text-xs text-slate-500">Waiting for management (MD, COO or admin) to approve</span>
                     )}
                   </>
                 )}

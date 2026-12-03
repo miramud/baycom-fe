@@ -1,5 +1,6 @@
 'use client'
 
+import { openAuthenticatedFile } from '@/lib/openAuthenticatedFile'
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -122,9 +123,8 @@ export default function ProcurementMemosPage() {
   }
 
   const handleDownloadPdf = (memoId: number) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-    const url = `${API_BASE_URL}/memos/${memoId}/download-pdf/`
-    window.open(url, '_blank')
+    openAuthenticatedFile(`memos/${memoId}/download-pdf/`)
+      .catch((e: Error) => addToast({ type: 'error', title: 'PDF', message: e.message }))
   }
 
   return (

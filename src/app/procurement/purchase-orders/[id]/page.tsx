@@ -1,5 +1,6 @@
 'use client'
 
+import { openAuthenticatedFile } from '@/lib/openAuthenticatedFile'
 import { useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
@@ -242,7 +243,7 @@ export default function PurchaseOrderDetailPage() {
   }
 
   const handleDownloadPdf = () => {
-    window.open(`http://127.0.0.1:8000/api/v1/purchase-orders/${poId}/download-pdf/`)
+    openAuthenticatedFile(`purchase-orders/${poId}/download-pdf/`).catch((e: Error) => addToast({ type: 'error', title: 'PDF', message: e.message }))
   }
 
   // ── Receive Delivery ─────────────────────────────────────────────────────
