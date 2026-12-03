@@ -98,6 +98,8 @@ interface SaleEntryItem {
 }
 
 interface DailyActivityRecord {
+  /** A station's accessories sold that day (cash, banked with the day). */
+  accessory_sales?: string
   id: number
   activity_type: string
   date: string
@@ -666,6 +668,12 @@ Reason:`)?.trim()
                   <div>
                     <p className="font-semibold text-gray-900">Sales come from the pumps</p>
                     <p className="text-sm text-gray-600">Walk-in customers are served at the pumps. Record each pump&apos;s opening and closing meter; the reading becomes the day&apos;s cash sale below.</p>
+                    {Number(todayActivity?.accessory_sales || 0) > 0 && (
+                      <p className="text-sm text-gray-700 mt-1">
+                        Accessories sold today: <span className="font-semibold">{formatCurrency(Number(todayActivity?.accessory_sales))}</span>
+                        {' '}— banked with the day&apos;s takings ({formatCurrency(Number(todayRevenue) + Number(todayActivity?.accessory_sales || 0))} in all).
+                      </p>
+                    )}
                   </div>
                   <Link href={`${basePath}/pump-readings`}><Button>Daily Pump Readings</Button></Link>
                 </CardContent>
