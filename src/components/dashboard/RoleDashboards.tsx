@@ -1,0 +1,280 @@
+'use client'
+
+/**
+ * Dashboards that follow the person's job (GET reports/dashboard/my/): unit staff, the fleet
+ * manager and HR get their own; accounts get a strip of their work above the company view.
+ */
+import Link from 'next/link'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { formatCurrency } from '@/lib/utils'
+import {
+  AlertTriangle, ArrowRight, Banknote, Boxes, ClipboardCheck, FileText, Fuel, Package, Route, Truck, Users, Wallet,
+  Wrench, Plane, CheckCircle2,
+} from 'lucide-react'
+
+export interface MyDashboard {
+  kind: 'management' | 'accounts' | 'unit' | 'fleet' | 'hr'
+  period: { label?: string }
+  mine: { open_memos: number; memos_sent_back: number; open_requests: number }
+  accounts?: {
+    deposits_to_verify: { count: number; amount: number }
+    customers_owing: { count: number; amount: number }
+    expenses_to_approve: number
+    payroll_to_pay: { count: number; amount: number }
+  }
+  unit?: {
+    units: { id: number; name: string; activity_type: string }[]
+    today: { sales: number; quantity: number; lodged: number; to_lodge: number }
+    month: { sales: number; quantity: number }
+    customers_owing: { count: number; amount: number; top: { name: string; current_balance: number | string }[] }
+    stock: { product: string; unit: string; available: number }[]
+  }
+  fleet?: {
+    trips: { total: number; completed: number; aym_shafa: number; bayscom: number }
+    haulage_income: number
+    trip_costs: number
+    maintenance: { count: number; amount: number }
+    aym_shafa_owes: number
+    trucks: { total: number; on_the_road: number }
+    on_the_road: { id: number; trip_number: string; vehicle__plate_number: string; origin_state: string; destination_state: string; trip_date: string }[]
+  }
+  hr?: {
+    staff: { active: number; on_leave: number; total: number }
+    payroll: { id: number; number: string; status: string; gross: number; net: number } | null
+    requests_waiting: Record<'travel' | 'fuel' | 'maintenance' | 'stores', number>
+    stores_to_issue: number
+    assets: { in_use: number; under_maintenance: number; total: number }
+  }
+}
+
+function Tile({ label, value, sub, icon: Icon, tone = 'text-gray-900', href }: {
+  label: string; value: string | number; sub?: string; icon: any; tone?: string; href?: string
+}) {
+  const body = (
+    <Card className={`h-full ${href ? 'hover:shadow-md transition-shadow' : ''}`}>
+      <CardContent className="p-5 flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm text-gray-500">{label}</p>
+          <p className={`text-2xl font-bold mt-1 ${tone}`}>{value}</p>
+          {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
+        </div>
+        <div className="w-10 h-10 rounded-xl bg-[#780E20]/10 text-[#780E20] flex items-center justify-center shrink-0">
+          <Icon className="w-5 h-5" />
+        </div>
+      </CardContent>
+    </Card>
+  )
+  return href ? <Link href={href} className="block">{body}</Link> : body
+}
+
+function Actions({ items }: { items: { label: string; href: string }[] }) {
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Quick actions</CardTitle></CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        {items.map(a => (
+          <Link key={a.href} href={a.href}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:border-[#780E20] hover:text-[#780E20]">
+            {a.label} <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** What the person raised and is still waiting on — on every dashboard. */
+export function MyItems({ mine }: { mine: MyDashboard['mine'] }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <Tile label="My open memos" value={mine.open_memos} icon={FileText} href="/procurement/memos"
+            sub={mine.memos_sent_back ? `${mine.memos_sent_back} sent back to you for changes` : 'Drafts and memos in review'}
+            tone={mine.memos_sent_back ? 'text-red-600' : 'text-gray-900'} />
+      <Tile label="My requests waiting" value={mine.open_requests} icon={ClipboardCheck} href="/hr/requests/travel"
+            sub="Travel, fuel, maintenance and stores" />
+      <Tile label="Raise something" value="Memo or request" icon={ArrowRight} href="/procurement/memos/create"
+            sub="Needs money or approval? Write a memo" />
+    </div>
+  )
+}
+
+export function AccountsStrip({ a }: { a: NonNullable<MyDashboard['accounts']> }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <Tile label="Deposits to verify" value={a.deposits_to_verify.count} icon={Banknote}
+            sub={formatCurrency(a.deposits_to_verify.amount)} href="/finance/cash-bank/receipt-verification"
+            tone={a.deposits_to_verify.count ? 'text-[#D6892E]' : 'text-gray-900'} />
+      <Tile label="Customers owing" value={formatCurrency(a.customers_owing.amount)} icon={AlertTriangle}
+            sub={`${a.customers_owing.count} customer${a.customers_owing.count === 1 ? '' : 's'}`}
+            href="/finance/receivables/debtors" tone="text-red-600" />
+      <Tile label="Expenses awaiting approval" value={a.expenses_to_approve} icon={Wallet} sub="Approved by management" />
+      <Tile label="Payroll to pay" value={formatCurrency(a.payroll_to_pay.amount)} icon={Users}
+            sub={`${a.payroll_to_pay.count} approved payroll${a.payroll_to_pay.count === 1 ? '' : 's'}`} href="/hr/payroll" />
+    </div>
+  )
+}
+
+function UnitDashboard({ d, mine }: { d: NonNullable<MyDashboard['unit']>; mine: MyDashboard['mine'] }) {
+  const lpg = d.units.some(u => u.activity_type?.startsWith('lpg'))
+  const qtyUnit = lpg ? 'kg' : 'L'
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Tile label="Sales today" value={formatCurrency(d.today.sales)} icon={Banknote}
+              sub={`${d.today.quantity.toLocaleString()} ${qtyUnit} sold`} />
+        <Tile label="Still to lodge today" value={formatCurrency(d.today.to_lodge)} icon={Wallet}
+              sub={`Lodged so far: ${formatCurrency(d.today.lodged)}`}
+              tone={d.today.to_lodge > 0 ? 'text-[#D6892E]' : 'text-green-700'} />
+        <Tile label="Sales this month" value={formatCurrency(d.month.sales)} icon={Banknote}
+              sub={`${d.month.quantity.toLocaleString()} ${qtyUnit}`} />
+        <Tile label="Customers owing" value={formatCurrency(d.customers_owing.amount)} icon={AlertTriangle}
+              sub={`${d.customers_owing.count} customer${d.customers_owing.count === 1 ? '' : 's'}`}
+              tone={d.customers_owing.amount > 0 ? 'text-red-600' : 'text-gray-900'} />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Boxes className="w-4 h-4" /> Stock</CardTitle></CardHeader>
+          <CardContent>
+            {d.stock.length ? (
+              <table className="w-full text-sm">
+                <tbody>
+                  {d.stock.map((s, i) => (
+                    <tr key={i} className="border-t first:border-0">
+                      <td className="py-2 font-medium">{s.product}</td>
+                      <td className="py-2 text-gray-500">{s.unit}</td>
+                      <td className="py-2 text-right font-semibold">{s.available.toLocaleString()} {qtyUnit}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <p className="text-sm text-gray-500">No stock recorded.</p>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-red-500" /> Who owes us</CardTitle></CardHeader>
+          <CardContent>
+            {d.customers_owing.top.length ? (
+              <table className="w-full text-sm">
+                <tbody>
+                  {d.customers_owing.top.map((c, i) => (
+                    <tr key={i} className="border-t first:border-0">
+                      <td className="py-2">{c.name}</td>
+                      <td className="py-2 text-right font-semibold text-red-600">{formatCurrency(Number(c.current_balance))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <p className="text-sm text-gray-500">Nobody owes this unit.</p>}
+          </CardContent>
+        </Card>
+      </div>
+      <MyItems mine={mine} />
+    </div>
+  )
+}
+
+function FleetDashboard({ d, mine }: { d: NonNullable<MyDashboard['fleet']>; mine: MyDashboard['mine'] }) {
+  const net = d.haulage_income - d.trip_costs - d.maintenance.amount
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Tile label="Trips this month" value={d.trips.total} icon={Route} href="/logistics/trips"
+              sub={`${d.trips.completed} delivered · AYM-Shafa ${d.trips.aym_shafa} · Bayscom ${d.trips.bayscom}`} />
+        <Tile label="Haulage income (AYM-Shafa)" value={formatCurrency(d.haulage_income)} icon={Banknote}
+              sub={`Trip costs ${formatCurrency(d.trip_costs)} · Maintenance ${formatCurrency(d.maintenance.amount)}`} />
+        <Tile label="Net after costs" value={formatCurrency(net)} icon={Wallet}
+              tone={net >= 0 ? 'text-green-700' : 'text-red-600'} href="/logistics/reports" />
+        <Tile label="AYM-Shafa owes" value={formatCurrency(d.aym_shafa_owes)} icon={AlertTriangle}
+              tone={d.aym_shafa_owes > 0 ? 'text-red-600' : 'text-green-700'} href="/logistics/trips" />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2">
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Truck className="w-4 h-4" /> On the road ({d.trucks.on_the_road} of {d.trucks.total} trucks)</CardTitle></CardHeader>
+          <CardContent>
+            {d.on_the_road.length ? (
+              <table className="w-full text-sm">
+                <tbody>
+                  {d.on_the_road.map(t => (
+                    <tr key={t.id} className="border-t first:border-0">
+                      <td className="py-2"><Link href={`/logistics/trips/${t.id}`} className="font-medium text-[#780E20] hover:underline">{t.trip_number}</Link></td>
+                      <td className="py-2">{t.vehicle__plate_number}</td>
+                      <td className="py-2 text-gray-600">{t.origin_state} → {t.destination_state}</td>
+                      <td className="py-2 text-right text-gray-500">{t.trip_date}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <p className="text-sm text-gray-500">No truck is on a trip right now.</p>}
+          </CardContent>
+        </Card>
+        <Actions items={[
+          { label: 'New trip', href: '/logistics/trips' },
+          { label: 'Trip expense', href: '/logistics/trip-expenses' },
+          { label: 'Maintenance', href: '/logistics/maintenance' },
+          { label: 'Fleet', href: '/logistics/fleet' },
+        ]} />
+      </div>
+      <MyItems mine={mine} />
+    </div>
+  )
+}
+
+function HRDashboard({ d, mine }: { d: NonNullable<MyDashboard['hr']>; mine: MyDashboard['mine'] }) {
+  const waiting = Object.values(d.requests_waiting).reduce((a, b) => a + b, 0)
+  const payrollStatus: Record<string, string> = { draft: 'Draft — awaiting approval', pending_approval: 'Awaiting approval',
+    approved: 'Approved', paid: 'Paid', cancelled: 'Cancelled' }
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Tile label="Staff" value={d.staff.total} icon={Users} href="/hr/employees"
+              sub={`${d.staff.active} active · ${d.staff.on_leave} on leave`} />
+        <Tile label="This month's payroll" value={d.payroll ? formatCurrency(d.payroll.net) : 'Not prepared'}
+              icon={Wallet} href={d.payroll ? `/hr/payroll/${d.payroll.id}` : '/hr/payroll/create'}
+              sub={d.payroll ? `${payrollStatus[d.payroll.status] ?? d.payroll.status} · gross ${formatCurrency(d.payroll.gross)}` : 'Create the payroll for this month'}
+              tone={d.payroll ? 'text-gray-900' : 'text-[#D6892E]'} />
+        <Tile label="Requests to review" value={waiting} icon={ClipboardCheck}
+              tone={waiting ? 'text-[#D6892E]' : 'text-gray-900'}
+              sub={d.stores_to_issue ? `${d.stores_to_issue} store request(s) to issue` : 'Raised by staff'} />
+        <Tile label="Assets" value={d.assets.total} icon={Package} href="/hr/assets"
+              sub={`${d.assets.in_use} in use · ${d.assets.under_maintenance} under maintenance`} />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2">
+          <CardHeader><CardTitle className="text-base">Requests waiting for review</CardTitle></CardHeader>
+          <CardContent className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {([
+              ['Travel', d.requests_waiting.travel, Plane, '/hr/requests/travel'],
+              ['Fuel', d.requests_waiting.fuel, Fuel, '/hr/requests/fuel'],
+              ['Maintenance', d.requests_waiting.maintenance, Wrench, '/hr/requests/maintenance'],
+              ['Stores', d.requests_waiting.stores, Boxes, '/hr/requests/consumables'],
+            ] as const).map(([label, n, Icon, href]) => (
+              <Link key={label} href={href} className="rounded-xl border border-gray-200 p-4 hover:border-[#780E20]">
+                <Icon className="w-4 h-4 text-[#780E20]" />
+                <p className="text-2xl font-bold mt-2">{n}</p>
+                <p className="text-xs text-gray-500">{label}</p>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+        <Actions items={[
+          { label: 'Add employee', href: '/hr/employees/create' },
+          { label: 'Payroll', href: '/hr/payroll' },
+          { label: 'Compensation', href: '/hr/compensation' },
+          { label: 'Assets', href: '/hr/assets' },
+        ]} />
+      </div>
+      <MyItems mine={mine} />
+    </div>
+  )
+}
+
+export function RoleDashboard({ data }: { data: MyDashboard }) {
+  if (data.kind === 'unit' && data.unit) return <UnitDashboard d={data.unit} mine={data.mine} />
+  if (data.kind === 'fleet' && data.fleet) return <FleetDashboard d={data.fleet} mine={data.mine} />
+  if (data.kind === 'hr' && data.hr) return <HRDashboard d={data.hr} mine={data.mine} />
+  return (
+    <Card><CardContent className="py-10 text-center text-gray-500 flex flex-col items-center gap-2">
+      <CheckCircle2 className="w-6 h-6" /> Nothing to show yet.
+    </CardContent></Card>
+  )
+}

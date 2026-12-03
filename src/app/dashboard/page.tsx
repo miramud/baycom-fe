@@ -1,5 +1,6 @@
 'use client'
 
+import { RoleDashboard, AccountsStrip, MyItems, type MyDashboard } from '@/components/dashboard/RoleDashboards'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -105,7 +106,7 @@ interface ExecAnalytics {
 }
 
 // Fallback when the API predates `can_view_executive_dashboard` (mirrors EXECUTIVE_ROLES on the backend)
-const EXEC_ROLES = ['admin', 'managing_director', 'coo']
+const EXEC_ROLES = ['admin', 'managing_director', 'coo', 'accountant']
 
 const CHART_COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1']
 
@@ -193,6 +194,14 @@ export default function DashboardPage() {
     params.month = month
     return params
   }, [user?.accessible_business_units_details, user?.has_all_unit_access, month])
+
+  // What this person's dashboard shows: management/accounts get the company view; unit staff,
+  // fleet and HR get their own
+  const { data: my } = useQuery<MyDashboard>({
+    queryKey: ['dashboard-my', month],
+    queryFn: () => api.get('reports/dashboard/my/', { month }),
+  })
+  const ownView = !!my && my.kind !== 'management' && my.kind !== 'accounts'
 
   const { data: stats, isLoading } = useQuery<DashboardStats>({
     queryKey: ['dashboard-stats', queryParams],
@@ -304,13 +313,24 @@ export default function DashboardPage() {
               <Filter className="w-4 h-4 mr-2" />
               {month === thisMonth ? 'Filter' : 'Month'}
             </Button>
-            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!stats}>
-              <Download className="w-4 h-4 mr-2" />
-              Export
-            </Button>
+            {!ownView && (
+              <Button variant="outline" size="sm" onClick={exportCsv} disabled={!stats}>
+                <Download className="w-4 h-4 mr-2" />
+                Export
+              </Button>
+            )}
           </div>
         </div>
 
+        {ownView ? (
+          <RoleDashboard data={my!} />
+        ) : (
+          <>
+        {my?.kind === 'accounts' && my.accounts && (
+          <div className="space-y-4 mb-6">
+            <AccountsStrip a={my.accounts} />
+          </div>
+        )}
         {isLoading ? (
           <div className="flex items-center justify-center py-32">
             <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
@@ -976,6 +996,9 @@ export default function DashboardPage() {
           <div className="text-center py-24 text-gray-500">
             <p>Could not load dashboard data. Please try again.</p>
           </div>
+        )}
+        {my && <div className="mt-6"><MyItems mine={my.mine} /></div>}
+          </>
         )}
       </div>
     </AppLayout>
