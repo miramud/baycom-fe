@@ -979,6 +979,8 @@ Reason:`)?.trim()
                                     <X className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
+                              ) : entry.customer_name?.startsWith('PUMP SALES') ? (
+                                <span className="text-[11px] text-gray-400" title="Correct or delete the pump reading instead">via readings</span>
                               ) : (
                                 <div className="flex items-center gap-0.5">
                                   <button type="button" onClick={() => startEdit(entry)}
