@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import api from '@/lib/api-client'
 import { fetchAllPages } from '@/lib/fetchAllPages'
@@ -181,6 +181,7 @@ export default function PaymentsPage() {
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ['customers-options'], queryFn: () => fetchAllPages<Customer>('customers/'), enabled: dialogOpen,
   })
+  const queryClient = useQueryClient()
   const createMutation = useApiCreate<Payment>('payments/', 'payments')
   const { data: summaryData } = useQuery<any>({ queryKey: ['payments-summary'], queryFn: () => api.get('payments/summary/') })
 
@@ -241,7 +242,11 @@ export default function PaymentsPage() {
     if (form.payment_type === 'outgoing' && form.supplier) payload.supplier = Number(form.supplier)
     if (form.payment_type === 'incoming' && form.customer) payload.customer = Number(form.customer)
     createMutation.mutate(payload, {
-      onSuccess: () => { addToast({ type: 'success', title: 'Payment Recorded', message: 'Saved.' }); setDialogOpen(false) },
+      onSuccess: () => {
+        addToast({ type: 'success', title: 'Payment Recorded', message: 'Saved.' }); setDialogOpen(false)
+        // the cards, debtors and earnings all change with a payment
+        for (const key of ['payments-summary', 'customer-payments', 'debtors', 'customers-all']) queryClient.invalidateQueries({ queryKey: [key] })
+      },
       onError: (e: any) => { addToast({ type: 'error', title: 'Failed', message: extractErrorMessage(e) }) },
     })
   }

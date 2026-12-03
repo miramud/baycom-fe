@@ -51,6 +51,9 @@ export interface Trip {
   total_expenses: string
   net_profit: string
   profit_margin: number
+  charged_amount: string
+  amount_paid: string
+  amount_due: string
   trip_date: string
   driver_name: string
   driver_phone: string
@@ -72,6 +75,7 @@ export interface TripTotals {
 
 export interface TripsSummary extends TripTotals {
   by_company: Record<'BAYSCOM' | 'AYM-SHAFA', TripTotals>
+  aym_shafa_account?: { charged: string; paid: string; owed: string }
 }
 
 export interface LogisticsDriver {

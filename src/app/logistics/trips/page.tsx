@@ -718,6 +718,23 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
           </Card>
         </div>
 
+        {/* AYM-SHAFA's account: delivered trips charged, their payments, what they still owe */}
+        {tripsSummary?.aym_shafa_account && (
+          <Card className="border-amber-200 bg-amber-50/40">
+            <CardContent className="p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="font-semibold text-slate-900">AYM-SHAFA account</p>
+                <p className="text-xs text-slate-500">Delivered AYM-SHAFA trips are charged here; accounts record their payments under Finance → Payments</p>
+              </div>
+              <div className="flex gap-8 text-right">
+                <div><p className="text-xs text-slate-500">Charged</p><p className="font-semibold">{formatCurrency(amount(tripsSummary.aym_shafa_account.charged))}</p></div>
+                <div><p className="text-xs text-slate-500">Paid</p><p className="font-semibold text-green-700">{formatCurrency(amount(tripsSummary.aym_shafa_account.paid))}</p></div>
+                <div><p className="text-xs text-slate-500">Owed</p><p className="text-lg font-bold text-[#780E20]">{formatCurrency(amount(tripsSummary.aym_shafa_account.owed))}</p></div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Company Breakdown */}
         <Card>
           <CardHeader className="border-b border-slate-200">

@@ -232,6 +232,23 @@ export default function TripDetailPage() {
                 </Badge>
               </div>
             </div>
+            {trip.business_entity === 'AYM-SHAFA' && (
+              <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50/50 px-4 py-3 flex flex-wrap items-center gap-6 text-sm">
+                <span className="font-semibold text-slate-800">AYM-SHAFA account</span>
+                {Number(trip.charged_amount) > 0 ? (
+                  <>
+                    <span>Charged <b>{naira(trip.charged_amount)}</b></span>
+                    <span>Paid <b className="text-green-700">{naira(trip.amount_paid)}</b></span>
+                    <span>Owed <b className="text-[#780E20]">{naira(trip.amount_due)}</b></span>
+                    <Badge variant="default" className={Number(trip.amount_due) <= 0 ? 'bg-[#164E20]' : Number(trip.amount_paid) > 0 ? 'bg-amber-600' : 'bg-gray-500'}>
+                      {Number(trip.amount_due) <= 0 ? 'Paid' : Number(trip.amount_paid) > 0 ? 'Part paid' : 'Unpaid'}
+                    </Badge>
+                  </>
+                ) : (
+                  <span className="text-slate-500">Charged to AYM-SHAFA when the trip is delivered.</span>
+                )}
+              </div>
+            )}
             {trip.remarks ? <p className="mt-4 text-sm text-slate-600 whitespace-pre-line">{trip.remarks}</p> : null}
           </CardContent>
         </Card>
