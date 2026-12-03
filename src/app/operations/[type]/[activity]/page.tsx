@@ -645,7 +645,7 @@ Reason:`)?.trim()
               </Card>
               <Card className="border-0 shadow-sm ring-1 ring-gray-100">
                 <CardContent className="p-4">
-                  <p className="text-xs font-medium text-gray-500 mb-1">Customers Served</p>
+                  <p className="text-xs font-medium text-gray-500 mb-1">{pumpSales ? 'Pumps Read' : 'Customers Served'}</p>
                   <p className="text-xl font-bold text-gray-900">{todayCustomers}</p>
                 </CardContent>
               </Card>
@@ -998,7 +998,7 @@ Reason:`)?.trim()
                         {/* Totals row */}
                         <TableRow className="border-t-2 border-gray-200 bg-gray-50/50">
                           <TableCell></TableCell>
-                          <TableCell className="font-semibold text-gray-700">{todayCustomers} customers</TableCell>
+                          <TableCell className="font-semibold text-gray-700">{todayCustomers} {pumpSales ? 'pumps' : 'customers'}</TableCell>
                           {isTrading && <TableCell></TableCell>}
                           {isTrading && <TableCell></TableCell>}
                           <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatNum(todaySold)}</TableCell>
@@ -1189,7 +1189,7 @@ Reason:`)?.trim()
                   <span className="font-semibold">{formatNum(todayActivity?.opening_stock || 0)} {unit}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Total Sold ({todayCustomers} customers)</span>
+                  <span className="text-gray-500">Total Sold ({todayCustomers} {pumpSales ? 'pumps' : 'customers'})</span>
                   <span className="font-semibold" style={{ color: accent }}>-{formatNum(todaySold)} {unit}</span>
                 </div>
                 <div className="border-t border-gray-200 pt-2.5 flex justify-between">
@@ -1398,7 +1398,7 @@ Reason:`)?.trim()
               )}
 
               <Button className="w-full h-11 rounded-xl" onClick={() => setShowOpeningPopup(false)}>
-                Start Recording Sales
+                {pumpSales ? 'Continue' : 'Start Recording Sales'}
               </Button>
             </div>
           </DialogContent>
