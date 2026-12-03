@@ -511,12 +511,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
     items: [
       {
         label: 'HR & Admin Dashboard',
+        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
         href: '/hr',
         icon: Briefcase,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
         label: 'Employees',
+        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
         href: '/hr/employees',
         icon: Users,
         color: 'from-blue-600 to-blue-700',
@@ -527,6 +529,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       },
       {
         label: 'Compensation',
+        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
         href: '/hr/compensation',
         icon: DollarSign,
         color: 'from-green-600 to-green-700',
@@ -538,17 +541,19 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         color: 'from-emerald-600 to-emerald-700',
         children: [
           { label: 'All Payrolls', href: '/hr/payroll', icon: ClipboardList },
-          { label: 'Create Payroll', href: '/hr/payroll/create', icon: Plus },
+          { label: 'Create Payroll', href: '/hr/payroll/create', icon: Plus, roles: ['admin', 'coo', 'managing_director'] as UserRole[] },
         ],
       },
       {
         label: 'Assets',
+        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
         href: '/hr/assets',
         icon: Package,
         color: 'from-orange-600 to-orange-700',
       },
       {
         label: 'Requests',
+        roles: ['admin', 'coo', 'managing_director'] as UserRole[],
         href: '/hr/requests',
         icon: FileText,
         color: 'from-purple-600 to-purple-700',
@@ -560,7 +565,8 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         ],
       },
     ] as NavItem[],
-    roles: ['admin', 'coo', 'managing_director'] as UserRole[],
+    // accounts see Payroll only (read)
+    roles: ['admin', 'coo', 'managing_director', 'accountant'] as UserRole[],
   },
   {
     title: 'MEMOS',

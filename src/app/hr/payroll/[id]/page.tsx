@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuthStore } from '@/store/authStore'
 import { useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -78,6 +79,7 @@ const MONTHS = [
 ]
 
 export default function PayrollDetailPage() {
+  const readOnly = (useAuthStore().user as any)?.role === 'accountant'   // accounts read payroll only
   const router = useRouter()
   const params = useParams()
   const { addToast } = useToast()
@@ -297,7 +299,7 @@ export default function PayrollDetailPage() {
             <div className="flex items-center justify-between">
               <CardTitle>Payroll Details</CardTitle>
               <div className="flex gap-2">
-                {(payroll.status === 'draft' || payroll.status === 'pending_approval') && (
+                {!readOnly && (payroll.status === 'draft' || payroll.status === 'pending_approval') && (
                   <>
                     <Button
                       variant="outline"
@@ -316,7 +318,7 @@ export default function PayrollDetailPage() {
                     </Button>
                   </>
                 )}
-                {payroll.status === 'approved' && (
+                {!readOnly && payroll.status === 'approved' && (
                   <Button
                     onClick={handleGeneratePayslips}
                     loading={actionLoading}
