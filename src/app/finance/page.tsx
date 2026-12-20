@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -21,6 +21,7 @@ import {
   ArrowRight,
   PieChart,
   BarChart3,
+  ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
@@ -43,13 +44,28 @@ interface FinancialSummary {
   cost_of_goods: number
   expenses_to_approve: number
   period?: { label?: string }
+  latest_sales_month?: string | null
 }
 
+const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+const shiftMonth = (m: string, by: number) => { const d = new Date(`${m}-01T12:00:00`); d.setMonth(d.getMonth() + by); return ym(d) }
+const monthLabel = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
+
 export default function FinanceDashboard() {
+  const thisMonth = ym(new Date())
+  const [month, setMonth] = useState(thisMonth)
+  const [picked, setPicked] = useState(false)
   const { data: summary, isLoading } = useQuery<FinancialSummary>({
-    queryKey: ['finance-summary'],
-    queryFn: () => api.get('finance/summary/'),
+    queryKey: ['finance-summary', month],
+    queryFn: () => api.get('finance/summary/', { month }),
   })
+  // Open on the newest month with sales while this month is still empty (as the main dashboard does)
+  const jumped = !picked && month !== thisMonth
+  useEffect(() => {
+    if (picked || month !== thisMonth || !summary?.latest_sales_month) return
+    if (!summary.total_revenue && summary.latest_sales_month < thisMonth) setMonth(summary.latest_sales_month)
+  }, [summary, picked, month, thisMonth])
+  const go = (m: string) => { setPicked(true); setMonth(m) }
 
   const quickStats = useMemo(() => [
     {
@@ -181,9 +197,20 @@ export default function FinanceDashboard() {
           </div>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Finance Dashboard</h1>
-            <p className="text-gray-600 mt-1">{summary?.period?.label ? `${summary.period.label} — ` : ''}same basis as the main dashboard</p>
+            <p className="text-gray-600 mt-1">The month&apos;s figures, on the same basis as the main dashboard</p>
+          </div>
+          <div className="ml-auto flex items-center rounded-lg bg-white ring-1 ring-gray-200">
+            <button className="rounded-l-lg p-2 hover:bg-gray-50" onClick={() => go(shiftMonth(month, -1))} aria-label="Previous month"><ChevronLeft className="h-4 w-4" /></button>
+            <span className="w-36 text-center text-sm font-medium">{monthLabel(month)}</span>
+            <button className="rounded-r-lg p-2 hover:bg-gray-50 disabled:opacity-30" disabled={month >= thisMonth} onClick={() => go(shiftMonth(month, 1))} aria-label="Next month"><ChevronRight className="h-4 w-4" /></button>
           </div>
         </div>
+        {jumped && (
+          <div className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-900">
+            Nothing has been sold in {monthLabel(thisMonth)} yet, so this shows {monthLabel(month)}, the latest month with sales.{' '}
+            <button className="font-semibold underline" onClick={() => go(thisMonth)}>Show {monthLabel(thisMonth)}</button>
+          </div>
+        )}
 
         {/* Quick Stats */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

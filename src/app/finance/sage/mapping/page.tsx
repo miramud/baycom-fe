@@ -1,5 +1,6 @@
 'use client'
 
+import { AppLayout } from '@/components/layout/AppLayout'
 import { useState, useEffect } from 'react'
 import { Save, RefreshCw, Layers, Search } from 'lucide-react'
 
@@ -92,6 +93,7 @@ export default function AccountMappingPage() {
   })
 
   return (
+    <AppLayout>
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
@@ -234,5 +236,6 @@ export default function AccountMappingPage() {
         </div>
       )}
     </div>
+    </AppLayout>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -62,6 +62,23 @@ export default function ProfitAndLossPage() {
   const [dateTo, setDateTo] = useState('')
   const [businessUnit, setBusinessUnit] = useState('')
   const [queryParams, setQueryParams] = useState<Record<string, any> | null>(null)
+
+  // Open on a month straight away: the latest month with sales (this month when it has some)
+  const { data: latest } = useQuery<{ latest_sales_month?: string | null }>({
+    queryKey: ['finance-summary-latest'],
+    queryFn: () => api.get('finance/summary/'),
+    staleTime: 5 * 60_000,
+  })
+  useEffect(() => {
+    if (queryParams !== null || latest === undefined) return
+    const now = new Date()
+    const m = latest.latest_sales_month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const [y, mo] = m.split('-').map(Number)
+    const from = `${m}-01`
+    const to = `${m}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`
+    setDateFrom(from); setDateTo(to)
+    setQueryParams({ date_from: from, date_to: to })
+  }, [latest, queryParams])
 
   const { data: report, isLoading, isFetching } = useQuery<PnLReport>({
     queryKey: ['pnl-report', queryParams],
@@ -188,6 +205,13 @@ export default function ProfitAndLossPage() {
               <p className="text-gray-600 text-sm mt-0.5">Income statement showing revenue and expenses</p>
             </div>
           </div>
+          {report && !report.revenue_items?.length && !report.expense_items?.length && (
+            <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+              This statement comes from the general ledger, and nothing has been posted to it for this period yet.
+              The month&apos;s figures from operations are in the <a href="/reports/lpg-business" className="font-semibold underline">LPG business P&amp;L</a>,
+              each unit&apos;s Month Report, and the Dashboard.
+            </div>
+          )}
           {report && (
             <Button variant="outline">
               <Download className="w-4 h-4 mr-2" />
@@ -260,7 +284,7 @@ export default function ProfitAndLossPage() {
               <CardContent className="p-6">
                 <div className="text-center">
                   <h2 className="text-xl font-bold text-gray-900 mb-2">
-                    {report.business_unit_name || 'Consolidated'} - Profit &amp; Loss Statement
+                    Profit &amp; Loss Statement · {report.business_unit_name || 'all units'}
                   </h2>
                   <p className="text-sm text-gray-600">
                     {report.date_from && report.date_to

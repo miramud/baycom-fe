@@ -1,5 +1,6 @@
 'use client'
 
+import { AppLayout } from '@/components/layout/AppLayout'
 import Link from 'next/link'
 import { Upload, Download, Layers, Activity, ArrowRight } from 'lucide-react'
 
@@ -59,6 +60,7 @@ export default function SageIntegrationPage() {
   }
 
   return (
+    <AppLayout>
     <div className="p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Sage Integration</h1>
@@ -160,5 +162,6 @@ export default function SageIntegrationPage() {
         </ol>
       </div>
     </div>
+    </AppLayout>
   )
 }

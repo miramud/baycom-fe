@@ -115,7 +115,11 @@ export default function DebtorsPage() {
               <div className="col-span-2 p-4 bg-white rounded-xl ring-1 ring-red-100 shadow-sm">
                 <p className="text-xs font-medium text-gray-500 uppercase">Total owed</p>
                 <p className="text-2xl font-bold text-red-600 mt-1 tabular-nums">{formatCurrency(data.totals.outstanding)}</p>
-                <p className="text-xs text-gray-400 mt-0.5">{data.totals.debtors} debtor{data.totals.debtors === 1 ? '' : 's'}</p>
+                <p className="text-xs text-gray-400 mt-0.5">{data.totals.debtors} debtor{data.totals.debtors === 1 ? '' : 's'}
+                  {(() => {
+                    const own = rows.filter(r => r.inter_unit).reduce((t, r) => t + Number((r as any).outstanding || 0), 0)
+                    return own > 0 ? <> · incl. {formatCurrency(own)} our own units owe (e.g. the LPG truck)</> : null
+                  })()}</p>
               </div>
               {BUCKETS.map(([key, label, color]) => (
                 <div key={key} className="p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">

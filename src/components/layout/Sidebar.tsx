@@ -409,18 +409,11 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         ],
       },
       {
-        label: 'Cash & Bank',
-        href: '/finance/cash-bank',
+        label: 'Receipt Verification',
+        href: '/finance/cash-bank/receipt-verification',
         icon: WalletCards,
         color: 'from-teal-600 to-teal-700',
         roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
-        children: [
-          { label: 'Receipt Verification', href: '/finance/cash-bank/receipt-verification', icon: CheckCircle, badge: '0' },
-          { label: 'Bank Accounts', href: '/finance/cash-bank/accounts', icon: Building },
-          { label: 'Cash Transactions', href: '/finance/cash-bank/transactions', icon: DollarSign },
-          { label: 'Bank Reconciliation', href: '/finance/cash-bank/reconciliation', icon: ArrowDownUp },
-          { label: 'Cash Flow Statement', href: '/finance/cash-bank/cash-flow', icon: TrendingUp },
-        ],
       },
       {
         label: 'Expenses',
@@ -428,11 +421,6 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: DollarSign,
         color: 'from-red-600 to-red-700',
         roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
-        children: [
-          { label: 'All Expenses', href: '/finance/expenses', icon: Receipt },
-          { label: 'Expense Claims', href: '/finance/expenses/claims', icon: FileText },
-          { label: 'Expense Categories', href: '/finance/expenses/categories', icon: Layers },
-        ],
       },
       {
         label: 'Financial Reports',
@@ -444,8 +432,6 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           { label: 'Profit & Loss', href: '/finance/reports/pnl', icon: TrendingUp },
           { label: 'Balance Sheet', href: '/finance/reports/balance-sheet', icon: Scale },
           { label: 'Cash Flow Statement', href: '/finance/reports/cash-flow', icon: BarChart3 },
-          { label: 'Trial Balance', href: '/finance/reports/trial-balance', icon: FileSpreadsheet },
-          { label: 'Management Reports', href: '/finance/reports/management', icon: BarChart3 },
         ],
       },
       {
