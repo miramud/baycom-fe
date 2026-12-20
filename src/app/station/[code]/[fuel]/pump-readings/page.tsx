@@ -294,7 +294,7 @@ export default function PumpReadingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Activity className="w-5 h-5" />Meters by day — {ym}</CardTitle>
+            <CardTitle className="flex items-center gap-2"><Activity className="w-5 h-5" />Meters by day, {ym ? new Date(`${ym}-01T12:00:00`).toLocaleDateString("en-NG", { month: "long", year: "numeric" }) : ""}</CardTitle>
           </CardHeader>
           <CardContent>
             {isLoading ? (

@@ -41,7 +41,7 @@ interface Tank {
 const FUEL_UNITS: Record<string, string> = {
   pms: 'L',
   ago: 'L',
-  lpg: 'Kg',
+  lpg: 'kg',
   dpk: 'L',
 }
 

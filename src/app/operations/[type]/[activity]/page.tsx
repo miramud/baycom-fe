@@ -65,7 +65,7 @@ const PRODUCT_ICONS: Record<string, typeof Fuel> = {
 }
 
 const PRODUCT_UNITS: Record<string, string> = {
-  ago: 'Litres', pms: 'Litres', dpk: 'Litres', lpg: 'Kg', lubricant: 'Litres',
+  ago: 'Litres', pms: 'Litres', dpk: 'Litres', lpg: 'kg', lubricant: 'Litres',
 }
 
 const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
@@ -896,7 +896,7 @@ Reason:`)?.trim()
                           {isTrading && <TableHead>Depot</TableHead>}
                           {isTrading && <TableHead>Batch</TableHead>}
                           <TableHead className="text-right">Quantity</TableHead>
-                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'kg' : 'L'}</TableHead>
+                          <TableHead className="text-right">Price/{unit === 'kg' ? 'kg' : 'L'}</TableHead>
                           <TableHead className="text-right">Total</TableHead>
                           <TableHead className="text-right">Paid</TableHead>
                           <TableHead className="text-right">Balance</TableHead>
@@ -1084,7 +1084,7 @@ Reason:`)?.trim()
                           <TableHead className="text-right">Closing</TableHead>
                           {!isTrading && <TableHead className="text-right">Physical</TableHead>}
                           {!isTrading && <TableHead className="text-right" title="How far the physical count is below the book stock that day. The book is not reset to the count, so a gap stays until stock is found or written off.">Book vs count</TableHead>}
-                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'kg' : 'L'}</TableHead>
+                          <TableHead className="text-right">Price/{unit === 'kg' ? 'kg' : 'L'}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>

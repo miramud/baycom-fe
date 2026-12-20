@@ -71,7 +71,7 @@ const signed = (n: N, unit = '') =>
 export default function MonthlyReportPage() {
   const { type, activity, activityType } = useOperationParams()
   const title = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
-  const unit = activity === 'lpg' ? ' Kg' : ' L'
+  const unit = activity === 'lpg' ? ' kg' : ' L'
   const { addToast } = useToast()
 
   const now = new Date()

@@ -89,7 +89,7 @@ function Drops() {
             : data.drops.length === 0 ? <p className="py-8 text-center text-gray-500">No drops this month.</p> : (
             <Table>
               <TableHeader><TableRow>
-                <TableHead>Day</TableHead><TableHead>From</TableHead><TableHead className="text-right">Kg</TableHead>
+                <TableHead>Day</TableHead><TableHead>From</TableHead><TableHead className="text-right">kg</TableHead>
                 <TableHead className="text-right">Cost/kg</TableHead><TableHead className="text-right">Value</TableHead>
                 <TableHead className="text-right border-l">Tank opened</TableHead><TableHead className="text-right">Sold that day</TableHead>
                 <TableHead className="text-right">Closed</TableHead>

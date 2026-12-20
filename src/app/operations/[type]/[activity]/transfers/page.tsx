@@ -273,7 +273,7 @@ export default function TransfersPage() {
     } finally { setSaving(false) }
   }
 
-  const unit = activity === 'lpg' ? 'Kg' : 'L'
+  const unit = activity === 'lpg' ? 'kg' : 'L'
   const field = (label: string, input: React.ReactNode, hint?: string) => (
     <div>
       <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>

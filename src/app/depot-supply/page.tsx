@@ -188,15 +188,14 @@ export default function DepotSupplyPage() {
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Depot Supply</h1>
             <p className="text-gray-600 mt-1 max-w-3xl">
-              Orders from the internal depot, trucks on the road, and receipts. Each dispatch is a sale to the receiving unit at its
-              price from the depot price list, and a purchase order at that unit. The unit records the receipt as a GRN and pays
-              the depot like any customer, through Finance → Payments.
+              Orders to Kuchikau, trucks on the road and what each unit received. Gas leaves the depot at what it cost
+              (oldest stock first), so the margin is made where it is sold: by the peddler to the dealers and at Garki&apos;s pumps.
+              The receiving unit records the delivery as a GRN and settles the depot through Finance.
             </p>
           </div>
           <div className="flex gap-2">
             <Link href="/depot-supply/insights"><Button variant="outline"><Lightbulb className="w-4 h-4 mr-2" /> Insights</Button></Link>
             <Link href="/depot-supply/statements"><Button variant="outline"><FileText className="w-4 h-4 mr-2" /> Unit accounts</Button></Link>
-            <Link href="/depot-supply/prices"><Button variant="outline"><Tag className="w-4 h-4 mr-2" /> Prices</Button></Link>
             <div className="w-56">
               <Select value={unitFilter} onValueChange={setUnitFilter}>
                 <SelectTrigger>
