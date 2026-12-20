@@ -577,8 +577,8 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: BarChart3,
         color: 'from-[#164E20] to-[#1d6629]',
         children: [
-          { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
-          { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
+          { label: 'Inventory', href: '/reports/inventory', icon: Warehouse, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
+          { label: 'Sales', href: '/reports/sales', icon: TrendingUp, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
           { label: 'P&L by Unit', href: '/reports/pnl', icon: PieChart, roles: FINANCE_ROLES },
           { label: 'LPG Business P&L', href: '/reports/lpg-business', icon: Flame, roles: FINANCE_ROLES },
           { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark, roles: FINANCE_ROLES },
