@@ -58,6 +58,9 @@ const PAYMENT_METHODS = [
   { value: 'pos', label: 'POS' },
   { value: 'cheque', label: 'Cheque' },
 ]
+// A filling station pays some costs (diesel, POS paper) out of the day's cash before banking it:
+// the bank should then get that much less of the day's takings (Station Day's cash card)
+const STATION_METHODS = [{ value: 'takings', label: "From the day's takings" }, ...PAYMENT_METHODS]
 
 const STATUS_STYLE: Record<Expense['status'], string> = {
   pending: 'border-amber-300 text-amber-700 bg-amber-50',
@@ -256,7 +259,7 @@ export default function ExpensesPage() {
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Payment method</label>
                 <Select value={form.payment_method} onValueChange={(v) => setForm({ ...form, payment_method: v })}>
                   <SelectTrigger><SelectValue />
-                    <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+                    <SelectContent>{(activityType.endsWith('_retail') ? STATION_METHODS : PAYMENT_METHODS).map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
                   </SelectTrigger>
                 </Select></div>
             </div>

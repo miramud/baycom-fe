@@ -3,6 +3,8 @@
 import { useOperationParams } from '@/hooks/useOperationParams'
 
 import { useState } from 'react'
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -74,19 +76,23 @@ export default function MonthlyReportPage() {
 
   const now = new Date()
   const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  const [period, setPeriod] = useState(
-    `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`,
-  )
-  const [year, month] = period.split('-').map(Number)
+  const [picked, setPeriod] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('stock')
+  const { data: bu } = useQuery<{ business_unit_id: number | null; yesterday_date?: string | null }>({
+    queryKey: ['opening-info', activityType],
+    queryFn: () => api.get('sales/daily-activities/opening-stock/', { activity_type: activityType }),
+  })
+  // Open on the unit's latest recorded month (a unit whose records stop earlier is not shown an empty month)
+  const period = picked ?? (bu?.yesterday_date ? bu.yesterday_date.slice(0, 7)
+    : `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`)
+  const [year, month] = period.split('-').map(Number)
+  const pumpStation = activityType.endsWith('_retail')
+  // Kuchikau moves stock at cost and keeps no expenses: its month is the stock and the sign-off
+  const depot = activityType === 'lpg_mega'
 
   const { data, isLoading, refetch, error } = useQuery<Pack>({
     queryKey: ['month-pack', activityType, period],
     queryFn: () => api.get('reports/operations/month/', { activity_type: activityType, year, month }),
-  })
-  const { data: bu } = useQuery<{ business_unit_id: number | null }>({
-    queryKey: ['opening-info', activityType],
-    queryFn: () => api.get('sales/daily-activities/opening-stock/', { activity_type: activityType }),
   })
 
   const [busy, setBusy] = useState(false)
@@ -98,6 +104,9 @@ export default function MonthlyReportPage() {
     finally { setBusy(false) }
   }
   const close = data?.close ?? null
+  // On a station's page: the imported months can still be set against the old workbook
+  const routeParams = useParams()
+  const stationBase = routeParams.code ? `/station/${String(routeParams.code).toLowerCase()}/${String(routeParams.fuel).toLowerCase()}` : null
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
 
   return (
@@ -110,10 +119,14 @@ export default function MonthlyReportPage() {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-900">{title} - Monthly Report</h1>
-              <p className="text-gray-500 text-sm mt-0.5">Stock reconciliation, dealer margin, P&amp;L and month-end sign-off.</p>
+              <p className="text-gray-500 text-sm mt-0.5">{depot ? 'Stock reconciliation and month-end sign-off.' : <>Stock reconciliation, {pumpStation ? 'gas' : 'dealer'} margin, P&amp;L and month-end sign-off.</>}</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {stationBase && (
+              <Link href={`${stationBase}/reconciliation`} className="text-sm text-gray-500 hover:underline whitespace-nowrap">
+                Compare with the old workbook</Link>
+            )}
             {close && (
               <Badge variant="outline" className={close.is_locked ? 'border-[#164E20] text-[#164E20] bg-[#164E20]/5' : 'border-amber-300 text-amber-700 bg-amber-50'}>
                 {close.is_locked ? <Lock className="w-3 h-3 mr-1" /> : <Unlock className="w-3 h-3 mr-1" />}
@@ -126,7 +139,8 @@ export default function MonthlyReportPage() {
         </div>
 
         <div className="flex gap-1 border-b border-gray-200" role="tablist">
-          {TABS.map(([key, label]) => (
+          {TABS.filter(([key]) => !(depot && (key === 'margin' || key === 'pnl')))
+            .map(([key, label]) => [key, key === 'margin' && pumpStation ? 'Gas margin' : label] as const).map(([key, label]) => (
             <button
               key={key}
               role="tab"
@@ -147,7 +161,7 @@ export default function MonthlyReportPage() {
           <p className="text-sm text-red-600">{extractErrorMessage(error, 'Could not load the report.')}</p>
         ) : (
           <>
-            {tab === 'stock' && <StockTab pack={data} unit={unit} />}
+            {tab === 'stock' && <StockTab pack={data} unit={unit} noSales={depot} />}
             {tab === 'margin' && <MarginTab pack={data} unit={unit} />}
             {tab === 'pnl' && <PnlTab pack={data} monthLabel={monthLabel} />}
             {tab === 'close' && (
@@ -231,7 +245,7 @@ function Row({ label, value, strong, tone }: { label: string; value: string; str
   )
 }
 
-function StockTab({ pack, unit }: { pack: Pack; unit: string }) {
+function StockTab({ pack, unit, noSales = false }: { pack: Pack; unit: string; noSales?: boolean }) {
   const s = pack.stock.summary
   const basis = s.opening_basis === 'physical' ? `physical count on ${s.opening_date ? formatDate(s.opening_date) : ''}`
     : s.opening_basis === 'book' ? `book closing on ${s.opening_date ? formatDate(s.opening_date) : ''}` : 'first day of records'
@@ -244,9 +258,9 @@ function StockTab({ pack, unit }: { pack: Pack; unit: string }) {
           <p className="text-[11px] text-gray-400 -mt-1 mb-1">From the {basis}</p>
           <Row label="+ Receipts" value={`${formatNumber(s.receipts)}${unit}`} />
           {s.transit_loss > 0 && <Row label="   of which lost in transit (already excluded)" value={`${formatNumber(s.transit_loss)}${unit}`} />}
-          <Row label="− Sales" value={`${formatNumber(s.sold)}${unit}`} />
+          {(s.sold > 0 || !s.transfer_out) && <Row label="− Sales" value={`${formatNumber(s.sold)}${unit}`} />}
           {s.internal_use > 0 && <Row label="   of which company use" value={`${formatNumber(s.internal_use)}${unit}`} />}
-          {s.transfer_out > 0 && <Row label="− Sent to other units" value={`${formatNumber(s.transfer_out)}${unit}`} />}
+          {s.transfer_out > 0 && <Row label="− Loaded onto trucks (to other units)" value={`${formatNumber(s.transfer_out)}${unit}`} />}
           <Row label="= Closing stock (book)" value={`${formatNumber(s.book_closing)}${unit}`} strong />
           <Row label={`Closing stock (physical${s.physical_date ? `, ${formatDate(s.physical_date)}` : ''})`}
                value={s.physical_closing === null ? 'Not counted' : `${formatNumber(s.physical_closing)}${unit}`} />
@@ -268,7 +282,7 @@ function StockTab({ pack, unit }: { pack: Pack; unit: string }) {
                 <TableHead>Date</TableHead>
                 <TableHead className="text-right">Opening</TableHead>
                 <TableHead className="text-right">Receipt</TableHead>
-                <TableHead className="text-right">Sales</TableHead>
+                {!noSales && <TableHead className="text-right">Sales</TableHead>}
                 <TableHead className="text-right">Sent out</TableHead>
                 <TableHead className="text-right">Book</TableHead>
                 <TableHead className="text-right">Physical</TableHead>
@@ -282,7 +296,7 @@ function StockTab({ pack, unit }: { pack: Pack; unit: string }) {
                   <TableCell className="text-sm whitespace-nowrap">{formatDate(d.date)}</TableCell>
                   <TableCell className="text-right text-sm tabular-nums">{formatNumber(d.opening)}</TableCell>
                   <TableCell className="text-right text-sm tabular-nums text-[#164E20]">{d.receipts ? `+${formatNumber(d.receipts)}` : '—'}</TableCell>
-                  <TableCell className="text-right text-sm tabular-nums">{d.sold ? formatNumber(d.sold) : '—'}</TableCell>
+                  {!noSales && <TableCell className="text-right text-sm tabular-nums">{d.sold ? formatNumber(d.sold) : '—'}</TableCell>}
                   <TableCell className="text-right text-sm tabular-nums">{d.transfer_out ? formatNumber(d.transfer_out) : '—'}</TableCell>
                   <TableCell className="text-right text-sm tabular-nums font-medium">{formatNumber(d.book_closing)}</TableCell>
                   <TableCell className="text-right text-sm tabular-nums">{d.physical === null ? '—' : formatNumber(d.physical)}</TableCell>

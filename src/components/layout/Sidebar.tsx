@@ -105,17 +105,16 @@ const generateDepotMenu = (station: FillingStation): NavItem => {
     icon: Warehouse,
     color: 'from-[#780E20] to-[#9a1a30]',
     unitId: station.business_unit,
+    // The bulk store's day first, then what comes in and goes out, then its accounts and records.
+    // No customers, sales or expenses of its own.
     children: [
-      { label: 'Supplier Trucks', href: '/procurement/purchase-orders', icon: Package },
-      { label: 'Dispatch to Units', href: '/depot-supply', icon: Truck },
-      { label: 'Stock Management', href: `${base}/stock-management`, icon: Warehouse },
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
-      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList },
-      { label: 'Tank Management', href: `${base}/tanks`, icon: Droplets },
+      { label: 'Depot Day', href: base, icon: LayoutDashboard },
+      { label: 'Supplier Trucks', href: `${base}/supplier-trucks`, icon: Package },
+      { label: 'Load Trucks', href: '/depot-supply', icon: Truck },
       { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
-      { label: 'Prices to Units', href: '/depot-supply/prices', icon: Tag },
-      // No Expenses: Kuchikau does not keep its own expenses
-      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Month Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
+      { label: 'Tank', href: `${base}/tanks`, icon: Droplets },
     ],
   }
 }
@@ -125,44 +124,35 @@ const generateStationMenu = (station: FillingStation): NavItem => {
   const fuelMenus: NavItem[] = []
 
   // Helper to filter menu items based on station type
+  // A station's menu follows its day: the day at a glance first, then what is recorded during it,
+  // then the month and the records behind it, then the equipment.
   const getMenuItems = (fuelCode: string): NavItem[] => {
-    const baseItems = [
-      { label: 'Daily Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}`, icon: ShoppingCart },
-      { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
-      { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
-      { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
-      { label: 'Stock Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-management`, icon: Warehouse },
+    const base = `/station/${station.code.toLowerCase()}/${fuelCode}`
+    const items: NavItem[] = [
+      { label: 'Station Day', href: base, icon: LayoutDashboard },
+      { label: 'Pump Readings', href: `${base}/pump-readings`, icon: Activity },
     ]
-
-    // Add Accessories Inventory for LPG
     if (fuelCode === 'lpg') {
-      baseItems.push({ label: 'Accessories Inventory', href: `/station/${station.code.toLowerCase()}/${fuelCode}/accessories`, icon: Package })
+      // Garki is topped up by the peddler's truck from Kuchikau, like every LPG unit
+      items.push({ label: 'Drops Received', href: `${base}/drops`, icon: Truck })
     }
-
-    // Only add Customer Sales for mega stations (not retail)
+    items.push({ label: 'Cash & Lodgements', href: `${base}/lodgements`, icon: CreditCard })
+    if (fuelCode === 'lpg') {
+      items.push({ label: 'Accessories', href: `${base}/accessories`, icon: Package })
+    }
     if (station.station_type === 'mega') {
-      baseItems.push({ label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}/customer-sales`, icon: Users })
+      items.push({ label: 'Customer Sales', href: `${base}/customer-sales`, icon: Users })
     }
-
-    // Add remaining items
-    baseItems.push(
-      { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/${fuelCode}/lodgements`, icon: CreditCard },
-      { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-ledger`, icon: BookOpen },
-      { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/${fuelCode}/daily-stock`, icon: ClipboardList },
-      { label: 'Monthly Report', href: `/station/${station.code.toLowerCase()}/${fuelCode}/monthly`, icon: CalendarRange },
-      { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/${fuelCode}/expenses`, icon: DollarSign },
-      { label: 'Reconciliation', href: `/station/${station.code.toLowerCase()}/${fuelCode}/reconciliation`, icon: FileText },
+    items.push(
+      { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
+      { label: 'Month Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
+      { label: 'Pumps & Tanks', href: `${base}/pumps`, icon: Settings },
     )
-
     if (fuelCode === 'lpg') {
-      // Garki is stocked from Kuchikau (by a peddling truck on its round), like every LPG unit
-      baseItems.push(
-        { label: 'Receive Stock', href: '/depot-supply', icon: Truck },
-        { label: 'Supplier Account', href: '/depot-supply/statements', icon: FileText },
-      )
+      items.push({ label: 'Account with Kuchikau', href: `${base}/supply-book`, icon: FileText })
     }
-
-    return baseItems
+    return items
   }
 
   if (station.products.includes('PMS')) {
@@ -229,6 +219,7 @@ const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavIt
       { label: 'Daily Sales', href: base, icon: ShoppingCart },
       { label: 'Customer Sales', href: `${base}/customer-sales`, icon: Users },
       { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard },
+      { label: 'Trucks', href: `${base}/trucks`, icon: Truck },
       { label: 'Receive Stock', href: fromDepot ? '/depot-supply' : `${base}/transfers`, icon: Truck },
       { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText },
       { label: 'Stock Management', href: `/${code}-peddling/stock-management`, icon: Warehouse },
@@ -625,6 +616,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
           { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
           { label: 'P&L Reports', href: '/reports/pnl', icon: PieChart, roles: FINANCE_ROLES },
+          { label: 'LPG Business P&L', href: '/reports/lpg-business', icon: Flame, roles: FINANCE_ROLES },
           { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark, roles: FINANCE_ROLES },
         ],
       },
@@ -846,6 +838,8 @@ const MAIN_MENU: NavSection = {
   items: [{ label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard }],
 }
 
+const CLICKED_KEY = 'sidebar-clicked'
+
 const matchesPath = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(href + '/')
 
@@ -914,15 +908,29 @@ export function Sidebar({ collapsed }: SidebarProps) {
   }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])
+  // Several menus can lead to one page (Kuchikau's "Dispatch to Units" and a unit's "Receive Stock"
+  // are both Depot Supply): only one link lights up — the one clicked, else the first.
+  const activeId = useMemo(() => {
+    const ids: string[] = []
+    const visit = (item: NavItem, parentId: string) => {
+      const id = `${parentId}/${item.label}`
+      if (item.children?.length) item.children.forEach(child => visit(child, id))
+      else if (item.href === activeHref) ids.push(id)
+    }
+    sections.forEach(section => section.items.forEach(item => visit(item, section.title)))
+    const clicked = typeof window !== 'undefined' ? window.sessionStorage.getItem(CLICKED_KEY) : null
+    return (clicked && ids.includes(clicked) ? clicked : ids[0]) ?? ''
+  }, [sections, activeHref])
+  const remember = (id: string) => window.sessionStorage.setItem(CLICKED_KEY, id)
 
   // Open the menus leading to the current page, then bring its link into view
   useEffect(() => {
-    setOpenIds(findOpenIds(sections, activeHref))
+    setOpenIds(activeId.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/')).slice(1))
     const timer = setTimeout(() => {
       activeLinkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     }, 60)
     return () => clearTimeout(timer)
-  }, [sections, activeHref])
+  }, [sections, activeId])
 
   const toggle = (id: string) =>
     setOpenIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
@@ -934,7 +942,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
     if (hasChildren) {
       const isOpen = openIds.includes(id)
-      const inPath = containsHref(item, activeHref)
+      const inPath = activeId.startsWith(id + '/')
       return (
         <div key={id}>
           <button
@@ -957,11 +965,12 @@ export function Sidebar({ collapsed }: SidebarProps) {
       )
     }
 
-    const isActive = item.href === activeHref
+    const isActive = id === activeId
     return (
       <Link
         key={id}
         href={item.href}
+        onClick={() => remember(id)}
         ref={isActive ? activeLinkRef : undefined}
         className={cn(
           'relative flex items-center gap-2 py-1.5 pl-4 pr-2 text-[13px] transition-colors',
@@ -980,7 +989,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
     const id = `${sectionTitle}/${item.label}`
     const hasChildren = !!item.children?.length
     const isOpen = openIds.includes(id)
-    const inPath = item.href === activeHref || containsHref(item, activeHref)
+    const inPath = id === activeId || activeId.startsWith(id + '/')
     const Icon = item.icon
 
     const rowClass = cn(
@@ -1011,7 +1020,8 @@ export function Sidebar({ collapsed }: SidebarProps) {
         ) : (
           <Link
             href={collapsed ? firstLink(item) : item.href}
-            ref={!hasChildren && item.href === activeHref ? activeLinkRef : undefined}
+            onClick={() => remember(id)}
+            ref={!hasChildren && id === activeId ? activeLinkRef : undefined}
             title={collapsed ? item.label : undefined}
             className={rowClass}
           >

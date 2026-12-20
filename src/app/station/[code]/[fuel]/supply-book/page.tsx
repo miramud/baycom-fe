@@ -56,10 +56,10 @@ export default function SupplyBookPage() {
 
         <Card>
           <CardContent className="py-4 text-sm text-gray-700 space-y-1">
-            <p>Kuchikau&apos;s truck takes LPG to the Garki plant and to dealers. That supply counts as a sale by Kuchikau at its own cost:
-              when Garki (or a dealer delivery) sells it, the cost price of what was sold is due back to Kuchikau and the margin above it stays with the seller.</p>
+            <p>The peddler&apos;s truck (LPG Peddling) picks up at Kuchikau, delivers to the dealers and tops up the Garki plant. The stock moves at Kuchikau&apos;s cost:
+              when Garki or a dealer delivery sells it, the cost price of what was sold is due back to Kuchikau and the margin above it stays with the seller.</p>
             <p className="text-gray-500">Bought by Kuchikau at ₦1,000/kg and sold by Garki at ₦1,200/kg: ₦1,000 is Kuchikau&apos;s, ₦200 Garki&apos;s.
-              This book only sets the units side by side — each unit&apos;s own records are unchanged.</p>
+              &ldquo;Picked up − taken in&rdquo; is what stayed on the truck that month.</p>
           </CardContent>
         </Card>
 
@@ -69,7 +69,7 @@ export default function SupplyBookPage() {
               <History className="w-5 h-5" />
               <span>
                 This is the workbook history. From {data.operations_start} Kuchikau is an internal depot: it supplies Garki and
-                LPG Trading through Depot Supply, and what they owe is on the depot statements.
+                LPG Peddling through Depot Supply, and what they owe is on the depot statements.
               </span>
               <Link href="/depot-supply/statements" className="font-semibold underline">Depot statements</Link>
             </CardContent>
@@ -121,9 +121,11 @@ export default function SupplyBookPage() {
                   </TableRow></TableHeader>
                   <TableBody>
                     {months.map(m => {
-                      const gains = m.garki.received_by_source.filter(x => x.source !== 'SHAFA')
+                      const gains = m.garki.received_by_source.filter(x => !x.from_truck && x.source !== 'SHAFA')
                       const notes = [
                         m.kuchikau.missing_workbook_kg !== null && `No Kuchikau daily sheet: net ${m.kuchikau.missing_workbook_kg > 0 ? '+' : ''}${formatNumber(Math.round(m.kuchikau.missing_workbook_kg))} kg bridged`,
+                        m.kuchikau.not_on_sheet_kg > 0 && `${formatNumber(Math.round(m.kuchikau.not_on_sheet_kg))} kg picked up not on Kuchikau's sheet`,
+                        m.kuchikau.written_off_kg > 0 && `${formatNumber(Math.round(m.kuchikau.written_off_kg))} kg written off at Kuchikau, taken by the truck`,
                         gains.length > 0 && `Garki incl. ${gains.map(g => `${formatNumber(Math.round(g.kg))} kg ${g.source.toLowerCase()}`).join(', ')}`,
                       ].filter(Boolean)
                       return (

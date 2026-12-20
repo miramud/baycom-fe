@@ -12,7 +12,7 @@ export const PRICED_ACTIVITIES = ['lpg_trading', 'lpg_mega']
 export interface ResolvedPrice {
   priced: boolean
   price: string | null
-  source: 'dealer' | 'default' | null
+  source: 'dealer' | 'default' | 'wholesale' | null
   price_id: number | null
   effective_from: string | null
   cost: string | null

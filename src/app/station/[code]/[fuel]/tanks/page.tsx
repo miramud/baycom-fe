@@ -114,6 +114,10 @@ export default function TankManagementPage() {
   })
 
   const tanks = tanksData?.results || []
+  // A tank taken out of use (Kuchikau's old tanks) stays on record but out of the way
+  const [showInactive, setShowInactive] = useState(false)
+  const inactive = tanks.filter(t => t.status === 'inactive')
+  const shownTanks = showInactive ? tanks : tanks.filter(t => t.status !== 'inactive')
 
   // Create tank mutation
   const createTankMutation = useMutation({
@@ -372,9 +376,14 @@ export default function TankManagementPage() {
           </Card>
         </div>
 
+        {inactive.length > 0 && (
+          <button className="text-sm text-gray-500 hover:underline" onClick={() => setShowInactive(v => !v)}>
+            {showInactive ? 'Hide' : 'Show'} {inactive.length} tank{inactive.length === 1 ? '' : 's'} no longer in use
+          </button>
+        )}
         {/* Tanks Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {tanks.map((tank) => {
+          {shownTanks.map((tank) => {
             const levelPercentage = getTankLevelPercentage(tank)
             const currentLevel = Number(tank.current_level) || 0
             const minLevel = Number(tank.min_level) || 0

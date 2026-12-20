@@ -41,6 +41,10 @@ export default function UnitAccountsPage() {
               that is. Units pay like any customer: record the payment in Finance → Payments, by any method, including internal
               settlement.
             </p>
+            <p className="text-sm text-gray-500 mt-1">
+              Before Kuchikau&apos;s depot operations began, the workbooks show what it supplied Garki and the dealers:{' '}
+              <Link href="/station/kck/lpg/supply-book" className="text-[#780E20] hover:underline">the supply history</Link>.
+            </p>
           </div>
           <div>
             <label className="block text-xs text-gray-500 mb-1">As of</label>

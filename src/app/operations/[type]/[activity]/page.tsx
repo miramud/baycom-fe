@@ -242,9 +242,19 @@ export default function OperationsActivityPage() {
     queryKey: [`vehicles-${activityType}`, 'all', { is_active: true }],
     queryFn: () => fetchAllAsPage<VehicleOption>('logistics/vehicles/', { is_active: true }),
   })
+  // A peddler sells off its own trucks: only those, and the truck is required on each sale
+  const isPeddlingSale = activityType.endsWith('_peddling')
   const vehicles = (vehiclesData?.results ?? []).filter(
-    v => !v.activity || v.activity === activityType || v.activity === 'general',
+    v => isPeddlingSale ? v.activity === activityType
+      : (!v.activity || v.activity === activityType || v.activity === 'general'),
   )
+  const onlyTruck = isPeddlingSale && vehicles.length === 1 ? vehicles[0] : null
+  useEffect(() => {
+    if (onlyTruck && !selectedVehicleId) {
+      setEntryVehicle(onlyTruck.plate_number)
+      setSelectedVehicleId(onlyTruck.id)
+    }
+  }, [onlyTruck, selectedVehicleId])
 
   const handleCreateVehicle = async (plate: string): Promise<VehicleOption | null> => {
     try {
@@ -365,6 +375,10 @@ export default function OperationsActivityPage() {
     }
     if (!entryDate || entryDate > todayStr) {
       addToast({ type: 'error', title: 'Invalid date', message: 'Sale date cannot be empty or in the future.' })
+      return
+    }
+    if (isPeddlingSale && !selectedVehicleId) {
+      addToast({ type: 'error', title: 'Required', message: 'Pick the truck that made the sale.' })
       return
     }
 

@@ -178,7 +178,8 @@ export default function PumpReadingsPage() {
 
   const openNew = (date?: string, pumpNumber?: string) => {
     const pn = pumpNumber ?? pumps.find(p => p.status === 'active')?.pump_number ?? pumps[0]?.pump_number ?? ''
-    const lastPrice = readings.length ? readings[readings.length - 1].unit_price : ''
+    // the pump price is the product's retail price; the last reading's price if none is set
+    const lastPrice = product?.retail_price?.price ?? (readings.length ? readings[readings.length - 1].unit_price : '')
     setEditing(null)
     setForm({ pump_number: pn, date: date ?? todayISO(),
               opening_meter: String(lastClosing(pn) || ''), closing_meter: '', unit_price: String(lastPrice) })

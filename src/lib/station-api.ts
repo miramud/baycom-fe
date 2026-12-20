@@ -115,6 +115,8 @@ export interface AccessoryItem {
   last_restocked: string | null
   created_at: string
   updated_at: string
+  catalog_item?: number | null
+  catalog_item_name?: string | null
 }
 
 export interface AccessoryTransaction {
@@ -181,6 +183,9 @@ export interface Product {
   is_active: boolean
   created_at: string
   updated_at: string
+  retail_price?: { price: string; since: string } | null
+  wholesale_price?: { price: string; since: string } | null
+  last_purchase?: { cost: string; date: string; supplier: string } | null
 }
 
 export interface DailyStockControl {
@@ -244,6 +249,7 @@ export interface StationMonth {
   source_file: string | null
   carried_forward: boolean
   imported_at: string | null
+  has_sales?: boolean
 }
 
 export type ReconStatus = 'match' | 'explained' | 'differs' | null
@@ -392,10 +398,11 @@ export interface SupplyBookMonth {
     received_by_source: { source: string; kg: number; value: number }[]
     missing_workbook_kg: number | null
     dispatched_kg: number; dispatched_value: number; dispatched_cost_per_kg: number | null
+    picked_up_on_sheet_kg: number; written_off_kg: number; not_on_sheet_kg: number
     sold_kg: number; book_closing_kg: number | null; physical_closing_kg: number | null
   }
   garki: {
-    received_kg: number; received_value: number; received_by_source: { source: string; kg: number; value: number }[]
+    received_kg: number; received_value: number; received_by_source: { source: string; kg: number; value: number; from_truck: boolean }[]
     sold_kg: number; sales_value: number; cost_of_sales: number; margin: number; closing_kg: number | null
   }
   dealers: {
@@ -426,6 +433,81 @@ export interface PaginatedResponse<T> {
 }
 
 // Station Operations API
+// A filling station's day and month at a glance (GET /stations/:id/day/, /stations/:id/month/)
+export interface StationCheck { level: 'ok' | 'info' | 'warn' | 'bad'; text: string }
+export interface StationDay {
+  station: { id: number; code: string; name: string; activity_type: string | null }
+  date: string
+  capacity_kg: number | null
+  product: string | null
+  previous_day: string | null
+  next_day: string | null
+  tank: {
+    opening_kg: number; received_kg: number; sold_kg: number; sent_out_kg: number; closing_kg: number
+    counted_kg: number | null; difference_kg: number | null; fill_pct: number | null; metered_kg: number
+    sheet_line: string | null
+    gauge: { time: string; pct: number; kg: number } | null
+  }
+  drops: { kg: number; waybill_kg: number; cost_per_kg: number; from: string; truck: string | null; note: string; count_gain: boolean }[]
+  pumps: { pump: string; status: string; opening: number | null; closing: number | null; kg: number | null; price: number | null; amount: number | null }[]
+  cash: {
+    gas_sales: number; price_per_kg: number | null; accessory_sales: number; paid_out_of_takings: number
+    expected: number; banked: number; difference: number
+    expenses: number; paid_from_takings: boolean
+    lodgements: { bank: string; amount: number; reference: string; lodged_on: string | null }[]
+  }
+  accessories: { item: string; qty: number; amount: number }[]
+  expenses: { category: string; amount: number; description: string }[]
+  checks: StationCheck[]
+}
+export interface StationMonthDay {
+  date: string; recorded: boolean
+  sold_kg?: number; received_kg?: number; closing_kg?: number | null; counted_kg?: number | null
+  count_difference_kg?: number | null; sales?: number; accessories?: number; expected?: number; banked?: number
+  cash_difference?: number; expenses?: number; paid_out?: number; channels?: Record<string, number>; flag?: 'unbanked' | 'expenses' | 'count' | null
+}
+export interface StationMonthStrip {
+  station: { id: number; code: string; name: string }
+  year: number; month: number; capacity_kg: number | null
+  days: StationMonthDay[]
+  totals: Record<string, number>
+  channels: string[]
+  days_recorded: number; days_unbanked: number
+}
+
+export interface StationDrop {
+  date: string; kg: number; waybill_kg: number; cost_per_kg: number; value: number
+  kind: 'truck' | 'receipt' | 'count'; from: string; truck: string | null
+  day_opening_kg: number | null; day_sold_kg: number | null; day_closing_kg: number | null
+}
+export interface StationDrops {
+  station: { id: number; code: string; name: string }
+  year: number; month: number; capacity_kg: number | null
+  drops: StationDrop[]
+  totals: { from_truck_kg: number; other_receipts_kg: number; found_at_counts_kg: number; kg: number; value: number
+            cost_per_kg: number | null; drops: number; days: number }
+}
+
+export interface DepotDay {
+  station: { id: number; code: string; name: string; activity_type: string | null }
+  date: string; capacity_kg: number | null; tank_capacity_kg: number | null
+  previous_day: string | null; next_day: string | null
+  tank: { opening_kg: number; received_kg: number; loaded_kg: number; closing_kg: number; counted_kg: number | null
+          difference_kg: number | null; fill_pct: number | null; sheet_line: string | null
+          gauge: { time: string; pct: number; kg: number } | null }
+  trucks_in: { date: string; supplier: string; kind: 'truck' | 'found' | 'bridge' | 'opening'; batch: string; waybill_kg: number
+               kg: number; transit_loss_kg: number; cost_per_kg: number; value: number; truck: string | null }[]
+  loads: { date: string; kg: number; to: string; truck: string | null; cost_per_kg: number; value: number
+           kind: 'pickup' | 'write_off' | 'not_on_sheet' | 'bridge' | 'dispatch'; reference: string; status: string }[]
+  checks: StationCheck[]
+}
+export interface DepotMonth {
+  station: { id: number; code: string; name: string }; year: number; month: number; capacity_kg: number | null
+  days: { date: string; recorded: boolean; received_kg?: number; loaded_kg?: number; closing_kg?: number | null; counted_kg?: number | null }[]
+  totals: Record<string, number>
+  trucks_in: DepotDay['trucks_in']
+}
+
 export const stationApi = {
   // Products
   getProducts: async (params?: Record<string, any>): Promise<PaginatedResponse<Product>> => {
@@ -439,6 +521,30 @@ export const stationApi = {
 
   getStation: async (id: number): Promise<Station> => {
     return apiClient.get(`/stations/${id}/`)
+  },
+
+  getStationDay: async (id: number, date?: string): Promise<StationDay> => {
+    return apiClient.get(`/stations/${id}/day/`, { params: date ? { date } : {} })
+  },
+
+  getStationDrops: async (id: number, year: number, month: number): Promise<StationDrops> => {
+    return apiClient.get(`/stations/${id}/drops/`, { params: { year, month } })
+  },
+
+  closeStationDay: async (id: number, data: { date: string; gauge_pct?: number; counted_kg?: number; note?: string }): Promise<StationDay> => {
+    return apiClient.post(`/stations/${id}/close-day/`, data)
+  },
+
+  getDepotDay: async (id: number, date?: string): Promise<DepotDay> => {
+    return apiClient.get(`/stations/${id}/depot-day/`, { params: date ? { date } : {} })
+  },
+
+  getDepotMonth: async (id: number, year: number, month: number): Promise<DepotMonth> => {
+    return apiClient.get(`/stations/${id}/depot-month/`, { params: { year, month } })
+  },
+
+  getStationMonth: async (id: number, year: number, month: number): Promise<StationMonthStrip> => {
+    return apiClient.get(`/stations/${id}/month/`, { params: { year, month } })
   },
 
   getStationDashboard: async (id: number): Promise<any> => {
@@ -455,10 +561,10 @@ export const stationApi = {
   },
 
   getMonthReconciliation: async (
-    id: number, year: number, month: number, withSheets = false,
+    id: number, year: number, month: number, withSheets = false, part: 'station' | 'business' = 'station',
   ): Promise<MonthReconciliation> => {
     return apiClient.get(`/stations/${id}/month-reconciliation/`, {
-      params: { year, month, ...(withSheets ? { sheets: 1 } : {}) },
+      params: { year, month, ...(withSheets ? { sheets: 1 } : {}), ...(part === 'business' ? { part } : {}) },
     })
   },
 

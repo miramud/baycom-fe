@@ -61,8 +61,8 @@ export function DealerPriceHint({
         <span className="inline-flex items-center gap-1">
           <Tag className="w-3 h-3" />
           {data.price
-            ? <>{data.source === 'dealer' ? "Dealer's own price" : 'Default dealer price'} {money(n(data.price))} (from {data.effective_from})</>
-            : 'No dealer price set; type the price.'}
+            ? <>{data.source === 'dealer' ? "Dealer's own price" : data.source === 'wholesale' ? 'Wholesale price' : 'Default dealer price'} {money(n(data.price))} (from {data.effective_from})</>
+            : 'No wholesale price set for the product; type the price.'}
         </span>
         {cost !== null && <span>FIFO cost {money(cost)}{p > 0 && ` · margin ${money(p - cost)}/unit`}</span>}
       </div>

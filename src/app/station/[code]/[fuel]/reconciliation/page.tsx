@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { Suspense, useMemo, useState } from 'react'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -23,6 +23,10 @@ const TABS = [
   ['summary', 'Summary'], ['days', 'Day by day'], ['deliveries', 'Deliveries'], ['accessories', 'Accessories'],
   ['expenses', 'Expenses'], ['lots', 'Trucks & lots'], ['sheets', 'Workbook sheets'], ['notes', 'Notes'],
 ] as const
+// The Garki workbook is the whole LPG business's book: Garki's own sheets on one view, the rest
+// (Kuchikau's trucks, the peddler's deliveries to the dealers, the month's P&L) on the other
+const STATION_TABS = TABS.filter(([k]) => ['summary', 'days', 'accessories', 'expenses', 'sheets', 'notes'].includes(k))
+const BUSINESS_TABS = TABS.filter(([k]) => ['summary', 'deliveries', 'lots', 'sheets', 'notes'].includes(k))
 // The Kuchikau plant's template, sheet by sheet, plus its tank and where its truck went
 const PLANT_TABS = [
   ['summary', 'Summary'], ['days', 'LPG SALES'], ['dealers', 'DEALER SALES'], ['lots', 'PRODUCT PURCHASE'],
@@ -82,7 +86,7 @@ function SectionTable({ rows }: { rows: ReconRow[] }) {
 }
 
 /** The station's monthly workbook (docs/lpg) side by side with what the system holds, sheet by sheet. */
-export default function StationReconciliationPage() {
+function StationReconciliationPage() {
   const params = useParams()
   const code = String(params.code)
   const fuel = String(params.fuel).toLowerCase()
@@ -92,20 +96,26 @@ export default function StationReconciliationPage() {
   const [tab, setTab] = useState<Tab>('summary')
   const [sheet, setSheet] = useState<string | null>(null)
   const [onlyDiff, setOnlyDiff] = useState(false)
+  const search = useSearchParams()
+  const router = useRouter()
+  const part: 'station' | 'business' = search.get('view') === 'business' ? 'business' : 'station'
+  const setPart = (p: 'station' | 'business') =>
+    router.replace(`/station/${code}/${fuel}/reconciliation${p === 'business' ? '?view=business' : ''}`, { scroll: false })
 
   const { data: months, isLoading: monthsLoading } = useQuery({
     queryKey: ['station-months', station?.id],
     queryFn: () => stationApi.getMonthReports(station!.id),
     enabled: !!station,
   })
-  const period = picked ?? (months?.find(m => m.source_file) ?? months?.[0]
-    ? `${(months!.find(m => m.source_file) ?? months![0]).year}-${(months!.find(m => m.source_file) ?? months![0]).month}`
-    : null)
+  // the latest month with its own workbook (not a carried-forward copy), else the latest
+  const latest = months?.find(m => m.source_file && !m.carried_forward && m.has_sales)
+    ?? months?.find(m => m.source_file && !m.carried_forward) ?? months?.find(m => m.source_file) ?? months?.[0]
+  const period = picked ?? (latest ? `${latest.year}-${latest.month}` : null)
   const [year, month] = period ? period.split('-').map(Number) : [0, 0]
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['station-month-recon', station?.id, year, month, tab === 'sheets'],
-    queryFn: () => stationApi.getMonthReconciliation(station!.id, year, month, tab === 'sheets'),
+    queryKey: ['station-month-recon', station?.id, year, month, tab === 'sheets', part],
+    queryFn: () => stationApi.getMonthReconciliation(station!.id, year, month, tab === 'sheets', part),
     enabled: !!station && !!year,
   })
 
@@ -126,7 +136,7 @@ export default function StationReconciliationPage() {
 
   const t = data?.totals
   const plant = data?.kind === 'plant' ? (data as unknown as PlantMonthExtras) : null
-  const tabs: readonly (readonly [Tab, string])[] = plant ? PLANT_TABS : TABS
+  const tabs: readonly (readonly [Tab, string])[] = plant ? PLANT_TABS : part === 'business' ? BUSINESS_TABS : STATION_TABS
   const activeTab: Tab = tabs.some(([k]) => k === tab) ? tab : 'summary'
   const days = (plant ? [] : (data?.days ?? [])).filter(d => !onlyDiff || d.match === false)
 
@@ -137,11 +147,21 @@ export default function StationReconciliationPage() {
           <div className="flex items-center gap-3">
             <FileSpreadsheet className="w-8 h-8 text-[#164E20]" />
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Workbook reconciliation</h1>
-              <p className="text-gray-600 text-sm">{station.name} • {fuel.toUpperCase()} • monthly sheet against the system</p>
+              <h1 className="text-2xl font-bold text-gray-900">Workbook history</h1>
+              <p className="text-gray-600 text-sm">
+                {plant || part === 'station' ? `${station.name} • ${fuel.toUpperCase()}` : 'The LPG business — Kuchikau, the peddler, Garki'}
+                {' '}• the old monthly workbook against the system</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {!plant && station.activity_type === 'lpg_retail' && (
+              <div className="flex rounded-lg border border-gray-300 overflow-hidden text-sm">
+                {([['station', station.name], ['business', 'The LPG business']] as const).map(([k, label]) => (
+                  <button key={k} onClick={() => setPart(k)}
+                    className={`px-3 py-1.5 ${part === k ? 'bg-[#780E20] text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>{label}</button>
+                ))}
+              </div>
+            )}
             <Select value={period ?? ''} onValueChange={setPicked}>
               <SelectTrigger className="w-56"><SelectValue placeholder={monthsLoading ? 'Loading…' : 'No months yet'} /></SelectTrigger>
               <SelectContent>
@@ -184,10 +204,10 @@ export default function StationReconciliationPage() {
                 <p className="text-xs text-gray-500">Differ — to look into</p>
                 <p className={`text-2xl font-bold ${t?.differs ? 'text-red-600' : 'text-gray-400'}`}>{t?.differs}</p>
               </CardContent></Card>
-              <Card><CardContent className="pt-5">
+              {(plant || part === 'station') && <Card><CardContent className="pt-5">
                 <p className="text-xs text-gray-500">Days that agree</p>
                 <p className="text-2xl font-bold">{t?.days_matched} / {t?.days_compared}</p>
-              </CardContent></Card>
+              </CardContent></Card>}
             </div>
 
             <Card>
@@ -310,7 +330,7 @@ export default function StationReconciliationPage() {
 
             {activeTab === 'deliveries' && !plant && (
               <Card>
-                <CardHeader><CardTitle className="text-base">DELIVERY — {data.deliveries.length} dealer deliveries (LPG Trading)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-base">DELIVERY — {data.deliveries.length} dealer deliveries (LPG Peddling)</CardTitle></CardHeader>
                 <CardContent className="overflow-x-auto">
                   {data.deliveries.length === 0 ? <p className="text-gray-500 py-4">No deliveries this month.</p> : (
                     <Table>
@@ -553,4 +573,8 @@ export default function StationReconciliationPage() {
       </div>
     </AppLayout>
   )
+}
+
+export default function StationReconciliation() {
+  return <Suspense><StationReconciliationPage /></Suspense>
 }
