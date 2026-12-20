@@ -260,7 +260,7 @@ export default function CustomerSalesPage() {
                           <TableCell className="text-right font-mono text-sm text-green-600">
                             {formatCurrency(customer.total_paid)}
                           </TableCell>
-                          <TableCell className="text-right font-mono text-sm font-semibold text-red-600">
+                          <TableCell className={`text-right font-mono text-sm font-semibold ${Number(customer.outstanding_balance) > 0 ? 'text-red-600' : 'text-gray-400'}`}>
                             {formatCurrency(customer.outstanding_balance)}
                           </TableCell>
                           <TableCell className="text-center">
