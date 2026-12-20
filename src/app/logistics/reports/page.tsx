@@ -252,7 +252,7 @@ export default function LogisticsReportsPage() {
                 ) : (
                   monthlyPLData.map((data, idx) => (
                     <TableRow key={idx}>
-                      <TableCell className="font-medium">{data.month}</TableCell>
+                      <TableCell className="font-medium whitespace-nowrap">{/^\d{4}-\d{2}$/.test(String(data.month)) ? new Date(`${data.month}-01T12:00:00`).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }) : data.month}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <Route className="w-3 h-3 text-slate-400" />

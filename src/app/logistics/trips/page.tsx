@@ -724,7 +724,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
             <CardContent className="p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="font-semibold text-slate-900">AYM-SHAFA account</p>
-                <p className="text-xs text-slate-500">Delivered AYM-SHAFA trips are charged here; accounts record their payments under Finance → Payments</p>
+                <p className="text-xs text-slate-500">Trips charged to AYM-SHAFA in the system as they are delivered, and what was paid against them. Trips loaded from the haulage workbooks are in Total Revenue, not here.</p>
               </div>
               <div className="flex gap-8 text-right">
                 <div><p className="text-xs text-slate-500">Charged</p><p className="font-semibold">{formatCurrency(amount(tripsSummary.aym_shafa_account.charged))}</p></div>
@@ -743,9 +743,9 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
           <CardContent className="p-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Bayscom Energy */}
-              <div className="p-4 border border-purple-200 rounded-lg bg-purple-50">
+              <div className="p-4 border border-[#780E20]/15 rounded-lg bg-[#780E20]/[0.03]">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-10 h-10 bg-purple-600 rounded-lg flex items-center justify-center">
+                  <div className="w-10 h-10 bg-[#780E20] rounded-lg flex items-center justify-center">
                     <Truck className="w-5 h-5 text-white" />
                   </div>
                   <div>
@@ -766,7 +766,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                       {formatCurrency(bayscomExpenses).replace('.00', '')}
                     </span>
                   </div>
-                  <div className="pt-2 border-t border-purple-200">
+                  <div className="pt-2 border-t border-[#780E20]/15">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium text-slate-700">Net Profit</span>
                       <span className="text-lg font-bold text-green-600">
@@ -778,9 +778,9 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
               </div>
 
               {/* AYM-SHAFA */}
-              <div className="p-4 border border-amber-200 rounded-lg bg-amber-50">
+              <div className="p-4 border border-[#D6892E]/25 rounded-lg bg-[#D6892E]/[0.05]">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-10 h-10 bg-amber-600 rounded-lg flex items-center justify-center">
+                  <div className="w-10 h-10 bg-[#D6892E] rounded-lg flex items-center justify-center">
                     <Truck className="w-5 h-5 text-white" />
                   </div>
                   <div>
@@ -801,7 +801,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                       {formatCurrency(shafaExpenses).replace('.00', '')}
                     </span>
                   </div>
-                  <div className="pt-2 border-t border-amber-200">
+                  <div className="pt-2 border-t border-[#D6892E]/25">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium text-slate-700">Net Profit</span>
                       <span className="text-lg font-bold text-green-600">
