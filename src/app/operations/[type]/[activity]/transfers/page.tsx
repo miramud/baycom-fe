@@ -291,7 +291,7 @@ export default function TransfersPage() {
               <Repeat className="w-5 h-5 text-[#D6892E]" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - {accountView ? 'Supplier Account' : 'Receive Stock'}</h1>
+              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>{accountView ? 'Supplier Account' : type === 'trading' ? 'Transfers & Receipts' : 'Receive Stock'}</h1>
               <p className="text-gray-500 text-sm mt-0.5">
                 Product moved between units, internal settlements, and stock bought outside procurement.
               </p>
