@@ -152,7 +152,7 @@ export default function LodgementsPage() {
       addToast({
         type: 'success',
         title: 'Day deposit recorded',
-        message: `Day's sales ${formatCurrency(Number(r.expected_amount))} — ${r.status}`,
+        message: `Day's sales ${formatCurrency(Number(r.expected_amount))}: ${r.status}`,
       })
       setDayOpen(false)
       refresh()
@@ -492,7 +492,7 @@ export default function LodgementsPage() {
             <h2 className="text-lg font-semibold text-gray-900">Record Day Deposit</h2>
             <p className="text-sm text-gray-400">
               One bank deposit for a whole day&apos;s cash sales. It is reconciled against all sales
-              that day — company-truck fuel is not expected at the bank.
+              that day: company-truck fuel is not expected at the bank.
             </p>
           </div>
           <div className="px-7 py-5 space-y-4">

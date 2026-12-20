@@ -527,7 +527,7 @@ function StockTab({
               ? scope === 'station'
                 ? `Upload past stock receipts for ${currentStation?.business_unit_name || 'this station'}. CSV columns: date, product_code, product_name, unit_of_measure, quantity_ordered, quantity_received, unit_cost, total_cost, supplier_name, supplier_contact. Each row creates a stock receipt. Transit loss is auto-calculated from (ordered − received). Note: This import updates accounting records but does NOT automatically update tank levels. Update tank levels separately in Tank Management.`
                 : `CSV columns: date, product_code, product_name, unit_of_measure, quantity_ordered, quantity_received, unit_cost, total_cost, supplier_name, supplier_contact. Each row records a stock receipt into the selected BU. Transit loss is auto-calculated from (ordered − received). New suppliers are auto-created when (name, contact) doesn't match an existing one.`
-              : `Pick a business unit from the filter above first — stock is imported into one BU at a time.`
+              : `Pick a business unit from the filter above first: stock is imported into one BU at a time.`
           }
           templatePath="inventory/product-stocks/import-template/"
           uploadPath="inventory/product-stocks/bulk-import/"
@@ -792,7 +792,7 @@ function ReceiptsDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="w-5 h-5" style={{ color: accent }} />
-            Stock Receipts — {productStock.product_name}
+            Stock Receipts: {productStock.product_name}
           </DialogTitle>
           <p className="text-sm text-gray-500 mt-1">
             {productStock.business_unit_name} • {batches.length} receipt(s)
@@ -1126,7 +1126,7 @@ function AddStockDialog({
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-medium">{p.name}</p>
-                        <p className="text-xs text-gray-500 font-mono">{p.code} — {p.unit_of_measure_display}</p>
+                        <p className="text-xs text-gray-500 font-mono">{p.code}: {p.unit_of_measure_display}</p>
                       </div>
                       {productId === p.id && <CheckCircle className="w-4 h-4 text-[#780E20]" />}
                     </div>

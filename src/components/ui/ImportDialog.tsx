@@ -505,7 +505,7 @@ export function ImportDialog({
             </div>
             <p className="text-xs text-gray-500">
               Start by downloading this template, fill it in with your data, and upload it below.
-              The first few rows are explanatory comments — safe to leave or remove.
+              The first few rows are explanatory comments: safe to leave or remove.
               You can also open the CSV in Excel, edit it, and upload the Excel file directly.
             </p>
             <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>

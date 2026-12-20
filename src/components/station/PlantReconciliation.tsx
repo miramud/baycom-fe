@@ -108,7 +108,7 @@ export function PlantLotsTables({ data }: { data: PlantMonthExtras }) {
   return (
     <>
       <Card>
-        <CardHeader><CardTitle className="text-base">PRODUCT PURCHASE{data.report?.purchases_title ? ` — '${data.report.purchases_title}'` : ''}</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">PRODUCT PURCHASE{data.report?.purchases_title ? `: '${data.report.purchases_title}'` : ''}</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow>
@@ -166,13 +166,13 @@ export function PlantLotsTables({ data }: { data: PlantMonthExtras }) {
             </TableBody>
           </Table>
           <p className="text-xs text-gray-500 mt-2">
-            Loads are taken from the lots in order. A lot left with under 2,500 kg when its loads stop is used up — the
+            Loads are taken from the lots in order. A lot left with under 2,500 kg when its loads stop is used up: the
             rest is in-transit loss (25,000 kg bought, 24,600 kg arrived).
           </p>
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle className="text-base">In the system — batches received this month</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">In the system: batches received this month</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow>
@@ -215,7 +215,7 @@ export function PlantDealerSales({ data }: { data: PlantMonthExtras }) {
           <p className="text-gray-600 py-2 text-sm">
             No dealer sales at the plant this month: all {rows.length} days on the sheet are 0 kg
             {data.dealer_price ? ` (at ₦${formatNumber(data.dealer_price)}/kg)` : ''}, and the system has none.
-            The dealers Kuchikau supplies are reached by its truck — see the Truck deliveries tab.
+            The dealers Kuchikau supplies are reached by its truck: see the Truck deliveries tab.
           </p>
         ) : (
           <Table>
@@ -250,12 +250,12 @@ export function PlantLodgements({ data }: { data: PlantMonthExtras }) {
   const busy = rows.filter(r => r.workbook.sales || r.workbook.lodged || r.system.expected || r.system.lodged)
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">LODGEMENT, day by day{data.lodgement_bank ? ` — bank ${data.lodgement_bank}` : ''}</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="text-base">LODGEMENT, day by day{data.lodgement_bank ? `: bank ${data.lodgement_bank}` : ''}</CardTitle></CardHeader>
       <CardContent className="overflow-x-auto">
         {rows.length === 0 ? <p className="text-gray-500 py-4">No LODGEMENT sheet for this month.</p> : busy.length === 0 ? (
           <p className="text-gray-600 py-2 text-sm">
             Nothing to lodge this month: the plant made no sales of its own, so all {rows.length} days on the sheet show
-            ₦0 sales, ₦0 lodged and no difference — and the system has no lodgements for Kuchikau. What the truck takes
+            ₦0 sales, ₦0 lodged and no difference: and the system has no lodgements for Kuchikau. What the truck takes
             to Garki and the dealers is paid for through the Kuchikau vs Garki book, not lodged here.
           </p>
         ) : (
@@ -299,7 +299,7 @@ export function PlantReconSheet({ data }: { data: PlantMonthExtras }) {
   return (
     <div className="grid lg:grid-cols-3 gap-4">
       <Card className="lg:col-span-2">
-        <CardHeader><CardTitle className="text-base">RECONCILIATION — the sheet&apos;s lines</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">RECONCILIATION: the sheet&apos;s lines</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow>

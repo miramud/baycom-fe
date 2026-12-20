@@ -149,7 +149,7 @@ function StationReconciliationPage() {
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Workbook history</h1>
               <p className="text-gray-600 text-sm">
-                {plant || part === 'station' ? `${station.name} • ${fuel.toUpperCase()}` : 'The LPG business — Kuchikau, the peddler, Garki'}
+                {plant || part === 'station' ? `${station.name} • ${fuel.toUpperCase()}` : 'The LPG business: Kuchikau, the peddler, Garki'}
                 {' '}• the old monthly workbook against the system</p>
             </div>
           </div>
@@ -167,7 +167,7 @@ function StationReconciliationPage() {
               <SelectContent>
                 {(months ?? []).map(m => (
                   <SelectItem key={`${m.year}-${m.month}`} value={`${m.year}-${m.month}`}>
-                    {MONTHS[m.month - 1]} {m.year}{m.source_file ? '' : ' (no workbook)'}{m.carried_forward ? ' — carried forward' : ''}
+                    {MONTHS[m.month - 1]} {m.year}{m.source_file ? '' : ' (no workbook)'}{m.carried_forward ? ': carried forward' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -197,11 +197,11 @@ function StationReconciliationPage() {
                 <p className="text-2xl font-bold text-green-700">{t?.matched} / {t?.compared}</p>
               </CardContent></Card>
               <Card><CardContent className="pt-5">
-                <p className="text-xs text-gray-500">Differ — the sheet works it out another way</p>
+                <p className="text-xs text-gray-500">Differ: the sheet works it out another way</p>
                 <p className="text-2xl font-bold text-amber-600">{t?.explained}</p>
               </CardContent></Card>
               <Card><CardContent className="pt-5">
-                <p className="text-xs text-gray-500">Differ — to look into</p>
+                <p className="text-xs text-gray-500">Differ: to look into</p>
                 <p className={`text-2xl font-bold ${t?.differs ? 'text-red-600' : 'text-gray-400'}`}>{t?.differs}</p>
               </CardContent></Card>
               {(plant || part === 'station') && <Card><CardContent className="pt-5">
@@ -220,7 +220,7 @@ function StationReconciliationPage() {
                     <span><strong>Imported:</strong> {formatDate(data.report.imported_at)}</span>
                     {plant?.report?.days_of && (plant.report.days_of[0] !== year || plant.report.days_of[1] !== month) && (
                       <span className="text-amber-700 flex items-center gap-1"><AlertTriangle className="w-4 h-4" />
-                        This file&apos;s LPG SALES sheet is {MONTHS[plant.report.days_of[1] - 1]} {plant.report.days_of[0]}&apos;s — a copy of
+                        This file&apos;s LPG SALES sheet is {MONTHS[plant.report.days_of[1] - 1]} {plant.report.days_of[0]}&apos;s: a copy of
                         another month, so its days are not loaded. The month&apos;s net movement is bridged on its last day.</span>
                     )}
                     {data.report.carried_forward && (
@@ -229,7 +229,7 @@ function StationReconciliationPage() {
                     )}
                   </>
                 ) : (
-                  <span className="text-gray-500">No workbook for this month — system figures only.</span>
+                  <span className="text-gray-500">No workbook for this month: system figures only.</span>
                 )}
               </CardContent>
             </Card>
@@ -330,7 +330,7 @@ function StationReconciliationPage() {
 
             {activeTab === 'deliveries' && !plant && (
               <Card>
-                <CardHeader><CardTitle className="text-base">DELIVERY — {data.deliveries.length} dealer deliveries (LPG Peddling)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-base">DELIVERY: {data.deliveries.length} dealer deliveries (LPG Peddling)</CardTitle></CardHeader>
                 <CardContent className="overflow-x-auto">
                   {data.deliveries.length === 0 ? <p className="text-gray-500 py-4">No deliveries this month.</p> : (
                     <Table>
@@ -457,7 +457,7 @@ function StationReconciliationPage() {
             {activeTab === 'lots' && !plant && (
               <>
                 <Card>
-                  <CardHeader><CardTitle className="text-base">PRODUCT PURCHASE — trucks bought</CardTitle></CardHeader>
+                  <CardHeader><CardTitle className="text-base">PRODUCT PURCHASE: trucks bought</CardTitle></CardHeader>
                   <CardContent className="overflow-x-auto">
                     <Table>
                       <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Description</TableHead><TableHead className="text-right">Stated kg</TableHead><TableHead className="text-right">Kg (GARKI)</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Remark</TableHead></TableRow></TableHeader>
@@ -478,7 +478,7 @@ function StationReconciliationPage() {
                   </CardContent>
                 </Card>
                 <Card>
-                  <CardHeader><CardTitle className="text-base">RECONCILIATION — purchase lots and the sales at each price</CardTitle></CardHeader>
+                  <CardHeader><CardTitle className="text-base">RECONCILIATION: purchase lots and the sales at each price</CardTitle></CardHeader>
                   <CardContent className="overflow-x-auto">
                     <Table>
                       <TableHeader><TableRow>

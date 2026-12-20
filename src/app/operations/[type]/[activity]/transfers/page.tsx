@@ -456,7 +456,7 @@ export default function TransfersPage() {
                   <SelectItem value="">Oldest first (FIFO)</SelectItem>
                   {senderBatches.map(b => (
                     <SelectItem key={b.id} value={String(b.id)}>
-                      {b.batch_number} — {formatNumber(Number(b.remaining_quantity))} {unit} left @ {formatCurrency(Number(b.cost_per_unit))}
+                      {b.batch_number}: {formatNumber(Number(b.remaining_quantity))} {unit} left @ {formatCurrency(Number(b.cost_per_unit))}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -494,7 +494,7 @@ export default function TransfersPage() {
             <h2 className="text-lg font-semibold text-gray-900">Record Settlement</h2>
             {settling && (
               <p className="text-sm text-gray-400">
-                {settling.to_bu_name} paying {settling.from_bu_name} — {formatCurrency(Number(settling.balance_due))} still due
+                {settling.to_bu_name} paying {settling.from_bu_name}: {formatCurrency(Number(settling.balance_due))} still due
               </p>
             )}
           </div>

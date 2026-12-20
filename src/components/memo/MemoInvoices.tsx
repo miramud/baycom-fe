@@ -234,7 +234,7 @@ export function InvoiceAttachmentsField({
           }`}
         >
           <Upload className="w-6 h-6 text-gray-400" />
-          <p className="text-sm font-medium text-gray-700">Attach invoice — click or drop files here</p>
+          <p className="text-sm font-medium text-gray-700">Attach invoice: click or drop files here</p>
           <p className="text-xs text-gray-500">PDF or image, up to 10 MB each</p>
           <input
             ref={inputRef}

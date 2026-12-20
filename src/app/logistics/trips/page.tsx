@@ -1161,7 +1161,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                       ) : (
                         driversList.map((driver) => (
                           <SelectItem key={driver.id} value={driver.id.toString()}>
-                            {driver.name}{driver.assigned_plates.length ? ` — ${driver.assigned_plates.join(', ')}` : ''}
+                            {driver.name}{driver.assigned_plates.length ? `: ${driver.assigned_plates.join(', ')}` : ''}
                           </SelectItem>
                         ))
                       )}

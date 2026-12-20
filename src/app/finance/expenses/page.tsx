@@ -641,7 +641,7 @@ export default function ExpensesPage() {
                     }}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select activity (optional — filters vehicles)" />
+                      <SelectValue placeholder="Select activity (optional: filters vehicles)" />
                       <SelectContent>
                         {VEHICLE_ACTIVITIES.map((a) => (
                           <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
@@ -739,7 +739,7 @@ export default function ExpensesPage() {
                                   <SelectContent>
                                     {filteredVehicles.map((v) => (
                                       <SelectItem key={v.id} value={String(v.id)}>
-                                        {v.plate_number} — {v.vehicle_type}
+                                        {v.plate_number}: {v.vehicle_type}
                                       </SelectItem>
                                     ))}
                                   </SelectContent>

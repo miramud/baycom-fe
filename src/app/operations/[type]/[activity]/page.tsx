@@ -421,7 +421,7 @@ export default function OperationsActivityPage() {
       addToast({
         type: 'success',
         title: 'Sale Recorded',
-        message: `${entryCustomer.trim()} — ${entryQuantity} ${unit}${isBackdated ? ` on ${formatDate(entryDate)}` : ''}`,
+        message: `${entryCustomer.trim()}: ${entryQuantity} ${unit}${isBackdated ? ` on ${formatDate(entryDate)}` : ''}`,
       })
       refetchHistory()
       // Refresh available stock
@@ -602,7 +602,7 @@ Reason:`)?.trim()
             </div>
             <div>
               <h1 className="text-3xl font-bold text-gray-900">{pageTitle}</h1>
-              <p className="text-gray-500 mt-0.5">{productLabel} — {new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+              <p className="text-gray-500 mt-0.5">{productLabel}: {new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -879,7 +879,7 @@ Reason:`)?.trim()
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-base flex items-center gap-2">
                       <Users className="w-4 h-4 text-gray-400" />
-                      Today&apos;s Sales — {new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
+                      Today&apos;s Sales: {new Date().toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
                     </CardTitle>
                     <span className="text-sm font-semibold" style={{ color: accent }}>
                       {formatCurrency(todayRevenue)}
@@ -1201,7 +1201,7 @@ Reason:`)?.trim()
                   <ClipboardCheck className="w-5 h-5 text-amber-600" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-gray-900">Close Day — {pageTitle}</h2>
+                  <h2 className="text-lg font-semibold text-gray-900">Close Day: {pageTitle}</h2>
                   <p className="text-sm text-gray-400 mt-0.5">Record physical stock count</p>
                 </div>
               </div>
@@ -1278,7 +1278,7 @@ Reason:`)?.trim()
           <ImportDialog
             open={showImport}
             onOpenChange={setShowImport}
-            title={`Import Sale Entries — ${pageTitle}`}
+            title={`Import Sale Entries: ${pageTitle}`}
             description={`CSV columns: date, activity_type, customer_name, customer_code, customer_contact, quantity, unit_price, amount_paid, depot_code, batch_title, vehicle_plate. Each row creates a sale entry; daily activity records are created or matched automatically by (activity_type, date). New customers are auto-created when (name, contact) doesn't match an existing one.`}
             templatePath="sales/daily-activities/import-template/"
             uploadPath="sales/daily-activities/bulk-import/"
