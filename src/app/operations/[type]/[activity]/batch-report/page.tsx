@@ -53,7 +53,7 @@ const paidCell = (atSale: number, later: Payment[]) => (
 export default function BatchReportPage() {
   const { type, activity, activityType } = useOperationParams()
   const title = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
-  const unit = activity === 'lpg' ? ' Kg' : ' L'
+  const unit = activity === 'lpg' ? ' kg' : ' L'
   const [from, setFrom] = useState(`${todayISO().slice(0, 4)}-01-01`)
   const [to, setTo] = useState(todayISO())
   const [page, setPage] = useState(1)

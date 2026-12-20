@@ -112,7 +112,7 @@ export function PlantLotsTables({ data }: { data: PlantMonthExtras }) {
         <CardContent className="overflow-x-auto">
           <Table>
             <TableHeader><TableRow>
-              <TableHead>Date</TableHead><TableHead>Description</TableHead><TableHead className="text-right">Kg</TableHead>
+              <TableHead>Date</TableHead><TableHead>Description</TableHead><TableHead className="text-right">kg</TableHead>
               <TableHead className="text-right">Price</TableHead><TableHead className="text-right">Amount</TableHead><TableHead />
             </TableRow></TableHeader>
             <TableBody>
@@ -177,7 +177,7 @@ export function PlantLotsTables({ data }: { data: PlantMonthExtras }) {
           <Table>
             <TableHeader><TableRow>
               <TableHead>Received</TableHead><TableHead>Batch</TableHead><TableHead>From</TableHead>
-              <TableHead className="text-right">Waybill</TableHead><TableHead className="text-right">Kg</TableHead>
+              <TableHead className="text-right">Waybill</TableHead><TableHead className="text-right">kg</TableHead>
               <TableHead className="text-right">Cost/kg</TableHead><TableHead className="text-right">Value</TableHead>
               <TableHead className="text-right">Left</TableHead>
             </TableRow></TableHeader>
@@ -221,7 +221,7 @@ export function PlantDealerSales({ data }: { data: PlantMonthExtras }) {
           <Table>
             <TableHeader><TableRow>
               <TableHead /><TableHead>Date</TableHead>
-              <TableHead className="text-right border-l">Kg</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Value</TableHead>
+              <TableHead className="text-right border-l">kg</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Value</TableHead>
               <TableHead className="text-right border-l">Kg (system)</TableHead><TableHead className="text-right">Value (system)</TableHead>
             </TableRow></TableHeader>
             <TableBody>

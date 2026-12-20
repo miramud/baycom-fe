@@ -486,7 +486,7 @@ export function StationWizard({
                                     />
                                   </div>
                                   <div>
-                                    <Label className="text-xs">Capacity (L/Kg)</Label>
+                                    <Label className="text-xs">Capacity (L or kg)</Label>
                                     <Input
                                       type="number"
                                       value={tank.capacity}
@@ -495,7 +495,7 @@ export function StationWizard({
                                     />
                                   </div>
                                   <div>
-                                    <Label className="text-xs">Min Level (L/Kg)</Label>
+                                    <Label className="text-xs">Min level (L or kg)</Label>
                                     <Input
                                       type="number"
                                       value={tank.minLevel}
