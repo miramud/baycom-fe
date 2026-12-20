@@ -1,5 +1,6 @@
 'use client'
 
+import { activityLabel } from '@/constants/activities'
 import { useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { useOperationParams } from '@/hooks/useOperationParams'
@@ -314,7 +315,7 @@ export default function ProductStockDetailPage() {
               </div>
               <p className="text-sm text-gray-500 mt-1">
                 {stock.business_unit_name}
-                {stock.activity_type ? ` · ${stock.activity_type.replace(/_/g, ' ')}` : ''}
+                {stock.activity_type ? ` · ${activityLabel(stock.activity_type)}` : ''}
               </p>
             </div>
           </div>

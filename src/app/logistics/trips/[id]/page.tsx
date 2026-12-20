@@ -156,7 +156,7 @@ export default function TripDetailPage() {
             <div>
               <h1 className="text-2xl font-bold text-slate-900">{trip.trip_number}</h1>
               <p className="text-sm text-slate-600 mt-1">
-                Hauled for {trip.business_entity === 'AYM-SHAFA' ? 'AYM-Shafa Holdings' : 'Bayscom Energy'}
+                Hauled for {trip.business_entity === 'AYM-SHAFA' ? 'AYM-SHAFA Holdings' : 'Bayscom Energy'}
                 {trip.waybill_number ? ` · Waybill ${trip.waybill_number}` : ''}
               </p>
             </div>

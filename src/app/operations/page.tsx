@@ -13,7 +13,7 @@ const DIVISIONS = [
     covers: [
       'Trading product cargoes in joint ventures with major partners',
       'Sales to marketers and traders in the downstream market on an STS basis',
-      'Strategic alliances with NNPC Retail and A.Y.M Shafa',
+      'Strategic alliances with NNPC Retail and AYM-SHAFA',
       'Running and managing filling stations across Nigeria',
     ],
   },

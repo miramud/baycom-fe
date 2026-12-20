@@ -179,12 +179,12 @@ function FleetDashboard({ d, mine }: { d: NonNullable<MyDashboard['fleet']>; min
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Tile label="Trips this month" value={d.trips.total} icon={Route} href="/logistics/trips"
-              sub={`${d.trips.completed} delivered · AYM-Shafa ${d.trips.aym_shafa} · Bayscom ${d.trips.bayscom}`} />
-        <Tile label="Haulage income (AYM-Shafa)" value={formatCurrency(d.haulage_income)} icon={Banknote}
+              sub={`${d.trips.completed} delivered · AYM-SHAFA ${d.trips.aym_shafa} · Bayscom ${d.trips.bayscom}`} />
+        <Tile label="Haulage income (AYM-SHAFA)" value={formatCurrency(d.haulage_income)} icon={Banknote}
               sub={`Trip costs ${formatCurrency(d.trip_costs)} · Maintenance ${formatCurrency(d.maintenance.amount)}`} />
         <Tile label="Net after costs" value={formatCurrency(net)} icon={Wallet}
               tone={net >= 0 ? 'text-green-700' : 'text-red-600'} href="/logistics/reports" />
-        <Tile label="AYM-Shafa owes" value={formatCurrency(d.aym_shafa_owes)} icon={AlertTriangle}
+        <Tile label="AYM-SHAFA owes" value={formatCurrency(d.aym_shafa_owes)} icon={AlertTriangle}
               tone={d.aym_shafa_owes > 0 ? 'text-red-600' : 'text-green-700'} href="/logistics/trips" />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

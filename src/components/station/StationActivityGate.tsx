@@ -1,5 +1,6 @@
 'use client'
 
+import { activityLabel } from '@/constants/activities'
 import { ComponentType, ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -24,7 +25,7 @@ export function StationActivityGate({ children }: { children: ReactNode }) {
   else if (station && !station.activity_type)
     problem = `${station.name} has no ${fuel.toUpperCase()} sales activity set up yet. Ask an administrator to set its business unit's activity type.`
   else if (station && station.activity_type && !station.activity_type.startsWith(`${fuel}_`))
-    problem = `${station.name} runs ${station.activity_type.replace('_', ' ').toUpperCase()}, not ${fuel.toUpperCase()}.`
+    problem = `${station.name} runs ${activityLabel(station.activity_type)}, not ${fuel.toUpperCase()}.`
 
   if (station && !problem) return <>{children}</>
 
