@@ -65,6 +65,17 @@ interface CombinedRecord {
 
 const PAGE_SIZE = 10
 
+/** "sales_officer" → "Sales officer"; abbreviations stay in capitals (HR, MD, COO…). */
+const ROLE_ABBR = new Set(['hr', 'md', 'coo', 'ceo', 'cfo', 'it', 'lpg', 'ago', 'pms'])
+const roleLabel = (role: string) => {
+  if (!role) return '—'
+  if (role === 'no login') return 'No login'
+  if (role === 'login') return 'Has login'
+  const words = role.replace(/_/g, ' ').split(' ').map(w => (ROLE_ABBR.has(w.toLowerCase()) ? w.toUpperCase() : w.toLowerCase()))
+  const label = words.join(' ')
+  return /^[A-Z]{2,}\b/.test(label) ? label : label.charAt(0).toUpperCase() + label.slice(1)
+}
+
 export default function EmployeesPage() {
   const router = useRouter()
   const { addToast } = useToast()
@@ -283,7 +294,7 @@ export default function EmployeesPage() {
                         </TableCell>
                         <TableCell className="text-xs text-gray-500">{record.email}</TableCell>
                         <TableCell>
-                          <Badge className="bg-blue-600">{record.role}</Badge>
+                          <Badge className={record.role === 'no login' ? 'bg-gray-400' : 'bg-blue-600'}>{roleLabel(record.role)}</Badge>
                         </TableCell>
                         <TableCell className="font-mono text-xs text-gray-500">
                           {record.employee?.employee_number || '-'}

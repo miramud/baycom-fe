@@ -54,6 +54,10 @@ const emptyForm = {
   priority: 'medium',
 }
 
+/** "diesel" → "Diesel (AGO)", "pms" → "PMS (petrol)": the same capitals everywhere. */
+const FUEL_LABELS: Record<string, string> = { diesel: 'Diesel (AGO)', ago: 'Diesel (AGO)', pms: 'PMS (petrol)', petrol: 'PMS (petrol)', dpk: 'DPK (kerosene)', lpg: 'LPG' }
+const fuelLabel = (t?: string | null) => (t ? FUEL_LABELS[t.toLowerCase()] ?? t : '—')
+
 export default function FuelRequestsPage() {
   const me = useAuthStore().user as any
   const myId = me?.id                                  // whoever raised a request does not review it
@@ -278,8 +282,8 @@ export default function FuelRequestsPage() {
                         <TableCell className="font-medium">
                           {request.vehicle_registration || '-'}
                         </TableCell>
-                        <TableCell>{request.fuel_type}</TableCell>
-                        <TableCell>{request.quantity_litres}L</TableCell>
+                        <TableCell>{fuelLabel(request.fuel_type)}</TableCell>
+                        <TableCell className="tabular-nums">{Math.round(Number(request.quantity_litres)).toLocaleString()} L</TableCell>
                         <TableCell>
                           <div className="max-w-xs truncate" title={request.purpose}>
                             {request.purpose}
@@ -450,7 +454,7 @@ export default function FuelRequestsPage() {
                     </div>
                     <div>
                       <p className="text-sm text-gray-500">Fuel Type</p>
-                      <p className="font-medium">{selectedRequest.fuel_type}</p>
+                      <p className="font-medium">{fuelLabel(selectedRequest.fuel_type)}</p>
                     </div>
                     <div>
                       <p className="text-sm text-gray-500">Quantity</p>
