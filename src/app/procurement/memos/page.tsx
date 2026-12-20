@@ -106,7 +106,7 @@ export default function ProcurementMemosPage() {
     if (memo.supplier_detail?.name) return memo.supplier_detail.name
     if (memo.supplier) return `Supplier #${memo.supplier}`
     // expense and activity memos have no supplier
-    return (memo as any).memo_type === 'expense' ? 'Expense' : (memo as any).memo_type === 'activity' ? 'Activity' : '—'
+    return <span className="text-gray-400">{(memo as any).memo_type === 'expense' ? 'Expense memo, no supplier' : (memo as any).memo_type === 'activity' ? 'Activity memo, no supplier' : '—'}</span>
   }
 
   const handleSubmit = async (memoId: number) => {
@@ -133,8 +133,8 @@ export default function ProcurementMemosPage() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Procurement Memos</h1>
-            <p className="text-gray-600 mt-1">Create and manage procurement memos for approval.</p>
+            <h1 className="text-3xl font-bold text-gray-900">Memos</h1>
+            <p className="text-gray-600 mt-1">Purchases, expenses and activities raised for approval.</p>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" onClick={() => setImportOpen(true)}>
