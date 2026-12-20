@@ -247,7 +247,7 @@ export default function CashFlowStatementPage() {
               <CardContent className="p-6">
                 <div className="text-center">
                   <h2 className="text-xl font-bold text-gray-900 mb-2">
-                    {report.business_unit_name || 'Consolidated'} - Cash Flow Statement
+                    Cash Flow Statement · {report.business_unit_name || 'all units'}
                   </h2>
                   <p className="text-sm text-gray-600">
                     {report.date_from && report.date_to

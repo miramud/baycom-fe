@@ -230,7 +230,7 @@ export default function BalanceSheetPage() {
               <CardContent className="p-6">
                 <div className="text-center">
                   <h2 className="text-xl font-bold text-gray-900 mb-2">
-                    {report.business_unit_name || 'Consolidated'} - Balance Sheet
+                    Balance Sheet · {report.business_unit_name || 'all units'}
                   </h2>
                   <p className="text-sm text-gray-600">
                     As of {formatDate(report.as_of_date)}

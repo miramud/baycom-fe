@@ -1,5 +1,6 @@
 'use client'
 
+import { AppLayout } from '@/components/layout/AppLayout'
 import { useState, useEffect } from 'react'
 import { Activity, Download, Upload, CheckCircle, XCircle, AlertCircle, Calendar, RefreshCw } from 'lucide-react'
 
@@ -119,6 +120,7 @@ export default function SyncHistoryPage() {
   })
 
   return (
+    <AppLayout>
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
@@ -326,5 +328,6 @@ export default function SyncHistoryPage() {
         )}
       </div>
     </div>
+    </AppLayout>
   )
 }

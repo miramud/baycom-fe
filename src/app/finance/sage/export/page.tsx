@@ -1,5 +1,6 @@
 'use client'
 
+import { AppLayout } from '@/components/layout/AppLayout'
 import { useState } from 'react'
 import { Download, FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Calendar } from 'lucide-react'
 
@@ -73,6 +74,7 @@ export default function SageExportPage() {
   }
 
   return (
+    <AppLayout>
     <div className="p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Sage Export</h1>
@@ -311,5 +313,6 @@ export default function SageExportPage() {
         </div>
       </div>
     </div>
+    </AppLayout>
   )
 }
