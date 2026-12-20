@@ -25,7 +25,7 @@ export function PublicNav() {
     <header className="border-b bg-white sticky top-0 z-50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-20">
-          <Link href="/" className="flex items-center gap-4 hover:opacity-80 transition-opacity" aria-label="Bayscom Energy — home">
+          <Link href="/" className="flex items-center gap-4 hover:opacity-80 transition-opacity" aria-label="Bayscom Energy home">
             <BrandLogo className="h-14" priority />
             <span className="hidden sm:block border-l border-gray-200 pl-4 text-xs leading-tight text-gray-500">
               Bayscom Energy Ltd.<br />RC 105300

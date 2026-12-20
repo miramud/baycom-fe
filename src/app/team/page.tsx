@@ -2,122 +2,95 @@
 
 import { PublicNav } from '@/components/layout/PublicNav'
 import { PublicFooter } from '@/components/layout/PublicFooter'
-import { Users } from 'lucide-react'
+import { PublicPageHeader } from '@/components/layout/PublicPageHeader'
+import { Mail } from 'lucide-react'
+
+const LEADERS = [
+  {
+    name: 'Raji Mohammed', role: 'Managing Director and CEO',
+    bio: 'A seasoned entrepreneur, Barrister and Solicitor of the Supreme Court of Nigeria, and a partner at Renaissance Chambers in Abuja. He brings deep experience in business planning, business development, startup policy and managerial finance, and a passion for local content in Nigeria\'s oil and gas sector and for youth empowerment. He builds strategic alliances with the best hands in the industry.',
+  },
+  {
+    name: 'Idris Abdulhameed', role: 'Chief Financial Officer',
+    bio: 'Leads all of Bayscom\'s finances: budgeting, accounting and financial reporting, and strategic financial planning. He holds a BSc in Accounting and an MBA in Finance and Investments.',
+  },
+  {
+    name: 'Yusuf Bukar Betara', role: 'Logistics and Trading Lead',
+    bio: 'Leads logistics and trading, coordinating the haulage, distribution and trading of petroleum products so the supply chain runs efficiently across our downstream operations.',
+  },
+]
+
+const SUPPORT = [
+  { name: 'Muhammad Auwa Nurudeen', role: 'Company Secretary', credentials: 'LLB' },
+  { name: 'Anaghara Thelma', role: 'Head, Corporate Services', credentials: 'BSc Industrial Microbiology' },
+]
+
+const initials = (name: string) => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('')
+
+function Avatar({ name, size = 'lg' }: { name: string; size?: 'lg' | 'md' }) {
+  return (
+    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full bg-[#8B1A1A] font-semibold text-white ring-4 ring-[#8B1A1A]/10 ${size === 'lg' ? 'h-16 w-16 text-xl' : 'h-12 w-12 text-base'}`}>
+      {initials(name)}
+    </span>
+  )
+}
 
 export default function TeamPage() {
-  const team = [
-    {
-      name: 'Raji Mohammed',
-      title: 'Managing Director / CEO',
-      bio: 'A seasoned entrepreneur and CEO of Bayscom Energy Limited. A Barrister and Solicitor of the Supreme Court of Nigeria and a partner at Renaissance Chambers in Abuja. Highly driven and performance-focused, with deep experience in business planning, business development, start-up policy, and managerial finance. Passionate about local content development in Nigeria\'s oil and gas sector and youth empowerment, he brings the ability to forge strategic alliances with the best hands in the industry.'
-    },
-    {
-      name: 'Idris Abdulhameed',
-      title: 'Chief Financial Officer (CFO)',
-      bio: 'Experienced financial leader with expertise in financial management, accounting, and strategic financial planning. Responsible for overseeing all financial operations, budgeting, and financial reporting for Bayscom Energy. Holds a BSc in Accounting and an MBA in Finance and Investments, bringing strong analytical and strategic capabilities to the executive team.'
-    },
-    {
-      name: 'Yusuf Bukar Betara',
-      title: 'Logistics and Trading Lead',
-      bio: 'Experienced professional responsible for leading logistics operations and trading activities at Bayscom Energy. Oversees the coordination of petroleum product haulage, distribution, and trading operations to ensure efficient supply chain management and optimal business performance across the company\'s downstream operations.'
-    }
-  ]
-
-  const supportTeam = [
-    { name: 'Muhammad Auwa Nurudeen', title: 'Company Secretary', credentials: 'LLB' },
-    { name: 'Anaghara Thelma', title: 'Head Corporate Services', credentials: 'BSc Industrial Microbiology' }
-  ]
-
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white text-gray-900">
       <PublicNav />
+      <PublicPageHeader eyebrow="Our team" title="The people leading Bayscom"
+        intro="Experienced professionals running trading, haulage, finance and operations across Nigeria's oil and gas sector."
+        image="/boardroom-1.png" />
 
-      {/* Hero Section */}
-      <section className="relative bg-gradient-to-br from-[#8B1A1A] via-[#6b1414] to-[#4a0e0e] text-white py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <div className="text-sm font-semibold text-[#F08C2E] uppercase tracking-wide mb-2">Leadership</div>
-            <h1 className="text-5xl md:text-6xl font-bold mb-6">Meet Our Team</h1>
-            <p className="text-xl text-white/90 max-w-3xl mx-auto">
-              Experienced professionals driving excellence in Nigeria's oil and gas sector
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Leadership Team */}
-      <section className="py-24 bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold text-[#8B1A1A] mb-4">Executive Leadership</h2>
-            <p className="text-lg text-gray-700">
-              Our leadership team brings decades of combined experience in the energy sector
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {team.map((member, index) => (
-              <div
-                key={index}
-                className="bg-white p-8 rounded-2xl border border-gray-200 hover:shadow-lg transition-all duration-300"
-              >
-                <div className="w-24 h-24 bg-gradient-to-br from-[#8B1A1A]/10 to-[#F08C2E]/10 rounded-full flex items-center justify-center mb-6">
-                  <Users className="w-12 h-12 text-[#8B1A1A]" />
+      {/* Leadership */}
+      <section className="py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <h2 className="text-3xl font-bold tracking-tight">Leadership</h2>
+          <div className="mt-10 grid gap-6 lg:grid-cols-3">
+            {LEADERS.map(p => (
+              <article key={p.name} className="flex flex-col rounded-2xl border border-gray-200 p-7">
+                <div className="flex items-center gap-4">
+                  <Avatar name={p.name} />
+                  <div>
+                    <h3 className="text-lg font-semibold">{p.name}</h3>
+                    <p className="text-sm font-medium text-[#8B1A1A]">{p.role}</p>
+                  </div>
                 </div>
-                <h3 className="text-2xl font-bold text-gray-900 mb-2">{member.name}</h3>
-                <p className="text-[#F08C2E] font-semibold text-lg mb-4">{member.title}</p>
-                <p className="text-gray-700 leading-relaxed">{member.bio}</p>
+                <p className="mt-5 text-sm leading-relaxed text-gray-600">{p.bio}</p>
+              </article>
+            ))}
+          </div>
+
+          <h2 className="mt-16 text-xl font-bold tracking-tight">Support team</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {SUPPORT.map(p => (
+              <div key={p.name} className="flex items-center gap-4 rounded-2xl bg-gray-50 p-5">
+                <Avatar name={p.name} size="md" />
+                <div>
+                  <p className="font-semibold">{p.name}</p>
+                  <p className="text-sm text-[#8B1A1A]">{p.role}</p>
+                  <p className="text-xs text-gray-500">{p.credentials}</p>
+                </div>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Support Team */}
-      <section className="py-24 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold text-[#8B1A1A] mb-4">Support Team</h2>
-            <p className="text-lg text-gray-700">
-              Key personnel supporting our operations and growth
+      {/* Careers */}
+      <section className="bg-gray-50 py-20">
+        <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold tracking-tight">Work with us</h2>
+            <p className="mt-2 text-gray-600">
+              We encourage new ideas and keep learning, and we invest in our people through training, workshops and
+              seminars. If you would like to join Bayscom Energy, write to us.
             </p>
           </div>
-
-          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-            {supportTeam.map((member, index) => (
-              <div
-                key={index}
-                className="bg-gradient-to-br from-gray-50 to-white p-8 rounded-2xl border border-gray-200 text-center hover:border-[#F08C2E]/50 hover:shadow-lg transition-all duration-300"
-              >
-                <div className="w-16 h-16 bg-[#F08C2E]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Users className="w-8 h-8 text-[#F08C2E]" />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-1">{member.name}</h3>
-                <p className="text-[#8B1A1A] font-semibold mb-2">{member.title}</p>
-                <p className="text-sm text-gray-600">{member.credentials}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Join Us Section */}
-      <section className="py-24 bg-gradient-to-br from-[#8B1A1A] to-[#6b1414] text-white">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-4xl md:text-5xl font-bold mb-6">Join Our Team</h2>
-          <p className="text-xl text-white/90 mb-8">
-            We foster an environment of innovation and organizational learning for the continued development of the
-            company and our employees. We invest in our team through ongoing professional training, workshops, and
-            seminars.
-          </p>
-          <div className="bg-white/10 backdrop-blur-sm p-8 rounded-2xl">
-            <p className="text-lg">
-              Interested in joining Bayscom Energy? Contact us at{' '}
-              <a href="mailto:info@bayscomenergy.com" className="text-[#F08C2E] hover:underline font-semibold">
-                info@bayscomenergy.com
-              </a>
-            </p>
-          </div>
+          <a href="mailto:info@bayscomenergy.com" className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#8B1A1A] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#6b1414]">
+            <Mail className="h-4 w-4" /> info@bayscomenergy.com
+          </a>
         </div>
       </section>
 
