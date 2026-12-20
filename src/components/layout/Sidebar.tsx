@@ -579,7 +579,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         children: [
           { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
           { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
-          { label: 'P&L Reports', href: '/reports/pnl', icon: PieChart, roles: FINANCE_ROLES },
+          { label: 'P&L by Unit', href: '/reports/pnl', icon: PieChart, roles: FINANCE_ROLES },
           { label: 'LPG Business P&L', href: '/reports/lpg-business', icon: Flame, roles: FINANCE_ROLES },
           { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark, roles: FINANCE_ROLES },
         ],
