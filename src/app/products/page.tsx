@@ -45,7 +45,7 @@ const PRICE_LABEL: Record<PriceType, string> = { retail: 'Retail (pump price)', 
 const PAGE_SIZE = 20
 
 const UNIT_OPTIONS = [
-  { value: 'liters', label: 'Liters' },
+  { value: 'liters', label: 'Litres' },
   { value: 'gallons', label: 'Gallons' },
   { value: 'kilograms', label: 'Kilograms' },
   { value: 'pieces', label: 'Pieces' },
@@ -234,7 +234,7 @@ export default function ProductsPage() {
                           </Link>
                         </TableCell>
                         <TableCell className="font-mono text-xs text-gray-500">{product.code}</TableCell>
-                        <TableCell className="capitalize">{product.unit_of_measure}</TableCell>
+                        <TableCell>{({ liters: "Litres", gallons: "Gallons", kilograms: "Kilograms", pieces: "Pieces" } as Record<string, string>)[product.unit_of_measure] ?? product.unit_of_measure}</TableCell>
                         <TableCell>
                           {product.last_purchase ? <>
                             <div className="font-medium">{formatCurrency(Number(product.last_purchase.cost))}</div>

@@ -118,7 +118,7 @@ export default function MonthlyReportPage() {
               <CalendarRange className="w-5 h-5 text-[#780E20]" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{title} - Monthly Report</h1>
+              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{title}</span>Monthly Report</h1>
               <p className="text-gray-500 text-sm mt-0.5">{depot ? 'Stock reconciliation and month-end sign-off.' : <>Stock reconciliation, {pumpStation ? 'gas' : 'dealer'} margin, P&amp;L and month-end sign-off.</>}</p>
             </div>
           </div>

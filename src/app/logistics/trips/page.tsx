@@ -1103,7 +1103,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Volume (Liters) <span className="text-red-500">*</span>
+                    Volume (litres) <span className="text-red-500">*</span>
                   </label>
                   <Input
                     type="number"

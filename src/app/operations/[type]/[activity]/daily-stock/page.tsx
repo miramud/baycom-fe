@@ -182,7 +182,7 @@ export default function DailyStockPage() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - Daily Stock</h1>
+            <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Daily Stock</h1>
             <p className="text-sm text-gray-600 mt-1">Track daily opening, receipts, sales, and closing stock</p>
           </div>
         </div>

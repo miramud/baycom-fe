@@ -409,7 +409,7 @@ export default function ConsumablesPage() {
                       <SelectItem value="packs">Packs</SelectItem>
                       <SelectItem value="boxes">Boxes</SelectItem>
                       <SelectItem value="reams">Reams</SelectItem>
-                      <SelectItem value="liters">Liters</SelectItem>
+                      <SelectItem value="liters">Litres</SelectItem>
                       <SelectItem value="cartons">Cartons</SelectItem>
                       <SelectItem value="other">Other</SelectItem>
                     </SelectContent>

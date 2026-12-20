@@ -160,7 +160,7 @@ export default function StockLedgerPage() {
               <Fuel className="w-5 h-5 text-blue-600" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - Stock Ledger</h1>
+              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Stock Ledger</h1>
               <p className="text-gray-500 text-sm mt-0.5">Stock movement history with running balance per product.</p>
             </div>
           </div>

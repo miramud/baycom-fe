@@ -144,7 +144,7 @@ export default function AgoPeddlingBatchTrackingPage() {
                 <Fuel className="w-5 h-5 text-[#D6892E]" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">AGO Peddling - Batch Tracking</h1>
+                <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">AGO Peddling</span>Batch Tracking</h1>
                 <p className="text-gray-500 text-sm mt-0.5">Track inventory batches, costs, and remaining quantities.</p>
               </div>
             </div>

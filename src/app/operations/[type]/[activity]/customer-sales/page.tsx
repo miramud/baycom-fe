@@ -112,7 +112,7 @@ export default function CustomerSalesPage() {
                 <Fuel className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - Customer Accounts</h1>
+                <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Customer Accounts</h1>
                 <p className="text-gray-500 text-sm mt-0.5">Customer sales ledger with purchase history and outstanding balances.</p>
               </div>
             </div>

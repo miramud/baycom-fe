@@ -580,7 +580,7 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Capacity (Liters) <span className="text-red-500">*</span>
+                  Capacity (litres) <span className="text-red-500">*</span>
                 </label>
                 <Input
                   type="number"

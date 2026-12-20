@@ -35,7 +35,7 @@ import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const PRODUCT_SHORT: Record<string, string> = { ago: 'AGO', pms: 'PMS', dpk: 'DPK', lpg: 'LPG', lubricant: 'Lubricant' }
 const PRODUCT_ICONS: Record<string, typeof Fuel> = { ago: Fuel, pms: Fuel, dpk: Flame, lpg: Flame, lubricant: Droplets }
-const PRODUCT_UNITS: Record<string, string> = { ago: 'Liters', pms: 'Liters', dpk: 'Liters', lpg: 'Kg', lubricant: 'Liters' }
+const PRODUCT_UNITS: Record<string, string> = { ago: 'Litres', pms: 'Litres', dpk: 'Litres', lpg: 'Kg', lubricant: 'Litres' }
 const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -107,7 +107,7 @@ export default function DayDetailPage() {
   const productShort = PRODUCT_SHORT[activity] || activity
   const typeLabel = TYPE_LABELS[type] || type
   const unit = PRODUCT_UNITS[activity] || 'Units'
-  const unitShort = unit === 'Kg' ? 'Kg' : 'Ltr'
+  const unitShort = unit === 'Kg' ? 'kg' : 'L'
   const ProductIcon = PRODUCT_ICONS[activity] || Fuel
   const pageTitle = `${productShort} ${typeLabel}`
   const accent = type === 'peddling' ? '#D6892E' : '#780E20'

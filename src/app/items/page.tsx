@@ -45,7 +45,7 @@ interface Item {
 const PAGE_SIZE = 20
 
 const UNIT_OPTIONS = [
-  { value: 'liters', label: 'Liters' },
+  { value: 'liters', label: 'Litres' },
   { value: 'gallons', label: 'Gallons' },
   { value: 'kilograms', label: 'Kilograms' },
   { value: 'pieces', label: 'Pieces' },

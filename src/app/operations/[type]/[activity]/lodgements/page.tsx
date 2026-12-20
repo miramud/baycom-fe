@@ -205,7 +205,7 @@ export default function LodgementsPage() {
               <Fuel className="w-5 h-5 text-[#D6892E]" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - Lodgements</h1>
+              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Lodgements</h1>
               <p className="text-gray-500 text-sm mt-0.5">
                 Each sale against the day&apos;s bank deposit, what customers paid later and what is still outstanding.
               </p>

@@ -41,7 +41,7 @@ const PRODUCT_LABELS: Record<string, string> = {
 const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
 
 const UOM_CHOICES = [
-  { value: 'liters', label: 'Liters' },
+  { value: 'liters', label: 'Litres' },
   { value: 'gallons', label: 'Gallons' },
   { value: 'kilograms', label: 'Kilograms' },
   { value: 'pieces', label: 'Pieces' },
