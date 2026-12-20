@@ -777,14 +777,14 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                 </div>
               </div>
 
-              {/* Shafa Holdings */}
+              {/* AYM-SHAFA */}
               <div className="p-4 border border-amber-200 rounded-lg bg-amber-50">
                 <div className="flex items-center gap-2 mb-4">
                   <div className="w-10 h-10 bg-amber-600 rounded-lg flex items-center justify-center">
                     <Truck className="w-5 h-5 text-white" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-slate-900">Shafa Holdings</h3>
+                    <h3 className="font-semibold text-slate-900">AYM-SHAFA</h3>
                     <p className="text-xs text-slate-600">{shafaTripCount.toLocaleString()} trips</p>
                   </div>
                 </div>
@@ -828,7 +828,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   <SelectContent>
                     <SelectItem value="all">All Companies</SelectItem>
                     <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
-                    <SelectItem value="AYM-SHAFA">Shafa Holdings</SelectItem>
+                    <SelectItem value="AYM-SHAFA">AYM-SHAFA</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -1059,11 +1059,11 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                     <SelectValue placeholder="Select company" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="AYM-SHAFA">AYM-Shafa Holdings</SelectItem>
+                    <SelectItem value="AYM-SHAFA">AYM-SHAFA Holdings</SelectItem>
                     <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-slate-500 mt-1">Bayscom when Bayscom uses the truck, AYM-Shafa when they do</p>
+                <p className="text-xs text-slate-500 mt-1">Bayscom when Bayscom uses the truck, AYM-SHAFA when they do</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">

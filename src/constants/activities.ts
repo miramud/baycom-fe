@@ -21,6 +21,20 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   lubricant_peddling: 'Lubricant Peddling',
   lubricant_trading: 'Lubricant Trading',
   lubricant_station: 'Lubricant Station',
+  logistics: 'Logistics',
+  general: 'General',
+}
+
+/** Abbreviations always written in capitals */
+const ABBREVIATIONS = new Set(['ago', 'pms', 'dpk', 'lpg', 'cng', 'po', 'grn', 'lpo', 'nnpc', 'hq', 'md', 'ceo', 'cfo', 'coo', 'vat', 'qa', 'qc', 'hse'])
+
+/** A readable name for an activity type ("lpg_peddling" → "LPG Peddling"), abbreviations in capitals. */
+export function activityLabel(type: string | null | undefined): string {
+  if (!type) return ''
+  if (ACTIVITY_LABELS[type]) return ACTIVITY_LABELS[type]
+  return type.split(/[_\s]+/).filter(Boolean)
+    .map(w => (ABBREVIATIONS.has(w.toLowerCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()))
+    .join(' ')
 }
 
 export const TARGET_OPERATIONS = [

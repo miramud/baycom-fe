@@ -1,5 +1,6 @@
 'use client'
 
+import { activityLabel } from '@/constants/activities'
 import { useState, useMemo, useEffect } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -417,7 +418,7 @@ export default function PaymentsPage() {
                             {e.customer_phone && <div className="text-xs text-gray-400">{e.customer_phone}</div>}
                           </TableCell>
                           <TableCell>
-                            <div className="text-sm font-medium">{e.activity_type}</div>
+                            <div className="text-sm font-medium">{activityLabel(e.activity_type)}</div>
                             <div className="text-xs text-gray-400 flex items-center gap-1"><Building2 className="w-3 h-3" />{e.business_unit || 'N/A'}</div>
                           </TableCell>
                           <TableCell className="text-right font-mono text-sm">{e.quantity.toLocaleString()}</TableCell>
@@ -560,7 +561,7 @@ export default function PaymentsPage() {
                                               <div key={u.id} className="flex items-center justify-between p-2 bg-white rounded-lg border border-gray-100 text-sm">
                                                 <div className="flex items-center gap-3">
                                                   <span className="text-gray-500">{formatDate(u.date)}</span>
-                                                  <Badge variant="outline" className="text-xs">{u.activity_type}</Badge>
+                                                  <Badge variant="outline" className="text-xs">{activityLabel(u.activity_type)}</Badge>
                                                   <span className="text-gray-600">{u.quantity.toLocaleString()} @ {formatCurrency(u.unit_price)}</span>
                                                 </div>
                                                 <div className="flex items-center gap-4">

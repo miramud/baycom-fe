@@ -452,7 +452,7 @@ export default function LogisticsReportsPage() {
                     </div>
                     <div>
                       <h3 className="font-bold text-lg text-slate-900">
-                        {company.company === 'BAYSCOM' ? 'Bayscom Energy' : 'Shafa Holdings (AYM-SHAFA)'}
+                        {company.company === 'BAYSCOM' ? 'Bayscom Energy' : 'AYM-SHAFA (AYM-SHAFA)'}
                       </h3>
                       <p className="text-sm text-slate-600 flex items-center gap-1.5">
                         <Route className="w-3.5 h-3.5" />
