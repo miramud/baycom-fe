@@ -221,7 +221,7 @@ function FleetDashboard({ d, mine }: { d: NonNullable<MyDashboard['fleet']>; min
 
 function HRDashboard({ d, mine }: { d: NonNullable<MyDashboard['hr']>; mine: MyDashboard['mine'] }) {
   const waiting = Object.values(d.requests_waiting).reduce((a, b) => a + b, 0)
-  const payrollStatus: Record<string, string> = { draft: 'Draft — awaiting approval', pending_approval: 'Awaiting approval',
+  const payrollStatus: Record<string, string> = { draft: 'Draft: awaiting approval', pending_approval: 'Awaiting approval',
     approved: 'Approved', paid: 'Paid', cancelled: 'Cancelled' }
   return (
     <div className="space-y-6">

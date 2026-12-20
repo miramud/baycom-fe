@@ -369,7 +369,7 @@ export default function PaymentsPage() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                   <CardTitle className="flex items-center gap-2"><Users className="w-5 h-5 text-[#780E20]" />Sales Earnings</CardTitle>
-                  <p className="text-sm text-gray-500 mt-1">Every sale entry — what we earned, from whom, for what product</p>
+                  <p className="text-sm text-gray-500 mt-1">Every sale entry: what we earned, from whom, for what product</p>
                 </div>
                 <div className="relative w-full sm:w-72">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -471,7 +471,7 @@ export default function PaymentsPage() {
             )}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2"><AlertTriangle className="w-5 h-5 text-red-500" />Debtors — Outstanding Balances</CardTitle>
+                <CardTitle className="flex items-center gap-2"><AlertTriangle className="w-5 h-5 text-red-500" />Debtors: Outstanding Balances</CardTitle>
                 <p className="text-sm text-gray-500 mt-1">How much each customer owes, what they bought, and per-product breakdown</p>
               </CardHeader>
               <CardContent>
@@ -619,7 +619,7 @@ export default function PaymentsPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Truck className="w-5 h-5 text-[#780E20]" />Supplier Spending</CardTitle>
-                <p className="text-sm text-gray-500 mt-1">What we bought, from whom, how much we paid, what we still owe — with product and PO details</p>
+                <p className="text-sm text-gray-500 mt-1">What we bought, from whom, how much we paid, what we still owe: with product and PO details</p>
               </CardHeader>
               <CardContent>
                 {spLoading ? <LoadingState /> : !supplierRows.length ? (
@@ -682,7 +682,7 @@ export default function PaymentsPage() {
                                       <div className="flex flex-wrap gap-4 text-xs text-gray-500">
                                         {s.email && <span className="flex items-center gap-1"><Mail className="w-3 h-3" />{s.email}</span>}
                                         {s.address && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{s.address}</span>}
-                                        {s.bank_name && <span className="flex items-center gap-1"><CreditCard className="w-3 h-3" />{s.bank_name} — {s.bank_account_number}</span>}
+                                        {s.bank_name && <span className="flex items-center gap-1"><CreditCard className="w-3 h-3" />{s.bank_name}: {s.bank_account_number}</span>}
                                       </div>
 
                                       {/* Products purchased */}

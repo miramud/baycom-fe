@@ -213,7 +213,7 @@ export default function StockLedgerPage() {
             <div className="flex items-center justify-between">
               <CardTitle className="text-base flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-gray-400" />
-                {hasFilters ? `${selectedProductName} — ${selectedBUName}` : 'All Stock Movements'}
+                {hasFilters ? `${selectedProductName}: ${selectedBUName}` : 'All Stock Movements'}
               </CardTitle>
               <span className="text-sm text-gray-400">
                 {hasFilters ? `${ledgerCount} entries` : `${totalCount} movements`}

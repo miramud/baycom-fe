@@ -82,6 +82,9 @@ const movementBadge = (type: string) => {
   }
 }
 
+/** Movement descriptions are stored text (some older ones use " — "); show them with a colon. */
+const readable = (d?: string | null) => (d || '').replace(/\s+—\s+/g, ': ').replace(/^\[[^\]]*import\]\s*/i, '')
+
 export default function StockLedgerPage() {
   const { type, activity, activityType } = useOperationParams()
 
@@ -227,7 +230,7 @@ export default function StockLedgerPage() {
             <div className="flex items-center justify-between">
               <CardTitle className="text-base flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-gray-400" />
-                {hasFilters ? `${selectedProductName} — ${pageTitle}` : 'All Stock Movements'}
+                {hasFilters ? `${selectedProductName} · ${pageTitle}` : 'All Stock Movements'}
               </CardTitle>
               <span className="text-sm text-gray-400">
                 {hasFilters ? `${ledgerCount} entries` : `${totalCount} movements`}
@@ -273,7 +276,7 @@ export default function StockLedgerPage() {
                               </div>
                             </TableCell>
                             <TableCell>{movementBadge(e.type)}</TableCell>
-                            <TableCell className="text-sm text-gray-700 max-w-xs truncate">{e.description}</TableCell>
+                            <TableCell className="text-sm text-gray-700 max-w-xs truncate" title={e.description}>{readable(e.description)}</TableCell>
                             <TableCell className={`text-right font-semibold text-sm ${isIn ? 'text-green-700' : 'text-orange-600'}`}>
                               {isIn ? '+' : '-'}{formatNumber(e.quantity)}
                             </TableCell>
@@ -321,7 +324,7 @@ export default function StockLedgerPage() {
                               <TableCell className="text-sm">{formatDate(m.business_date || m.created_at)}</TableCell>
                               <TableCell className="font-medium text-sm">{m.product_name || `#${m.product}`}</TableCell>
                               <TableCell>{movementBadge(m.movement_type)}</TableCell>
-                              <TableCell className="text-sm text-gray-700 max-w-xs truncate">{m.description}</TableCell>
+                              <TableCell className="text-sm text-gray-700 max-w-xs truncate" title={m.description}>{readable(m.description)}</TableCell>
                               <TableCell className={`text-right font-semibold text-sm ${isIn ? 'text-green-700' : 'text-orange-600'}`}>
                                 {isIn ? '+' : '-'}{formatNumber(parseFloat(m.quantity))}
                               </TableCell>

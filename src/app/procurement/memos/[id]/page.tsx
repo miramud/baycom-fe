@@ -117,7 +117,7 @@ type TabKey = 'details' | 'pdf' | 'vouchers'
 const statusConfig: Record<string, { label: string; color: string; bgColor: string; borderColor: string }> = {
   draft: { label: 'Draft', color: 'text-gray-700', bgColor: 'bg-gray-100', borderColor: 'border-gray-300' },
   pending_review: { label: 'Pending Review', color: 'text-blue-700', bgColor: 'bg-blue-50', borderColor: 'border-blue-400' },
-  reviewed: { label: 'Reviewed — Pending Approval', color: 'text-amber-700', bgColor: 'bg-amber-50', borderColor: 'border-amber-400' },
+  reviewed: { label: 'Reviewed: Pending Approval', color: 'text-amber-700', bgColor: 'bg-amber-50', borderColor: 'border-amber-400' },
   pending: { label: 'Pending Approval', color: 'text-amber-700', bgColor: 'bg-amber-50', borderColor: 'border-amber-400' },
   approved: { label: 'Approved', color: 'text-green-700', bgColor: 'bg-green-50', borderColor: 'border-green-500' },
   rejected: { label: 'Rejected', color: 'text-red-700', bgColor: 'bg-red-50', borderColor: 'border-red-400' },

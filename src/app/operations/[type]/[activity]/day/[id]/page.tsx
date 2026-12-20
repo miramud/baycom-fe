@@ -163,7 +163,7 @@ export default function DayDetailPage() {
               <ProductIcon className="w-5 h-5" style={{ color: accent }} />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{pageTitle} — {formatDate(act.date)}</h1>
+              <h1 className="text-2xl font-bold text-gray-900">{pageTitle}: {formatDate(act.date)}</h1>
               <p className="text-gray-500 text-sm mt-0.5">{act.activity_type_display} daily sales detail</p>
             </div>
           </div>
@@ -546,7 +546,7 @@ export default function DayDetailPage() {
                   <CardTitle className="text-base flex items-center gap-2">
                     <Layers className="w-4 h-4 text-gray-400" /> Inventory Batches
                   </CardTitle>
-                  <p className="text-[11px] text-gray-400 mt-0.5">FIFO — oldest consumed first</p>
+                  <p className="text-[11px] text-gray-400 mt-0.5">FIFO: oldest consumed first</p>
                 </CardHeader>
                 <CardContent className="space-y-2.5">
                   {batches.map((b) => {

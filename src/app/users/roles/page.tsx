@@ -347,7 +347,7 @@ export default function RolesPage() {
         {/* ========== EDIT ROLE DIALOG ========== */}
         <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
           <DialogContent className="max-w-lg">
-            <DialogHeader><DialogTitle>Edit Role — {selectedRole?.name}</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>Edit Role: {selectedRole?.name}</DialogTitle></DialogHeader>
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Role Name</label>

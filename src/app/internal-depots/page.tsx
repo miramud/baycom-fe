@@ -105,7 +105,7 @@ export default function InternalDepotsPage() {
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Internal Depots</h1>
             <p className="text-gray-600 mt-1 max-w-3xl">
-              Our own units that hold bulk stock and sell it to stations and LPG Trading at each unit&apos;s price.
+              Our own units that hold bulk stock and hand it to the peddler&apos;s truck and the stations at what it cost; the margin is made where it is sold.
               Each product a depot handles has its own policy for order approval, receipt alerts and restocking.
             </p>
           </div>

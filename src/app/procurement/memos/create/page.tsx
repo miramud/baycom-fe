@@ -838,7 +838,7 @@ function CreateMemoForm() {
                   />
                   <p className="text-xs text-gray-500 mt-1">
                     This is the letter the reviewer and approver read and the one printed on the memo; the lines below are its breakdown.
-                    {grandTotal > 0 && ` The memo total is ₦${grandTotal.toLocaleString('en-NG', { minimumFractionDigits: 2 })} — make sure the amount in your text matches.`}
+                    {grandTotal > 0 && ` The memo total is ₦${grandTotal.toLocaleString('en-NG', { minimumFractionDigits: 2 })}: make sure the amount in your text matches.`}
                   </p>
                 </div>
               </CardContent>

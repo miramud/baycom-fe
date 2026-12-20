@@ -760,10 +760,10 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 // ── Adjust dialog ────────────────────────────────────────────────────────────
 
 const ADJUSTMENT_TYPES = [
-  { value: 'shortage', label: 'Shortage — stock missing / less than expected' },
-  { value: 'overage', label: 'Overage — more stock than recorded' },
-  { value: 'write_off', label: 'Write-off — damaged / unusable' },
-  { value: 'correction', label: 'Correction — fix a data error' },
+  { value: 'shortage', label: 'Shortage: stock missing / less than expected' },
+  { value: 'overage', label: 'Overage: more stock than recorded' },
+  { value: 'write_off', label: 'Write-off: damaged / unusable' },
+  { value: 'correction', label: 'Correction: fix a data error' },
 ]
 
 function AdjustStockDialog({

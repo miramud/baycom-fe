@@ -703,7 +703,7 @@ export default function CustomersPage() {
                       >
                         <option value="">Select vehicle…</option>
                         {(vehiclesData?.results ?? []).map(v => (
-                          <option key={v.id} value={v.id}>{v.plate_number} — {v.vehicle_type}</option>
+                          <option key={v.id} value={v.id}>{v.plate_number}: {v.vehicle_type}</option>
                         ))}
                       </select>
                     )}

@@ -19,7 +19,7 @@ const naira = (v: number | null | undefined) => (v === null || v === undefined ?
 const longDate = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const KIND: Record<string, string> = {
-  pickup: 'Peddler’s truck', dispatch: 'Dispatch', write_off: 'Written off on the sheet — taken by the truck',
+  pickup: 'Peddler’s truck', dispatch: 'Dispatch', write_off: 'Written off on the sheet: taken by the truck',
   not_on_sheet: 'Pickup not on the sheet', bridge: 'Missing month bridged',
 }
 

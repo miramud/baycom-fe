@@ -237,7 +237,7 @@ export default function LodgementDayDetailPage() {
             </Button>
             <div>
               <h1 className="text-xl font-bold text-gray-900">
-                {d.business_unit_name} — {formatDate(d.sales_date)}
+                {d.business_unit_name}: {formatDate(d.sales_date)}
               </h1>
               <p className="text-gray-500 text-sm mt-0.5">
                 Per-customer reconciliation of bank lodgements for this sales day
@@ -643,7 +643,7 @@ export default function LodgementDayDetailPage() {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-gray-900">Record Lodgement</h2>
-                <p className="text-sm text-gray-400">{d.business_unit_name} — {formatDate(d.sales_date)}</p>
+                <p className="text-sm text-gray-400">{d.business_unit_name}: {formatDate(d.sales_date)}</p>
               </div>
             </div>
           </div>

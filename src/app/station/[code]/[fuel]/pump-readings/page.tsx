@@ -231,7 +231,7 @@ export default function PumpReadingsPage() {
         setUploading(null)
         invalidate()
         if (errors.length) {
-          toast.error(`${rows.length - errors.length} saved, ${errors.length} failed — ${errors.slice(0, 3).join('; ')}`)
+          toast.error(`${rows.length - errors.length} saved, ${errors.length} failed: ${errors.slice(0, 3).join('; ')}`)
         } else {
           toast.success(`${rows.length} readings saved`)
           setUploadOpen(false)

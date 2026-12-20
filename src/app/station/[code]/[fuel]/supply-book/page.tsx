@@ -211,7 +211,7 @@ export default function SupplyBookPage() {
                 </Table>
                 <p className="text-xs text-gray-500 mt-2">
                   &quot;At Kuchikau cost&quot; is the cost of what was sold, drawn first-in first-out from the lots Garki and the dealers
-                  took in — each lot at the price Kuchikau paid for it.
+                  took in: each lot at the price Kuchikau paid for it.
                 </p>
               </CardContent>
             </Card>

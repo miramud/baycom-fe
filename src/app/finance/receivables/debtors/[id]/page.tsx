@@ -225,7 +225,7 @@ function DebtorDetail() {
                               className="w-full h-10 rounded-md border border-gray-300 bg-white px-3 text-sm">
                         <option value="">Oldest unpaid first</option>
                         {Array.from(new Set(open.map(s => s.date))).map(d => (
-                          <option key={d} value={d}>{formatDate(d)} — {formatCurrency(open.filter(s => s.date === d).reduce((a, s) => a + s.balance, 0))} owed</option>
+                          <option key={d} value={d}>{formatDate(d)}: {formatCurrency(open.filter(s => s.date === d).reduce((a, s) => a + s.balance, 0))} owed</option>
                         ))}
                       </select>
                     </div>

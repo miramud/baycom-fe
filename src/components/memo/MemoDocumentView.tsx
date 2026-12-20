@@ -224,7 +224,7 @@ export function MemoDocumentView({ memo, company }: Props) {
               <tbody>
                 {(memo.expense_lines || []).map((l, i) => (
                   <tr key={l.id || i}>
-                    <td className="pr-6">{i + 1}. {l.expense_type_name || 'Expense'}{l.description ? ` — ${l.description}` : ''}</td>
+                    <td className="pr-6">{i + 1}. {l.expense_type_name || 'Expense'}{l.description ? `: ${l.description}` : ''}</td>
                     <td className="text-right font-semibold">₦{Number(l.amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                   </tr>
                 ))}
@@ -292,7 +292,7 @@ export function MemoDocumentView({ memo, company }: Props) {
             <BrandLogo className="h-14 shrink-0" />
             <div className="text-right text-sm">
               <p className="font-bold">REF: {memo.memo_number}</p>
-              <p className="text-xs text-gray-500">Page 2 of 2 — Items Breakdown</p>
+              <p className="text-xs text-gray-500">Page 2 of 2: Items Breakdown</p>
             </div>
           </header>
 

@@ -637,7 +637,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
           { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
           ...fillingStations.filter((st) => st.internal_depot || st.products.includes('LPG')).map((st) => ({
-            label: `${st.name} — supply history`,
+            label: `${st.name}: supply history`,
             href: `/station/${st.code.toLowerCase()}/lpg/supply-book`,
             icon: ArrowLeftRight,
           })),

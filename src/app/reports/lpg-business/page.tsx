@@ -34,7 +34,7 @@ const less = (v: unknown) => (n(v) ? `− ${naira(v)}` : '—')
 const kg = (v: unknown) => `${formatNumber(Math.round(n(v)))} kg`
 const perKg = (value: unknown, q: unknown) => n(q) ? `₦${formatNumber(Math.round(n(value) / n(q)))}/kg` : ''
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const ROLE = { storage: 'Storage — buys from the supplier, hands gas over at cost', wholesale: 'The truck — sells to the dealers (wholesale)', retail: 'Garki — sells at the pumps (retail)' }
+const ROLE = { storage: 'Storage: buys from the supplier, hands gas over at cost', wholesale: 'The truck: sells to the dealers (wholesale)', retail: 'Garki: sells at the pumps (retail)' }
 
 /**
  * The LPG business as one: Kuchikau stores, the truck sells to dealers, Garki sells at the pumps.
@@ -120,7 +120,7 @@ export default function LpgBusinessPnl() {
               <CardContent className="text-sm">
                 {sellers.map(u => (
                   <div key={u.business_unit} className="flex justify-between py-1">
-                    <span>Gas sold — {u.role === 'wholesale' ? 'to the dealers (wholesale)' : 'at the pumps (retail)'}
+                    <span>Gas sold: {u.role === 'wholesale' ? 'to the dealers (wholesale)' : 'at the pumps (retail)'}
                       <span className="text-xs text-gray-500"> · {kg(u.kg_sold)} {perKg(u.revenue - u.accessories.revenue, u.kg_sold)}</span></span>
                     <span className="font-mono">{naira(u.revenue - u.accessories.revenue)}</span>
                   </div>

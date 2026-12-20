@@ -69,7 +69,7 @@ function SupplierTrucks() {
         </div>
 
         <Card>
-          <CardHeader><CardTitle className="text-base">On order — to receive</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">On order: to receive</CardTitle></CardHeader>
           <CardContent>
             {waiting.length === 0 ? <p className="text-sm text-gray-500">No purchase order waiting for Kuchikau. HQ raises a memo for the bulk, then a purchase order.</p> : (
               <Table>
@@ -162,7 +162,7 @@ function ReceiveTruck({ order, onClose }: { order: Order | null; onClose: () => 
   return (
     <Dialog open={!!order} onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Receive a truck — {order?.po_number}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Receive a truck: {order?.po_number}</DialogTitle></DialogHeader>
         {line && <p className="text-sm text-gray-600">{order?.supplier} · {line.product} · {kg(line.remaining)} still to come at ₦{formatNumber(line.unit_cost)}/kg</p>}
         <div className="grid grid-cols-2 gap-3">
           <div><label className="block text-sm font-medium text-gray-700 mb-1">Arrived on</label>
@@ -174,7 +174,7 @@ function ReceiveTruck({ order, onClose }: { order: Order | null; onClose: () => 
           <div><label className="block text-sm font-medium text-gray-700 mb-1">Reached the tank (kg)</label>
             <Input type="number" value={form.received} onChange={e => setForm({ ...form, received: e.target.value })} /></div>
         </div>
-        {loss > 0 && <p className="text-sm text-amber-700">{formatNumber(loss)} kg lost on the road — recorded on the delivery, not taken into stock.</p>}
+        {loss > 0 && <p className="text-sm text-amber-700">{formatNumber(loss)} kg lost on the road: recorded on the delivery, not taken into stock.</p>}
         {loss < 0 && <p className="text-sm text-red-600">More reached the tank than the waybill says.</p>}
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button loading={saving} disabled={!form.waybill || !form.received || loss < 0} onClick={save}>Receive</Button></DialogFooter>

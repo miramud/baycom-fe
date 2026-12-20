@@ -240,7 +240,7 @@ export default function ExpensesPage() {
 
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-lg">
-            <DialogHeader><DialogTitle>Record expense — {pageTitle}</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>Record expense: {pageTitle}</DialogTitle></DialogHeader>
             <div className="px-7 pb-4 grid grid-cols-2 gap-4">
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Date *</label>
                 <Input type="date" value={form.date} max={today()} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>

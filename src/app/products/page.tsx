@@ -413,7 +413,7 @@ function SetPriceDialog({ target, onClose }: { target: { product: Product; type:
   return (
     <Dialog open={!!target} onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-sm">
-        <DialogHeader><DialogTitle>{target?.product.name} — {target && PRICE_LABEL[target.type]}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{target?.product.name}: {target && PRICE_LABEL[target.type]}</DialogTitle></DialogHeader>
         {current && <p className="text-sm text-gray-500">Now {formatCurrency(Number(current.price))} since {current.since}</p>}
         <div className="space-y-3">
           <div><label className="block text-sm font-medium text-gray-700 mb-1">New price (₦ per unit)</label>
@@ -439,7 +439,7 @@ function PriceHistoryDialog({ product, onClose }: { product: Product | null; onC
   return (
     <Dialog open={!!product} onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-lg">
-        <DialogHeader><DialogTitle>{product?.name} — price history</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{product?.name}: price history</DialogTitle></DialogHeader>
         {!data?.length ? <p className="text-sm text-gray-500">No price set yet.</p> : (
           <Table>
             <TableHeader><TableRow><TableHead>From</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Price</TableHead><TableHead>Set by</TableHead></TableRow></TableHeader>

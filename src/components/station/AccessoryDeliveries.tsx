@@ -128,7 +128,7 @@ export function EditAccessory({ item, onClose }: { item: AccessoryItem | null; o
   return (
     <Dialog open={!!item} onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>{item?.name || item?.item_type_display}{item?.brand ? ` — ${item.brand}` : ''}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{item?.name || item?.item_type_display}{item?.brand ? `: ${item.brand}` : ''}</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div><label className="block text-sm font-medium text-gray-700 mb-1">Selling price (₦)</label>
             <Input type="number" value={price} onChange={e => setPrice(e.target.value)} />

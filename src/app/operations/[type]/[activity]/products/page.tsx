@@ -92,7 +92,7 @@ export default function BuProductsPage() {
 
   const productShort = PRODUCT_LABELS[activity] || activity
   const typeLabel = TYPE_LABELS[type] || type
-  const pageTitle = `${productShort} ${typeLabel} — Products`
+  const pageTitle = `${productShort} ${typeLabel}: Products`
 
   // Resolve BU by activity_type
   const { data: buData, isLoading: buLoading } = useApiList<BusinessUnit>(
@@ -519,7 +519,7 @@ function AddProductDialog({
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="font-medium text-gray-900">{p.name}</p>
-                          <p className="text-xs text-gray-500 font-mono">{p.code} — {p.unit_of_measure_display}</p>
+                          <p className="text-xs text-gray-500 font-mono">{p.code}: {p.unit_of_measure_display}</p>
                         </div>
                         {selectedProductId === p.id && (
                           <CheckCircle className="w-5 h-5 text-[#780E20]" />
@@ -777,7 +777,7 @@ function ImportDialog({
 
         <div className="px-6 pb-2 space-y-4">
           <p className="text-sm text-gray-600">
-            Import products into <strong>{businessUnit.name}</strong>. Download the template first — it&apos;s pre-filled with every product in the global catalog so you can tick which ones apply to this BU.
+            Import products into <strong>{businessUnit.name}</strong>. Download the template first: it&apos;s pre-filled with every product in the global catalog so you can tick which ones apply to this BU.
           </p>
 
           <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-2">

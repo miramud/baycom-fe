@@ -474,7 +474,7 @@ function MonthView({ data }: { data: MonthReport }) {
                             <div>
                               <p className="text-gray-400 uppercase font-medium mb-1">Paid out of takings</p>
                               {d.paid_out_lines.map((x, i) => (
-                                <p key={i}>{formatCurrency(x.amount)} — {x.category}{x.description ? `: ${x.description.replace(/^\[[^\]]+\]\s*/, '')}` : ''}</p>
+                                <p key={i}>{formatCurrency(x.amount)}: {x.category}{x.description ? `: ${x.description.replace(/^\[[^\]]+\]\s*/, '')}` : ''}</p>
                               ))}
                             </div>
                           )}

@@ -19,6 +19,12 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [ready, setReady] = useState(false)
 
+  // On a phone or tablet the menu covers the page: start it closed, and close it after a page is picked
+  const isSmall = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+  useEffect(() => {
+    if (isSmall()) setSidebarCollapsed(true)
+  }, [pathname])
+
   // Run checkAuth once on mount, then mark ready
   useEffect(() => {
     checkAuth().finally(() => setReady(true))
