@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { logisticsApi, Vehicle } from '@/lib/logistics-api'
+import { logisticsApi, Vehicle, LogisticsDriver } from '@/lib/logistics-api'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { useToast } from '@/components/ui/Toast'
 import { Pagination } from '@/components/ui/Pagination'
 import { fetchAllPages } from '@/lib/fetchAllPages'
+import { DriversTab } from '@/components/stock/StockManagementView'
 import {
   Truck,
   Plus,
@@ -25,12 +26,12 @@ import {
   Download,
   TrendingUp,
   Calendar,
-  DollarSign,
   Package,
   Activity,
   MapPin,
   Loader2,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const emptyForm = {
   registration_number: '',
@@ -38,11 +39,17 @@ const emptyForm = {
   capacity_liters: 0,
   purchase_price: 0,
   purchase_date: '',
+  default_driver: '' as string,
 }
 
 const PAGE_SIZE = 20
 
 export default function FleetManagementPage() {
+  const { data: driversData, refetch: refetchDrivers } = useQuery({
+    queryKey: ['logistics-drivers', 'all'],
+    queryFn: () => fetchAllPages<LogisticsDriver>('logistics/drivers/'),
+  })
+  const driversList = (driversData || []).filter(d => d.status !== 'inactive')
   const router = useRouter()
   const { addToast } = useToast()
   const queryClient = useQueryClient()
@@ -60,13 +67,13 @@ export default function FleetManagementPage() {
   // Fetch one page of vehicles — searched and paged on the server
   const { data: vehiclesData, isLoading, isError, error } = useQuery({
     queryKey: ['vehicles', 'page', page, search],
-    queryFn: () => logisticsApi.getVehicles({ page, page_size: PAGE_SIZE, search: search || undefined }),
+    queryFn: () => logisticsApi.getVehicles({ page, page_size: PAGE_SIZE, search: search || undefined, haulage: 1 }),
   })
 
   // Fleet-wide stats cover every truck, not just the page on screen
   const { data: allVehicles } = useQuery({
     queryKey: ['vehicles', 'all'],
-    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/'),
+    queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/', { haulage: 1 }),
   })
 
   // Create mutation
@@ -74,6 +81,7 @@ export default function FleetManagementPage() {
     mutationFn: (data: Partial<Vehicle>) => logisticsApi.createVehicle(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicles'] })
+      queryClient.invalidateQueries({ queryKey: ['all-drivers-list'] })
       addToast({ type: 'success', title: 'Success', message: 'Truck added successfully!' })
       setDialogOpen(false)
       setForm(emptyForm)
@@ -83,7 +91,7 @@ export default function FleetManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to add truck. Please try again.',
+        message: error?.detail || error?.message || 'Failed to add truck. Please try again.',
       })
     },
   })
@@ -94,6 +102,7 @@ export default function FleetManagementPage() {
       logisticsApi.updateVehicle(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicles'] })
+      queryClient.invalidateQueries({ queryKey: ['all-drivers-list'] })
       addToast({ type: 'success', title: 'Success', message: 'Truck updated successfully!' })
       setDialogOpen(false)
       setForm(emptyForm)
@@ -103,7 +112,7 @@ export default function FleetManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to update truck. Please try again.',
+        message: error?.detail || error?.message || 'Failed to update truck. Please try again.',
       })
     },
   })
@@ -113,6 +122,7 @@ export default function FleetManagementPage() {
     mutationFn: (id: number) => logisticsApi.deleteVehicle(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vehicles'] })
+      queryClient.invalidateQueries({ queryKey: ['all-drivers-list'] })
       addToast({ type: 'success', title: 'Success', message: 'Truck deleted successfully!' })
       setDeleteDialogOpen(false)
       setDeletingVehicle(null)
@@ -121,7 +131,7 @@ export default function FleetManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to delete truck. Please try again.',
+        message: error?.detail || error?.message || 'Failed to delete truck. Please try again.',
       })
     },
   })
@@ -140,6 +150,7 @@ export default function FleetManagementPage() {
   const handleCreate = () => {
     setEditingVehicle(null)
     setForm(emptyForm)
+    refetchDrivers()
     setDialogOpen(true)
   }
 
@@ -149,9 +160,11 @@ export default function FleetManagementPage() {
       registration_number: vehicle.registration_number,
       truck_type: vehicle.truck_type,
       capacity_liters: vehicle.capacity_liters,
-      purchase_price: parseFloat(vehicle.purchase_price),
+      purchase_price: parseFloat(vehicle.purchase_price) || 0,
       purchase_date: vehicle.purchase_date,
+      default_driver: vehicle.default_driver ? String(vehicle.default_driver) : '',
     })
+    refetchDrivers()
     setDialogOpen(true)
   }
 
@@ -162,6 +175,7 @@ export default function FleetManagementPage() {
       capacity_liters: form.capacity_liters,
       purchase_price: form.purchase_price.toString(),
       purchase_date: form.purchase_date,
+      default_driver: form.default_driver ? parseInt(form.default_driver) : null,
     }
 
     if (editingVehicle) {
@@ -250,7 +264,7 @@ export default function FleetManagementPage() {
       addToast({
         type: 'error',
         title: 'Import Failed',
-        message: error.message || 'Failed to import some vehicles. Please try again.'
+        message: error?.detail || error?.message || 'Failed to import some vehicles. Please try again.'
       })
     }
   }
@@ -426,6 +440,7 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                   <TableHead>Registration No.</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Capacity</TableHead>
+                  <TableHead>Driver</TableHead>
                   <TableHead>Purchase Price</TableHead>
                   <TableHead>Total Trips</TableHead>
                   <TableHead>Total Earnings</TableHead>
@@ -437,7 +452,7 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
               <TableBody>
                 {vehicles.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8">
+                    <TableCell colSpan={10} className="text-center py-8">
                       <div className="text-slate-400">
                         <Truck className="w-12 h-12 mx-auto mb-2" />
                         <p className="text-sm">No trucks found</p>
@@ -455,7 +470,8 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                       <TableCell className="font-medium">{vehicle.registration_number}</TableCell>
                       <TableCell>{vehicle.truck_type}</TableCell>
                       <TableCell>{vehicle.capacity_liters.toLocaleString()}L</TableCell>
-                      <TableCell>{formatCurrency(parseFloat(vehicle.purchase_price))}</TableCell>
+                      <TableCell>{vehicle.default_driver_name || <span className="text-gray-400">—</span>}</TableCell>
+                      <TableCell>{vehicle.purchase_price ? formatCurrency(parseFloat(vehicle.purchase_price)) : <span className="text-gray-400">—</span>}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-slate-400" />
@@ -530,6 +546,9 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
           </CardContent>
         </Card>
 
+        {/* Drivers: a trip needs one, and the fleet manager adds them here */}
+        <DriversTab accent="#780E20" />
+
         {/* Add/Edit Truck Dialog */}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-lg">
@@ -592,6 +611,20 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                   value={form.purchase_date}
                   onChange={(e) => setForm({ ...form, purchase_date: e.target.value })}
                 />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Assigned driver</label>
+                <select
+                  value={form.default_driver}
+                  onChange={(e) => setForm({ ...form, default_driver: e.target.value })}
+                  className="w-full h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm"
+                >
+                  <option value="">No driver assigned</option>
+                  {driversList.map(d => (
+                    <option key={d.id} value={d.id}>{d.name}{d.phone ? ` · ${d.phone}` : ''}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">Trips on this truck start with this driver.</p>
               </div>
             </div>
             <DialogFooter>

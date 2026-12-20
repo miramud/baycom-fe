@@ -18,6 +18,7 @@ import { Plus, Loader2, Fuel, Settings, AlertTriangle, Droplet, Eye, History, Pa
 import stationApi from '@/lib/station-api'
 import { toast } from 'sonner'
 import { useStation } from '@/contexts/StationContext'
+import { isFuelProduct } from '@/lib/fuel'
 
 interface Tank {
   id: number
@@ -98,7 +99,7 @@ export default function TankManagementPage() {
   })
 
   const products = productsData?.results || []
-  const currentProduct = products.find(p => p.code === fuelUpper)
+  const currentProduct = products.find(p => isFuelProduct(p, fuelUpper))
 
   const isDataLoading = stationsLoading || productsLoading
 
@@ -113,6 +114,10 @@ export default function TankManagementPage() {
   })
 
   const tanks = tanksData?.results || []
+  // A tank taken out of use (Kuchikau's old tanks) stays on record but out of the way
+  const [showInactive, setShowInactive] = useState(false)
+  const inactive = tanks.filter(t => t.status === 'inactive')
+  const shownTanks = showInactive ? tanks : tanks.filter(t => t.status !== 'inactive')
 
   // Create tank mutation
   const createTankMutation = useMutation({
@@ -371,9 +376,14 @@ export default function TankManagementPage() {
           </Card>
         </div>
 
+        {inactive.length > 0 && (
+          <button className="text-sm text-gray-500 hover:underline" onClick={() => setShowInactive(v => !v)}>
+            {showInactive ? 'Hide' : 'Show'} {inactive.length} tank{inactive.length === 1 ? '' : 's'} no longer in use
+          </button>
+        )}
         {/* Tanks Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {tanks.map((tank) => {
+          {shownTanks.map((tank) => {
             const levelPercentage = getTankLevelPercentage(tank)
             const currentLevel = Number(tank.current_level) || 0
             const minLevel = Number(tank.min_level) || 0
@@ -588,7 +598,7 @@ export default function TankManagementPage() {
             <DialogTitle>{selectedTank ? 'Edit Tank' : 'Create New Tank'}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSubmit}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 px-7 py-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Tank Number *</label>
                 <Input
@@ -700,8 +710,8 @@ export default function TankManagementPage() {
             </DialogHeader>
 
             {/* Tabs */}
-            <div className="border-b border-gray-200">
-              <nav className="flex gap-4">
+            <div className="border-b border-gray-200 px-7">
+              <nav className="flex gap-4 overflow-x-auto">
                 {[
                   { id: 'info', label: 'Tank Info', icon: Fuel },
                   { id: 'calibration', label: 'Calibration History', icon: History },
@@ -725,7 +735,7 @@ export default function TankManagementPage() {
               </nav>
             </div>
 
-            <div className="py-4">
+            <div className="px-7 py-5 overflow-x-auto">
               {detailsTab === 'info' && <TankInfoTab tank={viewingTank} unit={unit} />}
               {detailsTab === 'calibration' && <CalibrationHistoryTab tankId={viewingTank.id} unit={unit} />}
               {detailsTab === 'receipts' && <StockReceiptsTab businessUnit={station?.business_unit} productId={currentProduct?.id} unit={unit} />}
@@ -745,7 +755,7 @@ export default function TankManagementPage() {
               Delete Tank
             </DialogTitle>
           </DialogHeader>
-          <div className="py-4">
+          <div className="px-7 py-4">
             <p className="text-gray-700">
               Are you sure you want to delete <strong>{tankToDelete?.tank_number}</strong>? This action cannot be undone.
             </p>

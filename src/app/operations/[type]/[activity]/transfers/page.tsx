@@ -3,6 +3,7 @@
 import { useOperationParams } from '@/hooks/useOperationParams'
 
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -70,6 +71,8 @@ const settleBadge = (s: Transfer['settlement_status']) => {
 
 export default function TransfersPage() {
   const { type, activity, activityType } = useOperationParams()
+  // ?view=account (the Supplier Account menu): only what is still owed either way
+  const accountView = useSearchParams()?.get('view') === 'account'
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
   const { addToast } = useToast()
   const [page, setPage] = useState(1)
@@ -97,7 +100,8 @@ export default function TransfersPage() {
     queryFn: () => api.get('inventory/transfers/', listParams),
     enabled: !!buId,
   })
-  const transfers = data?.results ?? []
+  const allTransfers = data?.results ?? []
+  const transfers = accountView ? allTransfers.filter(t => t.status !== 'cancelled' && t.settlement_status !== 'settled') : allTransfers
   const totalPages = Math.ceil((data?.count ?? 0) / PAGE_SIZE)
 
   const live = transfers.filter(t => t.status !== 'cancelled')
@@ -287,7 +291,7 @@ export default function TransfersPage() {
               <Repeat className="w-5 h-5 text-[#D6892E]" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - Transfers &amp; Receipts</h1>
+              <h1 className="text-2xl font-bold text-gray-900">{pageTitle} - {accountView ? 'Supplier Account' : 'Receive Stock'}</h1>
               <p className="text-gray-500 text-sm mt-0.5">
                 Product moved between units, internal settlements, and stock bought outside procurement.
               </p>

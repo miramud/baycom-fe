@@ -17,11 +17,11 @@ import {
   Download,
   Calendar,
   FileText,
-  DollarSign,
   PieChart,
   AlertCircle,
   CheckCircle,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface PnLLineItem {
   account_id: number

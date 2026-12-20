@@ -16,7 +16,6 @@ import {
   TrendingDown,
   Loader2,
   Download,
-  DollarSign,
   Building2,
   CreditCard,
   Wallet,
@@ -26,6 +25,7 @@ import {
   ShoppingCart,
   Banknote,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface CashFlowLineItem {
   account_id: number

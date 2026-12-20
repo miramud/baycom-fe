@@ -367,7 +367,7 @@ export default function ConsumablesPage() {
             <DialogHeader>
               <DialogTitle>{editing ? 'Edit Consumable' : 'New Consumable'}</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <div className="space-y-4 px-7 pb-2">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Name <span className="text-red-500">*</span>

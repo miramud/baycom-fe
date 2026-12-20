@@ -27,11 +27,11 @@ import {
   Eye,
   Clock,
   CreditCard,
-  DollarSign,
   Calendar,
   FileText,
   Building,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface PendingPV {
   id: number

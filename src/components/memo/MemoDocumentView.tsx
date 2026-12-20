@@ -1,6 +1,6 @@
 'use client'
 
-import Image from 'next/image'
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import { formatCurrency } from '@/lib/utils'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -57,6 +57,13 @@ interface MemoDocumentData {
   approved_by_name?: string | null
   items: MemoItem[]
   payment_vouchers?: PaymentVoucherRef[]
+  memo_type?: 'procurement' | 'expense' | 'activity'
+  justification?: string
+  related_trip?: string
+  expense_lines?: { id: number; expense_type_name?: string; amount: string | number; description?: string }[]
+  activity_title?: string
+  activity_description?: string
+  expected_start_date?: string | null
 }
 
 interface Props {
@@ -101,6 +108,7 @@ const formatActivityName = (s?: string | null) => {
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function MemoDocumentView({ memo, company }: Props) {
+  const hasBody = !!memo.description?.trim()
   const c = {
     name: company?.name || 'BAYSCOM LIMITED',
     tagline: company?.tagline || 'Oil & Gas | Logistics | Marine Services',
@@ -124,15 +132,7 @@ export function MemoDocumentView({ memo, company }: Props) {
         {/* Header */}
         <header className="flex items-start justify-between gap-6 pb-4 border-b-2 border-gray-800">
           <div className="flex items-center gap-3">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-white">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom Energy"
-                width={64}
-                height={64}
-                className="object-cover w-full h-full"
-              />
-            </div>
+            <BrandLogo className="h-16 shrink-0" />
           </div>
           <div className="text-right">
             <h2 className="text-2xl font-bold uppercase text-gray-900 tracking-wide">{c.name}</h2>
@@ -172,17 +172,23 @@ export function MemoDocumentView({ memo, company }: Props) {
           {memo.title || 'Procurement Request'}
         </h2>
 
-        {/* Description / body */}
-        {memo.description && (
-          <div className="mb-6 whitespace-pre-wrap text-[15px]">{memo.description}</div>
+        {/* The memo body: the writer's own words (what is needed, why, and the request) */}
+        {hasBody && (
+          <div className="mb-6 whitespace-pre-wrap text-[15px] leading-relaxed">{memo.description}</div>
         )}
 
+        {(memo.memo_type ?? 'procurement') === 'procurement' ? (
+          <>
         {/* Amount request paragraph */}
-        <p className="mb-4 text-[15px]">
-          Kindly approve the release of the sum of{' '}
-          <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>{' '}
-          only payable to:
-        </p>
+        {hasBody ? (
+          <p className="mb-2 text-[15px] font-semibold">Payable to:</p>
+        ) : (
+          <p className="mb-4 text-[15px]">
+            Kindly approve the release of the sum of{' '}
+            <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>{' '}
+            only payable to:
+          </p>
+        )}
 
         {/* Supplier block */}
         <div className="ml-8 mb-6 space-y-1 text-[15px]">
@@ -202,6 +208,52 @@ export function MemoDocumentView({ memo, company }: Props) {
             {deliveryLocation.toUpperCase()}
           </p>
         </div>
+          </>
+        ) : memo.memo_type === 'expense' ? (
+          <>
+            {/* Expense approval: what the money is for, line by line */}
+            {hasBody ? (
+              <p className="mb-2 text-[15px] font-semibold">Breakdown:</p>
+            ) : (
+              <p className="mb-4 text-[15px]">
+                Kindly approve the sum of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> only
+                for {(memo.business_unit_name || 'the unit').toUpperCase()} as follows:
+              </p>
+            )}
+            <table className="ml-8 mb-4 text-[15px]">
+              <tbody>
+                {(memo.expense_lines || []).map((l, i) => (
+                  <tr key={l.id || i}>
+                    <td className="pr-6">{i + 1}. {l.expense_type_name || 'Expense'}{l.description ? ` — ${l.description}` : ''}</td>
+                    <td className="text-right font-semibold">₦{Number(l.amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {memo.related_trip && (
+              <p className="ml-8 mb-2 text-[15px]"><strong className="uppercase tracking-wide">Related Trip:</strong> {memo.related_trip}</p>
+            )}
+            {memo.justification && (
+              <p className="ml-8 mb-6 text-[15px] whitespace-pre-wrap"><strong className="uppercase tracking-wide">Justification:</strong> {memo.justification}</p>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Activity approval */}
+            {!hasBody && (
+              <p className="mb-4 text-[15px]">
+                Kindly approve <strong>{memo.activity_title || memo.title}</strong> at an estimated cost
+                of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>.
+              </p>
+            )}
+            {memo.activity_description && (
+              <p className="ml-8 mb-2 text-[15px] whitespace-pre-wrap">{memo.activity_description}</p>
+            )}
+            {memo.justification && (
+              <p className="ml-8 mb-6 text-[15px] whitespace-pre-wrap"><strong className="uppercase tracking-wide">Justification:</strong> {memo.justification}</p>
+            )}
+          </>
+        )}
 
         {/* Requested By */}
         <p className="mb-10 text-[15px]">
@@ -237,15 +289,7 @@ export function MemoDocumentView({ memo, company }: Props) {
         <article className="p-10 border border-gray-200 shadow-sm rounded-lg mt-6 print:shadow-none print:border-0 print:p-[20mm] print:break-before-page">
           {/* Page 2 header */}
           <header className="flex items-start justify-between gap-6 pb-3 border-b-2 border-gray-800">
-            <div className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-white">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom Energy"
-                width={56}
-                height={56}
-                className="object-cover w-full h-full"
-              />
-            </div>
+            <BrandLogo className="h-14 shrink-0" />
             <div className="text-right text-sm">
               <p className="font-bold">REF: {memo.memo_number}</p>
               <p className="text-xs text-gray-500">Page 2 of 2 — Items Breakdown</p>

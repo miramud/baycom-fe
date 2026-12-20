@@ -26,7 +26,6 @@ import {
   Download,
   MapPin,
   ArrowRight,
-  DollarSign,
   TrendingUp,
   Truck,
   Calendar,
@@ -37,6 +36,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const nigerianStates = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
@@ -52,7 +52,7 @@ const emptyForm = {
   vehicle: '',
   driver: '',
   product: '',
-  business_entity: 'AYM-SHAFA' as 'BAYSCOM' | 'AYM-SHAFA',
+  business_entity: '' as '' | 'BAYSCOM' | 'AYM-SHAFA',
   origin_state: '',
   destination_state: '',
   volume_liters: 0,
@@ -108,7 +108,7 @@ export default function TripManagementPage() {
   // Fetch vehicles for the dropdown
   const { data: vehiclesData } = useQuery({
     queryKey: ['vehicles', 'options'],
-    queryFn: () => fetchAllAsPage<Vehicle>('logistics/vehicles/'),
+    queryFn: () => fetchAllAsPage<Vehicle>('logistics/vehicles/', { haulage: 1 }),
   })
 
   // Drivers and products for the trip form
@@ -135,7 +135,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to create trip. Please try again.',
+        message: error?.detail || error?.message || 'Failed to create trip. Please try again.',
       })
     },
   })
@@ -155,7 +155,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to update trip. Please try again.',
+        message: error?.detail || error?.message || 'Failed to update trip. Please try again.',
       })
     },
   })
@@ -173,7 +173,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to delete trip. Please try again.',
+        message: error?.detail || error?.message || 'Failed to delete trip. Please try again.',
       })
     },
   })
@@ -190,7 +190,7 @@ export default function TripManagementPage() {
       addToast({
         type: 'error',
         title: 'Error',
-        message: error.message || 'Failed to update trip status. Please try again.',
+        message: error?.detail || error?.message || 'Failed to update trip status. Please try again.',
       })
     },
   })
@@ -273,6 +273,7 @@ export default function TripManagementPage() {
 
   const handleSubmit = () => {
     const missing = [
+      !form.business_entity && 'company',
       !form.vehicle && 'truck',
       !form.driver && 'driver',
       !form.product && 'product',
@@ -717,6 +718,23 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
           </Card>
         </div>
 
+        {/* AYM-SHAFA's account: delivered trips charged, their payments, what they still owe */}
+        {tripsSummary?.aym_shafa_account && (
+          <Card className="border-amber-200 bg-amber-50/40">
+            <CardContent className="p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="font-semibold text-slate-900">AYM-SHAFA account</p>
+                <p className="text-xs text-slate-500">Delivered AYM-SHAFA trips are charged here; accounts record their payments under Finance → Payments</p>
+              </div>
+              <div className="flex gap-8 text-right">
+                <div><p className="text-xs text-slate-500">Charged</p><p className="font-semibold">{formatCurrency(amount(tripsSummary.aym_shafa_account.charged))}</p></div>
+                <div><p className="text-xs text-slate-500">Paid</p><p className="font-semibold text-green-700">{formatCurrency(amount(tripsSummary.aym_shafa_account.paid))}</p></div>
+                <div><p className="text-xs text-slate-500">Owed</p><p className="text-lg font-bold text-[#780E20]">{formatCurrency(amount(tripsSummary.aym_shafa_account.owed))}</p></div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Company Breakdown */}
         <Card>
           <CardHeader className="border-b border-slate-200">
@@ -896,7 +914,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary" className="bg-blue-100 text-blue-700">
-                          {trip.product_code}
+                          {trip.product_name || trip.product_code}
                         </Badge>
                       </TableCell>
                       <TableCell>{parseFloat(trip.volume_liters).toLocaleString()}L</TableCell>
@@ -1045,7 +1063,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                     <SelectItem value="BAYSCOM">Bayscom Energy</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-slate-500 mt-1">Who the trip was hauled for</p>
+                <p className="text-xs text-slate-500 mt-1">Bayscom when Bayscom uses the truck, AYM-Shafa when they do</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -1139,7 +1157,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                     </SelectTrigger>
                     <SelectContent>
                       {driversList.length === 0 ? (
-                        <div className="p-2 text-xs text-slate-500">No drivers found. Add one under Fleet first.</div>
+                        <div className="p-2 text-xs text-slate-500">No drivers yet. Add one on the Fleet Management page.</div>
                       ) : (
                         driversList.map((driver) => (
                           <SelectItem key={driver.id} value={driver.id.toString()}>

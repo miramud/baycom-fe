@@ -171,6 +171,14 @@ export default function DepotSupplyPage() {
     onError: (e: any) => addToast({ type: 'error', title: 'Could not complete that', message: extractErrorMessage(e, 'Please try again.') }),
   })
 
+  // HQ and accounts clear flagged receipts (self-received by the LPG officer, or over the waybill)
+  const canReview = isHQ || user?.role === 'accountant'
+  const markReviewed = useMutation({
+    mutationFn: (d: Dispatch) => depotSupplyApi.markReviewed(d.id),
+    onSuccess: () => { refresh(); addToast({ type: 'success', title: 'Receipt reviewed' }) },
+    onError: (e: any) => addToast({ type: 'error', title: 'Could not mark reviewed', message: extractErrorMessage(e, 'Please try again.') }),
+  })
+
   const loading = ordersQ.isLoading || transitQ.isLoading || recentQ.isLoading
 
   return (
@@ -327,13 +335,23 @@ export default function DepotSupplyPage() {
                         <Td>
                           <div className="flex flex-wrap gap-1">
                             <Badge variant={d.status === 'received' ? 'default' : 'secondary'} className={d.status === 'received' ? 'bg-[#164E20]' : ''}>{DISPATCH_STATUS_LABELS[d.status]}</Badge>
-                            {d.needs_review && <Badge className="bg-amber-600">Over waybill: review</Badge>}
+                            {d.self_received && (
+                              <Badge className={d.needs_review ? 'bg-amber-600' : 'bg-gray-500'}
+                                title={d.reviewed_by_name ? `Reviewed by ${d.reviewed_by_name}` : 'Dispatched and received by the same person'}>
+                                {d.needs_review ? 'Self-received: review' : 'Self-received (reviewed)'}
+                              </Badge>
+                            )}
+                            {d.needs_review && !d.self_received && <Badge className="bg-amber-600">Over waybill: review</Badge>}
                           </div>
                         </Td>
                         <Td>
-                          {isHQ && d.status === 'received' && (
+                          {(isHQ || (canReview && d.needs_review)) && d.status === 'received' && (
                             <div className="flex justify-end">
-                              <Button size="sm" variant="ghost" title="Reverse receipt" onClick={() => setReasonFor({ kind: 'reverse', dispatch: d })}><RotateCcw className="w-4 h-4" /></Button>
+                              {canReview && d.needs_review && (
+                                <Button size="sm" variant="ghost" title="Mark reviewed" loading={markReviewed.isPending}
+                                  onClick={() => markReviewed.mutate(d)}><Check className="w-4 h-4" /></Button>
+                              )}
+                              {isHQ && <Button size="sm" variant="ghost" title="Reverse receipt" onClick={() => setReasonFor({ kind: 'reverse', dispatch: d })}><RotateCcw className="w-4 h-4" /></Button>}
                             </div>
                           )}
                         </Td>
@@ -346,7 +364,7 @@ export default function DepotSupplyPage() {
           </>
         )}
 
-        <NewOrderDialog open={newOrder} onOpenChange={setNewOrder} depots={depots} units={units}
+        <NewOrderDialog open={newOrder} onOpenChange={setNewOrder} depots={depots} units={filterUnits}
           onDone={(o) => {
             refresh()
             addToast({ type: 'success', title: `Order ${o.number} raised`, message: ORDER_STATUS_LABELS[o.status] })

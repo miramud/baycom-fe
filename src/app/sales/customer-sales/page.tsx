@@ -20,10 +20,10 @@ import {
   Users,
   Eye,
   TrendingUp,
-  DollarSign,
   AlertTriangle,
   CheckCircle,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

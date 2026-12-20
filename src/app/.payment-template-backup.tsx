@@ -14,7 +14,16 @@ import { useToast } from '@/components/ui/Toast'
 import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
-import { Plus, Loader2, Banknote, Search, DollarSign, CreditCard, Building, TrendingUp } from 'lucide-react'
+import {
+  Plus,
+  Loader2,
+  Banknote,
+  Search,
+  CreditCard,
+  Building,
+  TrendingUp,
+} from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { PAYMENT_TYPES, PAYMENT_METHODS, PAYMENT_STATUS_OPTIONS, PaymentStatus } from '@/constants/payments'
 

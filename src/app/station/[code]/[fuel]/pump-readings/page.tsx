@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { isFuelProduct } from '@/lib/fuel'
 import { useParams } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import Papa from 'papaparse'
@@ -16,12 +17,13 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@
 import { useStation } from '@/contexts/StationContext'
 import stationApi, { type Product, type PumpReading } from '@/lib/station-api'
 import { fetchAllAsPage } from '@/lib/fetchAllPages'
-import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { formatCurrency, formatDate, formatNumber, todayISO } from '@/lib/utils'
 import { Activity, Download, Edit, Flame, Fuel, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 
 const FUEL_UNITS: Record<string, string> = { pms: 'L', ago: 'L', lpg: 'kg', dpk: 'L' }
 
-const thisMonth = () => new Date().toISOString().slice(0, 7)
+// Local dates: toISOString() is UTC, a day behind just after midnight in Lagos
+const thisMonth = () => todayISO().slice(0, 7)
 const monthBounds = (ym: string) => {
   const [y, m] = ym.split('-').map(Number)
   const last = new Date(y, m, 0).getDate()
@@ -65,12 +67,12 @@ export default function PumpReadingsPage() {
     queryKey: ['products', 'all'],
     queryFn: () => fetchAllAsPage<Product>('products/'),
   })
-  const product = productsData?.results?.find(p => p.code?.toUpperCase() === fuelUpper)
+  const product = productsData?.results?.find(p => isFuelProduct(p, fuelUpper))
 
   const { data: pumpsData } = useQuery({
-    queryKey: ['pumps', station?.id, fuelUpper],
-    queryFn: () => stationApi.getPumps({ station: station!.id, product__code: fuelUpper, page_size: 100 }),
-    enabled: !!station,
+    queryKey: ['pumps', station?.id, product?.id],
+    queryFn: () => stationApi.getPumps({ station: station!.id, product: product!.id, page_size: 100 }),
+    enabled: !!station && !!product,
   })
   const pumps = useMemo(
     () => [...(pumpsData?.results ?? [])].sort((a, b) => a.pump_number.localeCompare(b.pump_number)),
@@ -176,9 +178,10 @@ export default function PumpReadingsPage() {
 
   const openNew = (date?: string, pumpNumber?: string) => {
     const pn = pumpNumber ?? pumps.find(p => p.status === 'active')?.pump_number ?? pumps[0]?.pump_number ?? ''
-    const lastPrice = readings.length ? readings[readings.length - 1].unit_price : ''
+    // the pump price is the product's retail price; the last reading's price if none is set
+    const lastPrice = product?.retail_price?.price ?? (readings.length ? readings[readings.length - 1].unit_price : '')
     setEditing(null)
-    setForm({ pump_number: pn, date: date ?? new Date().toISOString().slice(0, 10),
+    setForm({ pump_number: pn, date: date ?? todayISO(),
               opening_meter: String(lastClosing(pn) || ''), closing_meter: '', unit_price: String(lastPrice) })
     setFormOpen(true)
   }
@@ -192,7 +195,7 @@ export default function PumpReadingsPage() {
 
   const downloadTemplate = () => {
     const first = pumps[0]?.pump_number ?? `${fuelUpper}-P01`
-    const csv = `date,pump_number,opening_meter,closing_meter,unit_price\n${new Date().toISOString().slice(0, 10)},${first},1000,1500,1350\n`
+    const csv = `date,pump_number,opening_meter,closing_meter,unit_price\n${todayISO()},${first},1000,1500,1350\n`
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
     const a = document.createElement('a')
     a.href = url
@@ -409,8 +412,8 @@ export default function PumpReadingsPage() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>{editing ? 'Edit reading' : 'Record reading'}</DialogTitle></DialogHeader>
-          <form onSubmit={e => { e.preventDefault(); save.mutate(form) }} className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
+          <form onSubmit={e => { e.preventDefault(); save.mutate(form) }} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 px-7 pb-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Pump</label>
                 <Select value={form.pump_number}
@@ -457,7 +460,7 @@ export default function PumpReadingsPage() {
       <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Bulk upload readings</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2 text-sm">
+          <div className="space-y-4 px-7 pb-4 text-sm">
             <p className="text-gray-600">CSV columns: <code>date, pump_number, opening_meter, closing_meter, unit_price</code>.
               Pump numbers must be this station&apos;s ({pumpNumbers.join(', ') || 'none yet'}).</p>
             <Button variant="outline" size="sm" onClick={downloadTemplate}><Download className="w-4 h-4 mr-2" />Template</Button>

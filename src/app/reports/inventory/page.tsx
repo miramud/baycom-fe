@@ -15,11 +15,11 @@ import {
   TrendingDown,
   TrendingUp,
   Layers,
-  DollarSign,
   Loader2,
   BarChart3,
   ArrowLeft,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import Link from 'next/link'
 
 interface BusinessUnit {

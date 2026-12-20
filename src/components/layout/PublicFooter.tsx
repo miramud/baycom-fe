@@ -1,4 +1,4 @@
-import Image from 'next/image'
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import Link from 'next/link'
 import { Building2, Phone, Mail } from 'lucide-react'
 
@@ -9,20 +9,9 @@ export function PublicFooter() {
         <div className="grid md:grid-cols-3 gap-12 mb-12">
           {/* Column 1 - Brand */}
           <div>
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center overflow-hidden">
-                <Image
-                  src="/bayscom-logo.jpg"
-                  alt="Bayscom Energy"
-                  width={48}
-                  height={48}
-                  className="object-cover w-full h-full"
-                />
-              </div>
-              <div>
-                <div className="font-bold text-lg">Bayscom Energy</div>
-                <div className="text-xs text-gray-400">RC: 105300</div>
-              </div>
+            <div className="mb-4">
+              <BrandLogo className="h-12" onDark />
+              <div className="text-xs text-gray-400 mt-3">Bayscom Energy Ltd. · RC 105300</div>
             </div>
             <p className="text-sm text-gray-400 mb-4">
               Excellence. Quality. Trust.

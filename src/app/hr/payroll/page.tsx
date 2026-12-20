@@ -1,5 +1,6 @@
 'use client'
 
+import { useAuthStore } from '@/store/authStore'
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -46,6 +47,7 @@ const MONTHS = [
 ]
 
 export default function PayrollPage() {
+  const readOnly = (useAuthStore().user as any)?.role === 'accountant'   // accounts read payroll only
   const router = useRouter()
   const { addToast } = useToast()
 
@@ -99,10 +101,12 @@ export default function PayrollPage() {
             <h1 className="text-3xl font-bold text-gray-900">Payroll Management</h1>
             <p className="text-gray-600 mt-1">Process monthly payroll, approve, and generate payslips.</p>
           </div>
-          <Button onClick={() => router.push('/hr/payroll/create')}>
-            <Plus className="w-4 h-4 mr-2" />
-            Create Payroll
-          </Button>
+          {!readOnly && (
+            <Button onClick={() => router.push('/hr/payroll/create')}>
+              <Plus className="w-4 h-4 mr-2" />
+              Create Payroll
+            </Button>
+          )}
         </div>
 
         {/* Filters */}
@@ -167,7 +171,7 @@ export default function PayrollPage() {
                     ? 'Try adjusting your filters.'
                     : 'Create your first payroll batch.'}
                 </p>
-                {monthFilter === 'all' && yearFilter === 'all' && statusFilter === 'all' && (
+                {!readOnly && monthFilter === 'all' && yearFilter === 'all' && statusFilter === 'all' && (
                   <Button className="mt-4" onClick={() => router.push('/hr/payroll/create')}>
                     <Plus className="w-4 h-4 mr-2" />
                     Create Payroll

@@ -18,12 +18,12 @@ import {
   Phone,
   Calendar,
   ShoppingCart,
-  DollarSign,
   AlertTriangle,
   CheckCircle,
   TrendingUp,
   Banknote,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

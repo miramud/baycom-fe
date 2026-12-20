@@ -18,10 +18,23 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import {
-  ArrowLeft, Plus, Loader2, Landmark, Camera, Upload,
-  CheckCircle, Clock, AlertTriangle, Eye, Users, DollarSign,
-  ChevronDown, ChevronRight, User, Scale,
+  ArrowLeft,
+  Plus,
+  Loader2,
+  Landmark,
+  Camera,
+  Upload,
+  CheckCircle,
+  Clock,
+  AlertTriangle,
+  Eye,
+  Users,
+  ChevronDown,
+  ChevronRight,
+  User,
+  Scale,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface LodgementEntry {
   id: number

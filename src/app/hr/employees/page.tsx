@@ -28,12 +28,13 @@ import {
 interface Employee {
   id: number
   employee_number: string
-  user: {
-    id: number
-    first_name: string
-    last_name: string
-    email: string
-  }
+  user: number | null          // their login account, if they have one
+  user_name?: string
+  user_email?: string
+  first_name: string
+  last_name: string
+  email: string
+  has_login?: boolean
   employment_type: string
   employment_status: string
   position: string
@@ -83,32 +84,40 @@ export default function EmployeesPage() {
   })
   const employees = useMemo(() => employeesData ?? [], [employeesData])
 
+  // Accounts without an employee record yet — only admin/COO may list accounts; HR works from employees
   const { data: usersData, isLoading: loadingUsers } = useQuery({
     queryKey: ['users', 'all'],
-    queryFn: () => fetchAllPages<User>('users/'),
+    queryFn: () => fetchAllPages<User>('users/').catch(() => [] as User[]),
+    retry: false,
   })
   const users = useMemo(() => usersData ?? [], [usersData])
 
-  // Combine users and employees
+  // Every employee, plus (for those who may see accounts) people with an account but no employee record
   const combinedRecords: CombinedRecord[] = useMemo(() => {
-    const records: CombinedRecord[] = []
-    const employeeByUser = new Map(employees.map(emp => [emp.user?.id, emp]))
-
-    // Add all users
-    users.forEach(user => {
-      const employee = employeeByUser.get(user.id)
-      records.push({
-        userId: user.id,
-        firstName: user.first_name,
-        lastName: user.last_name,
-        email: user.email,
-        role: user.role,
-        isActive: user.is_active,
-        employee: employee,
-        hasEmployeeRecord: !!employee,
-      })
+    const records: CombinedRecord[] = employees.map(emp => {
+      const account = emp.user ? users.find(u => u.id === emp.user) : undefined
+      return {
+        userId: emp.user ?? 0,
+        firstName: emp.first_name,
+        lastName: emp.last_name,
+        email: emp.email,
+        role: emp.has_login ? (account?.role ?? 'login') : 'no login',
+        isActive: emp.employment_status === 'active',
+        employee: emp,
+        hasEmployeeRecord: true,
+      }
     })
-
+    const withRecord = new Set(employees.map(e => e.user).filter(Boolean))
+    users.filter(u => !withRecord.has(u.id)).forEach(user => records.push({
+      userId: user.id,
+      firstName: user.first_name,
+      lastName: user.last_name,
+      email: user.email,
+      role: user.role,
+      isActive: user.is_active,
+      employee: undefined,
+      hasEmployeeRecord: false,
+    }))
     return records
   }, [users, employees])
 
@@ -265,7 +274,7 @@ export default function EmployeesPage() {
                   </TableHeader>
                   <TableBody>
                     {paginatedRecords.map((record) => (
-                      <TableRow key={record.userId} className={!record.hasEmployeeRecord ? 'bg-amber-50/30' : ''}>
+                      <TableRow key={record.employee ? `e${record.employee.id}` : `u${record.userId}`} className={!record.hasEmployeeRecord ? 'bg-amber-50/30' : ''}>
                         <TableCell className="font-medium">
                           {record.firstName} {record.lastName}
                           {!record.hasEmployeeRecord && (

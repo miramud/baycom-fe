@@ -1,8 +1,8 @@
 'use client'
 
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
@@ -23,7 +23,6 @@ import {
   Lightbulb,
   Route,
   UserCircle,
-  DollarSign,
   Banknote,
   BarChart3,
   TrendingUp,
@@ -57,10 +56,16 @@ import {
   CalendarRange,
   ArrowLeftRight,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
-type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'managing_director'
+type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'hr_officer' | 'managing_director'
 
 const ADMIN_ROLES: UserRole[] = ['admin', 'coo', 'managing_director']
+// Department menus: Finance for accounts, HR & Admin for HR officers; management sees both
+const FINANCE_ROLES: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant']
+const HR_ROLES: UserRole[] = ['admin', 'coo', 'managing_director', 'hr_officer']
+// The sales side (customers, stock and sales reports) is not the HR department's
+const NOT_HR: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant', 'sales_officer', 'warehouse_officer', 'fleet_manager']
 
 interface NavItem {
   label: string
@@ -71,6 +76,10 @@ interface NavItem {
   isNew?: boolean
   color?: string
   roles?: UserRole[]
+  /** The unit this menu belongs to, by activity type: unit users see only their units' menus. */
+  activity?: string
+  /** …or by business unit id (stations, the depot). */
+  unitId?: number
 }
 
 interface FillingStation {
@@ -81,68 +90,69 @@ interface FillingStation {
   is_active: boolean
   station_type: 'retail' | 'mega'
   internal_depot?: number | null
+  business_unit?: number
 }
 
 // Helper function to generate a single station menu with all its fuel types
+// An internal depot (Kuchikau) is not a filling station: it receives supplier trucks, holds
+// stock, loads the units' trucks and keeps their accounts. No customers, pumps, accessories or expenses.
+const generateDepotMenu = (station: FillingStation): NavItem => {
+  const product = (station.products[0] || 'lpg').toLowerCase()
+  const base = `/station/${station.code.toLowerCase()}/${product}`
+  return {
+    label: station.name,
+    href: base,
+    icon: Warehouse,
+    color: 'from-[#780E20] to-[#9a1a30]',
+    unitId: station.business_unit,
+    // The bulk store's day first, then what comes in and goes out, then its accounts and records.
+    // No customers, sales or expenses of its own.
+    children: [
+      { label: 'Depot Day', href: base, icon: LayoutDashboard },
+      { label: 'Supplier Trucks', href: `${base}/supplier-trucks`, icon: Package },
+      { label: 'Load Trucks', href: '/depot-supply', icon: Truck },
+      { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
+      { label: 'Month Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
+      { label: 'Tank', href: `${base}/tanks`, icon: Droplets },
+    ],
+  }
+}
+
 const generateStationMenu = (station: FillingStation): NavItem => {
+  if (station.internal_depot) return generateDepotMenu(station)
   const fuelMenus: NavItem[] = []
 
   // Helper to filter menu items based on station type
+  // A station's menu follows its day: the day at a glance first, then what is recorded during it,
+  // then the month and the records behind it, then the equipment.
   const getMenuItems = (fuelCode: string): NavItem[] => {
-    const isDepot = !!station.internal_depot
-    const baseItems = [
-      { label: 'Daily Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}`, icon: ShoppingCart },
-      // An internal depot (Kuchikau) has no pumps — it supplies other units
-      ...(isDepot ? [] : [
-        { label: 'Daily Pump Readings', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pump-readings`, icon: Activity },
-        { label: 'Pump Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/pumps`, icon: Settings },
-      ]),
-      { label: 'Tank Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/tanks`, icon: Droplets },
-      { label: 'Stock Management', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-management`, icon: Warehouse },
+    const base = `/station/${station.code.toLowerCase()}/${fuelCode}`
+    const items: NavItem[] = [
+      { label: 'Station Day', href: base, icon: LayoutDashboard },
+      { label: 'Pump Readings', href: `${base}/pump-readings`, icon: Activity },
     ]
-
-    // Add Accessories Inventory for LPG
     if (fuelCode === 'lpg') {
-      baseItems.push({ label: 'Accessories Inventory', href: `/station/${station.code.toLowerCase()}/${fuelCode}/accessories`, icon: Package })
+      // Garki is topped up by the peddler's truck from Kuchikau, like every LPG unit
+      items.push({ label: 'Drops Received', href: `${base}/drops`, icon: Truck })
     }
-
-    // Only add Customer Sales for mega stations (not retail)
+    items.push({ label: 'Cash & Lodgements', href: `${base}/lodgements`, icon: CreditCard })
+    if (fuelCode === 'lpg') {
+      items.push({ label: 'Accessories', href: `${base}/accessories`, icon: Package })
+    }
     if (station.station_type === 'mega') {
-      baseItems.push({ label: 'Customer Sales', href: `/station/${station.code.toLowerCase()}/${fuelCode}/customer-sales`, icon: Users })
+      items.push({ label: 'Customer Sales', href: `${base}/customer-sales`, icon: Users })
     }
-
-    // Add remaining items
-    baseItems.push(
-      { label: 'Lodgements', href: `/station/${station.code.toLowerCase()}/${fuelCode}/lodgements`, icon: CreditCard },
-      { label: 'Stock Ledger', href: `/station/${station.code.toLowerCase()}/${fuelCode}/stock-ledger`, icon: BookOpen },
-      { label: 'Daily Stock Control', href: `/station/${station.code.toLowerCase()}/${fuelCode}/daily-stock`, icon: ClipboardList },
-      { label: 'Monthly Report', href: `/station/${station.code.toLowerCase()}/${fuelCode}/monthly`, icon: CalendarRange },
-      { label: 'Expenses', href: `/station/${station.code.toLowerCase()}/${fuelCode}/expenses`, icon: DollarSign },
-      { label: 'Reconciliation', href: `/station/${station.code.toLowerCase()}/${fuelCode}/reconciliation`, icon: FileText },
+    items.push(
+      { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
+      { label: 'Month Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
+      { label: 'Pumps & Tanks', href: `${base}/pumps`, icon: Settings },
     )
-
-    // The LPG plants supply each other: Kuchikau's truck stocks Garki (and dealers) at Kuchikau's cost
     if (fuelCode === 'lpg') {
-      baseItems.push({ label: 'Kuchikau vs Garki (history)', href: `/station/${station.code.toLowerCase()}/${fuelCode}/supply-book`, icon: ArrowLeftRight })
+      items.push({ label: 'Account with Kuchikau', href: `${base}/supply-book`, icon: FileText })
     }
-
-    if (isDepot) {
-      baseItems.push(
-        { label: 'Depot Supply', href: '/depot-supply', icon: Truck },
-        { label: 'Depot Prices', href: '/depot-supply/prices', icon: Tag },
-        { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
-        { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
-        { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
-      )
-    } else if (fuelCode === 'lpg') {
-      // LPG units buy from the internal depot: order, track trucks, record receipts (GRN), see the account
-      baseItems.push(
-        { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
-        { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
-      )
-    }
-
-    return baseItems
+    return items
   }
 
   if (station.products.includes('PMS')) {
@@ -190,7 +200,36 @@ const generateStationMenu = (station: FillingStation): NavItem => {
     href: `/station/${station.code.toLowerCase()}`,
     icon: Building2,
     color: 'from-[#780E20] to-[#9a1a30]',
+    unitId: station.business_unit,
     children: fuelMenus,
+  }
+}
+
+// Every peddling unit has the same menu. The only difference is where its product
+// comes from: AGO/PMS from their trading unit (stock transfers), LPG from Kuchikau.
+const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavItem => {
+  const base = `/operations/peddling/${code}`
+  const fromDepot = code === 'lpg'
+  return {
+    label: `${label} Peddling`,
+    activity: `${code}_peddling`,
+    href: base,
+    icon,
+    children: [
+      { label: 'Daily Sales', href: base, icon: ShoppingCart },
+      { label: 'Customer Sales', href: `${base}/customer-sales`, icon: Users },
+      { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard },
+      { label: 'Trucks', href: `${base}/trucks`, icon: Truck },
+      { label: 'Receive Stock', href: fromDepot ? '/depot-supply' : `${base}/transfers`, icon: Truck },
+      { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText },
+      { label: 'Stock Management', href: `/${code}-peddling/stock-management`, icon: Warehouse },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
+      { label: 'Batch Tracking', href: `/${code}-peddling/batch-tracking`, icon: Package },
+      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList },
+      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
+      { label: 'Payments', href: `${base}/payments`, icon: Banknote },
+    ],
   }
 }
 
@@ -204,60 +243,9 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Truck,
         color: 'from-[#D6892E] to-[#c47a24]',
         children: [
-          {
-            label: 'AGO Peddling',
-            href: '/operations/peddling/ago',
-            icon: Fuel,
-            children: [
-              { label: 'Daily Sales', href: '/operations/peddling/ago', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/peddling/ago/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/peddling/ago/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/peddling/ago/transfers', icon: Repeat },
-              { label: 'Stock Management', href: '/ago-peddling/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/peddling/ago/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/ago-peddling/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/peddling/ago/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/peddling/ago/monthly', icon: CalendarRange },
-              { label: 'Expenses', href: '/operations/peddling/ago/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/peddling/ago/payments', icon: Banknote },
-            ],
-          },
-          {
-            label: 'PMS Peddling',
-            href: '/operations/peddling/pms',
-            icon: Flame,
-            children: [
-              { label: 'Daily Sales', href: '/operations/peddling/pms', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/peddling/pms/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/peddling/pms/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/peddling/pms/transfers', icon: Repeat },
-              { label: 'Stock Management', href: '/pms-peddling/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/peddling/pms/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/pms-peddling/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/peddling/pms/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/peddling/pms/monthly', icon: CalendarRange },
-              { label: 'Expenses', href: '/operations/peddling/pms/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/peddling/pms/payments', icon: Banknote },
-            ],
-          },
-          {
-            label: 'LPG Peddling',
-            href: '/operations/peddling/lpg',
-            icon: Flame,
-            children: [
-              { label: 'Daily Sales', href: '/operations/peddling/lpg', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/peddling/lpg/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/peddling/lpg/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/peddling/lpg/transfers', icon: Repeat },
-              { label: 'Stock Management', href: '/lpg-peddling/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/peddling/lpg/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/lpg-peddling/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/peddling/lpg/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/peddling/lpg/monthly', icon: CalendarRange },
-              { label: 'Expenses', href: '/operations/peddling/lpg/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/peddling/lpg/payments', icon: Banknote },
-            ],
-          },
+          peddlingMenu('AGO', 'ago', Fuel),
+          peddlingMenu('PMS', 'pms', Flame),
+          peddlingMenu('LPG', 'lpg', Flame),
         ],
       },
       {
@@ -268,6 +256,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         children: [
           {
             label: 'AGO Trading',
+            activity: 'ago_trading',
             href: '/operations/trading/ago',
             icon: Fuel,
             children: [
@@ -287,6 +276,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           },
           {
             label: 'PMS Trading',
+            activity: 'pms_trading',
             href: '/operations/trading/pms',
             icon: Flame,
             children: [
@@ -306,6 +296,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           },
           {
             label: 'LPG Trading',
+            activity: 'lpg_trading',
             href: '/operations/trading/lpg',
             icon: Flame,
             children: [
@@ -313,8 +304,8 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
               { label: 'Customer Sales', href: '/operations/trading/lpg/customer-sales', icon: Users },
               { label: 'Lodgements', href: '/operations/trading/lpg/lodgements', icon: CreditCard },
               { label: 'Transfers & Receipts', href: '/operations/trading/lpg/transfers', icon: Repeat },
-              { label: 'Order from Depot', href: '/depot-supply', icon: Truck },
-              { label: 'Account with Depot', href: '/depot-supply/statements', icon: FileText },
+              { label: 'Receive Stock', href: '/depot-supply', icon: Truck },
+              { label: 'Supplier Account', href: '/depot-supply/statements', icon: FileText },
               { label: 'Dealer Prices', href: '/lpg-trading/dealer-prices', icon: Tag },
               { label: 'Stock Management', href: '/lpg-trading/stock-management', icon: Warehouse },
               { label: 'Stock Ledger', href: '/operations/trading/lpg/stock-ledger', icon: BookOpen },
@@ -339,6 +330,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         label: 'Logistics',
         href: '/logistics',
         icon: Truck,
+        roles: ['admin', 'coo', 'managing_director', 'accountant', 'fleet_manager'] as UserRole[],
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
           {
@@ -515,12 +507,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
     items: [
       {
         label: 'HR & Admin Dashboard',
+        roles: HR_ROLES,
         href: '/hr',
         icon: Briefcase,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
         label: 'Employees',
+        roles: HR_ROLES,
         href: '/hr/employees',
         icon: Users,
         color: 'from-blue-600 to-blue-700',
@@ -531,6 +525,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       },
       {
         label: 'Compensation',
+        roles: HR_ROLES,
         href: '/hr/compensation',
         icon: DollarSign,
         color: 'from-green-600 to-green-700',
@@ -538,19 +533,29 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       {
         label: 'Payroll',
         href: '/hr/payroll',
+        roles: [...HR_ROLES, 'accountant'] as UserRole[],
         icon: Calculator,
         color: 'from-emerald-600 to-emerald-700',
         children: [
           { label: 'All Payrolls', href: '/hr/payroll', icon: ClipboardList },
-          { label: 'Create Payroll', href: '/hr/payroll/create', icon: Plus },
+          { label: 'Create Payroll', href: '/hr/payroll/create', icon: Plus, roles: ['admin', 'coo', 'managing_director'] as UserRole[] },
         ],
       },
       {
         label: 'Assets',
+        roles: HR_ROLES,
         href: '/hr/assets',
         icon: Package,
         color: 'from-orange-600 to-orange-700',
       },
+    ] as NavItem[],
+    // accounts see Payroll only (read)
+    roles: [...HR_ROLES, 'accountant'] as UserRole[],
+  },
+  {
+    // Every member of staff raises requests; HR and management review them
+    title: 'REQUESTS',
+    items: [
       {
         label: 'Requests',
         href: '/hr/requests',
@@ -560,11 +565,10 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
           { label: 'Travel Requests', href: '/hr/requests/travel', icon: Route },
           { label: 'Fuel Requests', href: '/hr/requests/fuel', icon: Fuel },
           { label: 'Maintenance', href: '/hr/requests/maintenance', icon: Wrench },
-          { label: 'Consumables', href: '/hr/requests/consumables', icon: Package },
+          { label: 'Stores (consumables)', href: '/hr/requests/consumables', icon: Package },
         ],
       },
     ] as NavItem[],
-    roles: ['admin', 'coo', 'managing_director'] as UserRole[],
   },
   {
     title: 'MEMOS',
@@ -587,12 +591,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       {
         label: 'Customers',
         href: '/customers',
+        roles: NOT_HR,
         icon: UserCircle,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
         label: 'Debtors',
         href: '/finance/receivables/debtors',
+        roles: FINANCE_ROLES,
         icon: Wallet,
         color: 'from-red-600 to-red-700',
       },
@@ -607,10 +613,11 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: BarChart3,
         color: 'from-[#164E20] to-[#1d6629]',
         children: [
-          { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse },
-          { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp },
-          { label: 'P&L Reports', href: '/reports/pnl', icon: PieChart },
-          { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark },
+          { label: 'Inventory Reports', href: '/reports/inventory', icon: Warehouse, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
+          { label: 'Sales Reports', href: '/reports/sales', icon: TrendingUp, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
+          { label: 'P&L Reports', href: '/reports/pnl', icon: PieChart, roles: FINANCE_ROLES },
+          { label: 'LPG Business P&L', href: '/reports/lpg-business', icon: Flame, roles: FINANCE_ROLES },
+          { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark, roles: FINANCE_ROLES },
         ],
       },
     ] as NavItem[],
@@ -662,6 +669,15 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: Warehouse,
         color: 'from-[#780E20] to-[#9a1a30]',
         roles: ADMIN_ROLES,
+        children: [
+          { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
+          { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
+          ...fillingStations.filter((st) => st.internal_depot || st.products.includes('LPG')).map((st) => ({
+            label: `${st.name} — supply history`,
+            href: `/station/${st.code.toLowerCase()}/lpg/supply-book`,
+            icon: ArrowLeftRight,
+          })),
+        ],
       },
       {
         label: 'Filling Stations',
@@ -719,6 +735,9 @@ const hasBusinessUnitAccess = (
   // Admin roles bypass business unit restrictions entirely
   if (ADMIN_ROLES.includes(userRole as UserRole)) return true
 
+  // The fleet manager runs logistics for the whole company, not one sales unit
+  if (sectionTitle === 'LOGISTICS' && userRole === 'fleet_manager') return true
+
   // If no business units assigned, deny access to business unit sections and procurement
   if (!userBusinessUnits || userBusinessUnits.length === 0) {
     // Only allow non-business-unit sections
@@ -766,16 +785,34 @@ const hasBusinessUnitAccess = (
   }
 }
 
+// Company-wide roles work across every unit (mirrors commons/unit_access.py on the backend)
+const COMPANY_WIDE_ROLES = ['admin', 'coo', 'managing_director', 'accountant']
+
+// Keep only the user's own units' menus; a parent left with no children goes too.
+const filterByUnits = (items: NavItem[], activities: Set<string>, unitIds: Set<number>): NavItem[] =>
+  items
+    .filter((item) => (!item.activity || activities.has(item.activity)) && (item.unitId == null || unitIds.has(item.unitId)))
+    .map((item) => (item.children ? { ...item, children: filterByUnits(item.children, activities, unitIds) } : item))
+    .filter((item) => !item.children || item.children.length > 0 || !item.href)
+
 const filterNavigationSections = (
   sections: ReturnType<typeof getNavigationSections>,
   userRole: string | undefined,
   userBusinessUnits: { id: number; name: string; code: string }[] | undefined,
   hasAllAccess: boolean | undefined
 ) => {
+  const allUnits = !!hasAllAccess || COMPANY_WIDE_ROLES.includes(userRole as string)
+  const activities = new Set((userBusinessUnits || []).map((bu: any) => bu.activity_type).filter(Boolean))
+  const unitIds = new Set((userBusinessUnits || []).map((bu) => bu.id))
   return sections
+    // A section may name the roles that see it at all (HR & Admin: admin, COO, MD)
+    .filter((section: { title: string; items: NavItem[]; roles?: UserRole[] }) =>
+      !section.roles || section.roles.includes(userRole as UserRole))
     .filter((section: { title: string; items: NavItem[] }) =>
       hasBusinessUnitAccess(section.title, userBusinessUnits, hasAllAccess, userRole)
     )
+    .map((section: { title: string; items: NavItem[] }) =>
+      allUnits ? section : { ...section, items: filterByUnits(section.items, activities, unitIds) })
     .map((section: { title: string; items: NavItem[] }) => ({
       ...section,
       items: section.items
@@ -783,7 +820,9 @@ const filterNavigationSections = (
         .map((item: NavItem) => ({
           ...item,
           children: item.children ? filterNavigation(item.children, userRole) : undefined,
-        })),
+        }))
+        // a menu whose every entry is hidden goes too (e.g. Reports for the fleet manager)
+        .filter((item: NavItem) => !item.children || item.children.length > 0),
     }))
     .filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
 }
@@ -798,6 +837,8 @@ const MAIN_MENU: NavSection = {
   title: 'MAIN MENU',
   items: [{ label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard }],
 }
+
+const CLICKED_KEY = 'sidebar-clicked'
 
 const matchesPath = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(href + '/')
@@ -867,15 +908,29 @@ export function Sidebar({ collapsed }: SidebarProps) {
   }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])
+  // Several menus can lead to one page (Kuchikau's "Dispatch to Units" and a unit's "Receive Stock"
+  // are both Depot Supply): only one link lights up — the one clicked, else the first.
+  const activeId = useMemo(() => {
+    const ids: string[] = []
+    const visit = (item: NavItem, parentId: string) => {
+      const id = `${parentId}/${item.label}`
+      if (item.children?.length) item.children.forEach(child => visit(child, id))
+      else if (item.href === activeHref) ids.push(id)
+    }
+    sections.forEach(section => section.items.forEach(item => visit(item, section.title)))
+    const clicked = typeof window !== 'undefined' ? window.sessionStorage.getItem(CLICKED_KEY) : null
+    return (clicked && ids.includes(clicked) ? clicked : ids[0]) ?? ''
+  }, [sections, activeHref])
+  const remember = (id: string) => window.sessionStorage.setItem(CLICKED_KEY, id)
 
   // Open the menus leading to the current page, then bring its link into view
   useEffect(() => {
-    setOpenIds(findOpenIds(sections, activeHref))
+    setOpenIds(activeId.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/')).slice(1))
     const timer = setTimeout(() => {
       activeLinkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     }, 60)
     return () => clearTimeout(timer)
-  }, [sections, activeHref])
+  }, [sections, activeId])
 
   const toggle = (id: string) =>
     setOpenIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
@@ -887,7 +942,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
     if (hasChildren) {
       const isOpen = openIds.includes(id)
-      const inPath = containsHref(item, activeHref)
+      const inPath = activeId.startsWith(id + '/')
       return (
         <div key={id}>
           <button
@@ -910,11 +965,12 @@ export function Sidebar({ collapsed }: SidebarProps) {
       )
     }
 
-    const isActive = item.href === activeHref
+    const isActive = id === activeId
     return (
       <Link
         key={id}
         href={item.href}
+        onClick={() => remember(id)}
         ref={isActive ? activeLinkRef : undefined}
         className={cn(
           'relative flex items-center gap-2 py-1.5 pl-4 pr-2 text-[13px] transition-colors',
@@ -933,7 +989,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
     const id = `${sectionTitle}/${item.label}`
     const hasChildren = !!item.children?.length
     const isOpen = openIds.includes(id)
-    const inPath = item.href === activeHref || containsHref(item, activeHref)
+    const inPath = id === activeId || activeId.startsWith(id + '/')
     const Icon = item.icon
 
     const rowClass = cn(
@@ -964,7 +1020,8 @@ export function Sidebar({ collapsed }: SidebarProps) {
         ) : (
           <Link
             href={collapsed ? firstLink(item) : item.href}
-            ref={!hasChildren && item.href === activeHref ? activeLinkRef : undefined}
+            onClick={() => remember(id)}
+            ref={!hasChildren && id === activeId ? activeLinkRef : undefined}
             title={collapsed ? item.label : undefined}
             className={rowClass}
           >
@@ -997,13 +1054,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
       {/* Logo */}
       <div className={cn('flex h-[72px] shrink-0 items-center border-b border-slate-100', collapsed ? 'justify-center' : 'px-5')}>
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <Image
-            src="/bayscom-logo.jpg"
-            alt="Bayscom Energy"
-            width={36}
-            height={36}
-            className="h-9 w-9 rounded-md object-cover"
-          />
+          <BrandLogo variant="mark" className="h-6" priority />
           {!collapsed && (
             <div className="leading-tight">
               <p className="text-[17px] font-bold tracking-tight text-slate-900">

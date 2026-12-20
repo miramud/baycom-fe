@@ -26,7 +26,6 @@ import {
   Eye,
   Clock,
   FileText,
-  DollarSign,
   Calendar,
   CreditCard,
   Building,
@@ -34,6 +33,7 @@ import {
   Banknote,
   Download,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface ApprovedMemo {
   id: number

@@ -16,7 +16,8 @@ import { useStation } from '@/contexts/StationContext'
 import stationApi, { type AccessoryItem, type AccessoryTransaction } from '@/lib/station-api'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { fetchAllAsPage } from '@/lib/fetchAllPages'
-import { Loader2, Package, Plus, ShoppingCart, AlertTriangle } from 'lucide-react'
+import { Loader2, Package, Plus, ShoppingCart, AlertTriangle, Truck } from 'lucide-react'
+import { EditAccessory, ReceiveAccessoryDelivery } from '@/components/station/AccessoryDeliveries'
 
 const ITEM_TYPES: [string, string][] = [
   ['cylinder_3kg', '3kg Cylinder'], ['cylinder_5kg', '5kg Cylinder'], ['cylinder_6kg', '6kg Cylinder'],
@@ -25,7 +26,8 @@ const ITEM_TYPES: [string, string][] = [
   ['nozzle', 'Filling Nozzle'], ['adapter', 'Gas Adapter'], ['other', 'Other'],
 ]
 const MOVES: [AccessoryTransaction['transaction_type'], string][] = [
-  ['sale', 'Sale'], ['restock', 'Restock'], ['return', 'Return / exchange'], ['damage', 'Damaged / write-off'],
+  // stock comes in only on HQ's deliveries ("Receive a delivery"); these are the station's own movements
+  ['sale', 'Sale'], ['return', 'Return / exchange'], ['damage', 'Damaged / write-off'],
 ]
 const n = (v: string | number | null | undefined) => Number(v ?? 0)
 
@@ -38,6 +40,8 @@ export default function AccessoriesPage() {
   const [tab, setTab] = useState<'stock' | 'sales'>('stock')
   const [month, setMonth] = useState<string | null>(null)
   const [itemOpen, setItemOpen] = useState(false)
+  const [receiving, setReceiving] = useState(false)
+  const [editing, setEditing] = useState<AccessoryItem | null>(null)
   const [moveFor, setMoveFor] = useState<AccessoryItem | null>(null)
   const [move, setMove] = useState({ type: 'sale' as AccessoryTransaction['transaction_type'], qty: '', price: '', date: new Date().toISOString().slice(0, 10), remarks: '' })
   const [item, setItem] = useState({ item_type: 'cylinder_12.5kg', name: '', brand: '', lot: 'Main stock', unit_price: '', cost_price: '', reorder_level: '0' })
@@ -56,6 +60,7 @@ export default function AccessoriesPage() {
   })
   const ym = month ?? (lastSale?.results?.[0]?.date?.slice(0, 7) || new Date().toISOString().slice(0, 7))
   const [y, m] = ym.split('-').map(Number)
+  const monthName = new Date(y, m - 1, 1).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
   const from = `${ym}-01`, to = `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
 
   const { data: txData } = useQuery({
@@ -65,10 +70,16 @@ export default function AccessoriesPage() {
   })
   const tx = txData?.results ?? []
 
+  // One line per accessory, grouped by kind (cylinders by size), in one table
   const lots = useMemo(() => {
+    const family = (t: string) => t.startsWith('cylinder') ? 'Cylinders' : t === 'burner' ? 'Burners'
+      : t === 'regulator' ? 'Regulators' : (t === 'hose' || t === 'clip') ? 'Hoses & clips' : 'Other'
+    const kg = (t: string) => Number(t.replace(/[^0-9.]/g, '')) || 0
     const by: Record<string, AccessoryItem[]> = {}
-    for (const i of items) (by[i.lot || 'Stock'] ??= []).push(i)
-    return Object.entries(by)
+    for (const i of items) (by[family(i.item_type)] ??= []).push(i)
+    const order = ['Cylinders', 'Burners', 'Regulators', 'Hoses & clips', 'Other']
+    return order.filter(f => by[f]).map(f => [f, by[f].sort((a, b) =>
+      kg(a.item_type) - kg(b.item_type) || (a.name || '').localeCompare(b.name || '') || (a.brand || '').localeCompare(b.brand || ''))] as const)
   }, [items])
 
   const stock = useMemo(() => ({
@@ -136,12 +147,13 @@ export default function AccessoriesPage() {
             <Package className="w-8 h-8 text-blue-600" />
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Accessories</h1>
-              <p className="text-gray-600 text-sm">{station.name} • {items.length} lines in {lots.length} lot{lots.length === 1 ? '' : 's'}</p>
+              <p className="text-gray-600 text-sm">{station.name} • {items.length} accessories</p>
             </div>
           </div>
           <div className="flex gap-2">
             <Button variant={tab === 'stock' ? 'default' : 'outline'} onClick={() => setTab('stock')}>Stock</Button>
             <Button variant={tab === 'sales' ? 'default' : 'outline'} onClick={() => setTab('sales')}>Sales &amp; movements</Button>
+            <Button onClick={() => setReceiving(true)}><Truck className="w-4 h-4 mr-1" />Receive a delivery</Button>
             <Button variant="outline" onClick={() => setItemOpen(true)}><Plus className="w-4 h-4 mr-1" />Add item</Button>
           </div>
         </div>
@@ -150,7 +162,7 @@ export default function AccessoriesPage() {
           <Card><CardContent className="pt-5"><p className="text-xs text-gray-500">Units in stock</p><p className="text-2xl font-bold">{formatNumber(stock.units)}</p></CardContent></Card>
           <Card><CardContent className="pt-5"><p className="text-xs text-gray-500">Stock at cost</p><p className="text-2xl font-bold">{formatCurrency(stock.atCost)}</p></CardContent></Card>
           <Card><CardContent className="pt-5"><p className="text-xs text-gray-500">Stock at selling price</p><p className="text-2xl font-bold">{formatCurrency(stock.atPrice)}</p></CardContent></Card>
-          <Card><CardContent className="pt-5"><p className="text-xs text-gray-500">Sales in {ym}</p><p className="text-2xl font-bold">{formatCurrency(monthSales.value)}</p>
+          <Card><CardContent className="pt-5"><p className="text-xs text-gray-500">Sales in {monthName}</p><p className="text-2xl font-bold">{formatCurrency(monthSales.value)}</p>
             <p className="text-xs text-gray-500">margin {formatCurrency(monthSales.value - monthSales.cost)}</p></CardContent></Card>
         </div>
 
@@ -158,10 +170,9 @@ export default function AccessoriesPage() {
           <div className="py-12 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-400" /></div>
         ) : items.length === 0 ? (
           <Card><CardContent className="py-12 text-center text-gray-500">No accessories yet. Use “Add item”.</CardContent></Card>
-        ) : lots.map(([lot, rows]) => (
-          <Card key={lot}>
-            <CardHeader><CardTitle>{lot}</CardTitle></CardHeader>
-            <CardContent className="overflow-x-auto">
+        ) : (
+          <Card>
+            <CardContent className="overflow-x-auto pt-4">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -170,13 +181,20 @@ export default function AccessoriesPage() {
                     <TableHead className="text-right">In stock</TableHead>
                     <TableHead className="text-right">Cost</TableHead>
                     <TableHead className="text-right">Price</TableHead>
+                    <TableHead className="text-right">Margin</TableHead>
                     <TableHead className="text-right">Value at cost</TableHead>
+                    <TableHead>Bought by HQ as</TableHead>
                     <TableHead>Last restocked</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map(i => (
+                  {lots.map(([group, rows]) => [
+                    <TableRow key={group} className="bg-gray-50 hover:bg-gray-50">
+                      <TableCell colSpan={10} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        {group} · {formatNumber(rows.reduce((t, i) => t + n(i.current_stock), 0))} in stock</TableCell>
+                    </TableRow>,
+                    ...rows.map(i => (
                     <TableRow key={i.id}>
                       <TableCell>
                         <div className="font-medium">{i.name || i.item_type_display}</div>
@@ -188,20 +206,24 @@ export default function AccessoriesPage() {
                         {i.is_low_stock && n(i.reorder_level) > 0 && <AlertTriangle className="inline w-3.5 h-3.5 ml-1 text-amber-500" />}
                       </TableCell>
                       <TableCell className="text-right">{i.cost_price ? formatCurrency(n(i.cost_price)) : '—'}</TableCell>
-                      <TableCell className="text-right">{formatCurrency(n(i.unit_price))}</TableCell>
+                      <TableCell className="text-right">{n(i.unit_price) > 0 ? formatCurrency(n(i.unit_price))
+                        : <span className="text-amber-600 text-xs">no price yet</span>}</TableCell>
+                      <TableCell className="text-right text-sm text-gray-600">{n(i.unit_price) > 0 && i.cost_price
+                        ? `${Math.round((1 - n(i.cost_price) / n(i.unit_price)) * 100)}%` : '—'}</TableCell>
                       <TableCell className="text-right">{formatCurrency(n(i.current_stock) * n(i.cost_price))}</TableCell>
+                      <TableCell className="text-sm">{i.catalog_item_name ?? <span className="text-gray-400">Not linked</span>}</TableCell>
                       <TableCell className="text-sm text-gray-600">{i.last_restocked ? formatDate(i.last_restocked) : '—'}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         <Button size="sm" onClick={() => openMove(i, 'sale')}><ShoppingCart className="w-3.5 h-3.5 mr-1" />Sell</Button>
-                        <Button size="sm" variant="outline" className="ml-1" onClick={() => openMove(i, 'restock')}>Restock</Button>
+                        <Button size="sm" variant="outline" className="ml-1" onClick={() => setEditing(i)}>Edit</Button>
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ))])}
                 </TableBody>
               </Table>
             </CardContent>
           </Card>
-        )))}
+        ))}
 
         {tab === 'sales' && (
           <>
@@ -210,7 +232,7 @@ export default function AccessoriesPage() {
               <Input type="month" value={ym} onChange={e => e.target.value && setMonth(e.target.value)} className="w-44" />
             </div>
             <Card>
-              <CardHeader><CardTitle>Sales in {ym}</CardTitle></CardHeader>
+              <CardHeader><CardTitle>Sales in {monthName}</CardTitle></CardHeader>
               <CardContent className="overflow-x-auto">
                 <Table>
                   <TableHeader>
@@ -279,7 +301,7 @@ export default function AccessoriesPage() {
       <Dialog open={!!moveFor} onOpenChange={o => !o && setMoveFor(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{moveFor?.label}</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
+          <div className="grid grid-cols-2 gap-4 px-7 pb-4">
             <div className="col-span-2">
               <label className="block text-sm font-medium mb-1">What happened</label>
               <Select value={move.type} onValueChange={v => setMove({ ...move, type: v as any, price: v === 'sale' ? moveFor!.unit_price : (moveFor!.cost_price ?? moveFor!.unit_price) })}>
@@ -304,10 +326,12 @@ export default function AccessoriesPage() {
         </DialogContent>
       </Dialog>
 
+      <ReceiveAccessoryDelivery stationId={station.id} open={receiving} onClose={() => setReceiving(false)} />
+      <EditAccessory item={editing} onClose={() => setEditing(null)} />
       <Dialog open={itemOpen} onOpenChange={setItemOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Add accessory</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
+          <div className="grid grid-cols-2 gap-4 px-7 pb-4">
             <div className="col-span-2"><label className="block text-sm font-medium mb-1">Type</label>
               <Select value={item.item_type} onValueChange={v => setItem({ ...item, item_type: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -325,7 +349,7 @@ export default function AccessoriesPage() {
               <Input type="number" step="0.01" value={item.cost_price} onChange={e => setItem({ ...item, cost_price: e.target.value })} /></div>
             <div><label className="block text-sm font-medium mb-1">Selling price</label>
               <Input type="number" step="0.01" value={item.unit_price} onChange={e => setItem({ ...item, unit_price: e.target.value })} /></div>
-            <p className="col-span-2 text-xs text-gray-500">Add stock with “Restock” once the item exists.</p>
+            <p className="col-span-2 text-xs text-gray-500">Stock arrives on HQ&apos;s deliveries: link the item to the catalogue item HQ buys it as (Edit), then use “Receive a delivery”.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setItemOpen(false)}>Cancel</Button>

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -11,13 +12,13 @@ import { Badge } from '@/components/ui/Badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
+import { logisticsApi, TripExpense } from '@/lib/logistics-api'
 import {
   Route,
   ArrowLeft,
   Truck,
   MapPin,
   ArrowRight,
-  DollarSign,
   Calendar,
   Package,
   Plus,
@@ -27,511 +28,374 @@ import {
   AlertCircle,
   CheckCircle,
   TrendingUp,
+  Loader2,
+  PlayCircle,
+  XCircle,
+  User,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
-interface TripDetails {
-  id: number
-  trip_number: string
-  truck_registration: string
-  truck_id: number
-  product_type: string
-  origin_state: string
-  destination_state: string
-  volume_liters: number
-  rate_per_liter: number
-  total_revenue: number
-  trip_date: string
-  driver_name: string
-  status: 'draft' | 'in-transit' | 'completed'
-  created_at: string
-}
-
-interface TripExpense {
-  id: number
-  expense_type: string
-  amount: number
-  description: string
-  receipt_number: string
-  created_at: string
-}
-
-// Mock data
-const mockTrip: TripDetails = {
-  id: 1,
-  trip_number: 'TRP-2024-001',
-  truck_registration: 'ABC-123-XY',
-  truck_id: 1,
-  product_type: 'AGO',
-  origin_state: 'Lagos',
-  destination_state: 'Taraba',
-  volume_liters: 45000,
-  rate_per_liter: 19,
-  total_revenue: 855000,
-  trip_date: '2024-04-15',
-  driver_name: 'John Okafor',
-  status: 'completed',
-  created_at: '2024-04-10T10:00:00Z',
-}
-
-const mockExpenses: TripExpense[] = [
-  {
-    id: 1,
-    expense_type: 'Fuel',
-    amount: 180000,
-    description: 'Diesel for trip to Taraba',
-    receipt_number: 'RCP-001',
-    created_at: '2024-04-15T14:00:00Z',
-  },
-  {
-    id: 2,
-    expense_type: 'Driver Allowance',
-    amount: 50000,
-    description: 'Allowance for driver',
-    receipt_number: 'RCP-002',
-    created_at: '2024-04-15T15:00:00Z',
-  },
-  {
-    id: 3,
-    expense_type: 'Tolls & Levies',
-    amount: 35000,
-    description: 'Road tolls and levies',
-    receipt_number: 'RCP-003',
-    created_at: '2024-04-15T16:00:00Z',
-  },
-  {
-    id: 4,
-    expense_type: 'Maintenance',
-    amount: 55000,
-    description: 'Tire replacement and servicing',
-    receipt_number: 'RCP-004',
-    created_at: '2024-04-16T10:00:00Z',
-  },
+const EXPENSE_TYPES: { value: TripExpense['expense_type']; label: string }[] = [
+  { value: 'fuel', label: 'Fuel' },
+  { value: 'driver_allowance', label: 'Driver Allowance' },
+  { value: 'tolls_levies', label: 'Tolls & Levies' },
+  { value: 'maintenance', label: 'Maintenance' },
+  { value: 'other', label: 'Other' },
 ]
 
-const expenseTypes = [
-  'Fuel',
-  'Driver Allowance',
-  'Tolls & Levies',
-  'Maintenance',
-  'Repairs',
-  'Parking',
-  'Loading Fees',
-  'Security',
-  'Other',
-]
-
-const emptyExpenseForm = {
-  expense_type: '',
-  amount: 0,
-  description: '',
-  receipt_number: '',
+const STATUS_STYLE: Record<string, string> = {
+  draft: 'bg-gray-500', 'in-transit': 'bg-blue-600', completed: 'bg-green-600', cancelled: 'bg-red-600',
 }
+
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const naira = (v: string | number | null | undefined) =>
+  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(Number(v) || 0)
+
+const emptyForm = { expense_type: '' as string, amount: '', description: '', receipt_number: '', date: '' }
 
 export default function TripDetailPage() {
   const params = useParams()
   const router = useRouter()
+  const id = Number(params.id)
+  const qc = useQueryClient()
   const { addToast } = useToast()
-  const [trip] = useState(mockTrip)
-  const [expenses, setExpenses] = useState(mockExpenses)
+  const fail = (e: any, fallback: string) => addToast({ type: 'error', title: 'Not done', message: e?.detail || e?.message || fallback })
+
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null)
-  const [deletingExpense, setDeletingExpense] = useState<TripExpense | null>(null)
-  const [expenseForm, setExpenseForm] = useState(emptyExpenseForm)
+  const [editing, setEditing] = useState<TripExpense | null>(null)
+  const [deleting, setDeleting] = useState<TripExpense | null>(null)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
+  const [form, setForm] = useState(emptyForm)
 
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0)
-  const netProfit = trip.total_revenue - totalExpenses
-  const profitMargin = ((netProfit / trip.total_revenue) * 100).toFixed(1)
+  const { data: trip, isLoading, isError } = useQuery({
+    queryKey: ['trip', id],
+    queryFn: () => logisticsApi.getTrip(id),
+    enabled: !!id,
+  })
+  const { data: expensesPage } = useQuery({
+    queryKey: ['trip-expenses', 'trip', id],
+    queryFn: () => logisticsApi.getTripExpenses({ trip: id, page_size: 200 }),
+    enabled: !!id,
+  })
+  const expenses = expensesPage?.results || []
 
-  const handleAddExpense = () => {
-    setEditingExpense(null)
-    setExpenseForm(emptyExpenseForm)
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['trip', id] })
+    qc.invalidateQueries({ queryKey: ['trip-expenses'] })
+    qc.invalidateQueries({ queryKey: ['trips'] })
+  }
+
+  const saveExpense = useMutation({
+    mutationFn: () => {
+      const body = { trip: id, expense_type: form.expense_type as TripExpense['expense_type'], amount: form.amount,
+                     description: form.description, receipt_number: form.receipt_number, date: form.date || today() }
+      return editing ? logisticsApi.updateTripExpense(editing.id, body) : logisticsApi.createTripExpense(body)
+    },
+    onSuccess: () => {
+      refresh(); setDialogOpen(false); setEditing(null); setForm(emptyForm)
+      addToast({ type: 'success', title: 'Saved', message: editing ? 'Expense updated' : 'Expense added' })
+    },
+    onError: (e: any) => fail(e, 'Could not save the expense'),
+  })
+  const removeExpense = useMutation({
+    mutationFn: (eid: number) => logisticsApi.deleteTripExpense(eid),
+    onSuccess: () => { refresh(); setDeleting(null); addToast({ type: 'success', title: 'Removed', message: 'Expense removed' }) },
+    onError: (e: any) => fail(e, 'Could not remove the expense'),
+  })
+  const move = useMutation({
+    mutationFn: (to: 'in-transit' | 'completed' | 'cancelled') =>
+      to === 'completed' ? logisticsApi.completeTrip(id)
+        : to === 'cancelled' ? logisticsApi.cancelTrip(id, cancelReason)
+          : logisticsApi.updateTripStatus(id, to),
+    onSuccess: () => { refresh(); setCancelOpen(false); setCancelReason('') },
+    onError: (e: any) => fail(e, 'Could not change the trip status'),
+  })
+
+  if (isLoading) {
+    return <AppLayout><div className="p-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div></AppLayout>
+  }
+  if (isError || !trip) {
+    return (
+      <AppLayout>
+        <div className="p-6 space-y-4">
+          <Button variant="outline" onClick={() => router.push('/logistics/trips')}><ArrowLeft className="w-4 h-4 mr-2" />Trips</Button>
+          <Card><CardContent className="py-10 text-center text-slate-600">This trip could not be found.</CardContent></Card>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  const revenue = Number(trip.total_revenue) || 0
+  const totalExpenses = Number(trip.total_expenses) || 0
+  const netProfit = Number(trip.net_profit) || 0
+  const margin = revenue ? ((netProfit / revenue) * 100).toFixed(1) : '0.0'
+  const open = trip.status === 'draft' || trip.status === 'in-transit'
+  const unit = trip.quantity_unit === 'tonnes' ? 't' : 'L'
+
+  const startEdit = (e: TripExpense) => {
+    setEditing(e)
+    setForm({ expense_type: e.expense_type, amount: String(Number(e.amount)), description: e.description || '',
+              receipt_number: e.receipt_number || '', date: e.date })
     setDialogOpen(true)
-  }
-
-  const handleEditExpense = (expense: TripExpense) => {
-    setEditingExpense(expense)
-    setExpenseForm({
-      expense_type: expense.expense_type,
-      amount: expense.amount,
-      description: expense.description,
-      receipt_number: expense.receipt_number,
-    })
-    setDialogOpen(true)
-  }
-
-  const handleSubmitExpense = () => {
-    if (editingExpense) {
-      // Update existing expense
-      setExpenses(prev => prev.map(e =>
-        e.id === editingExpense.id
-          ? {
-              ...e,
-              expense_type: expenseForm.expense_type,
-              amount: expenseForm.amount,
-              description: expenseForm.description,
-              receipt_number: expenseForm.receipt_number,
-            }
-          : e
-      ))
-      addToast({ type: 'success', title: 'Success', message: 'Expense updated successfully!' })
-    } else {
-      // Add new expense
-      const newExpense: TripExpense = {
-        id: Math.max(...expenses.map(e => e.id)) + 1,
-        ...expenseForm,
-        created_at: new Date().toISOString(),
-      }
-      setExpenses([...expenses, newExpense])
-      addToast({ type: 'success', title: 'Success', message: 'Expense added successfully!' })
-    }
-    setDialogOpen(false)
-    setExpenseForm(emptyExpenseForm)
-    setEditingExpense(null)
-  }
-
-  const handleDeleteClick = (expense: TripExpense) => {
-    setDeletingExpense(expense)
-    setDeleteDialogOpen(true)
-  }
-
-  const handleDeleteConfirm = () => {
-    if (deletingExpense) {
-      setExpenses(prev => prev.filter(e => e.id !== deletingExpense.id))
-      addToast({ type: 'success', title: 'Success', message: 'Expense deleted successfully!' })
-      setDeleteDialogOpen(false)
-      setDeletingExpense(null)
-    }
-  }
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: 'NGN',
-      minimumFractionDigits: 0,
-    }).format(amount)
-  }
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return 'bg-green-600'
-      case 'in-transit':
-        return 'bg-blue-600'
-      case 'draft':
-        return 'bg-gray-500'
-      default:
-        return 'bg-gray-500'
-    }
   }
 
   return (
     <AppLayout>
       <div className="p-6 space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
-            <Button variant="outline" onClick={() => router.back()}>
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back
+            <Button variant="outline" onClick={() => router.push('/logistics/trips')}>
+              <ArrowLeft className="w-4 h-4 mr-2" />Back
             </Button>
             <div>
               <h1 className="text-2xl font-bold text-slate-900">{trip.trip_number}</h1>
-              <p className="text-sm text-slate-600 mt-1">Trip Details & Expenses</p>
+              <p className="text-sm text-slate-600 mt-1">
+                Hauled for {trip.business_entity === 'AYM-SHAFA' ? 'AYM-Shafa Holdings' : 'Bayscom Energy'}
+                {trip.waybill_number ? ` · Waybill ${trip.waybill_number}` : ''}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="default" className={getStatusColor(trip.status)}>
+            <Badge variant="default" className={STATUS_STYLE[trip.status] || 'bg-gray-500'}>
               {trip.status.replace('-', ' ').toUpperCase()}
             </Badge>
-            {trip.status === 'completed' && (
-              <Badge variant="default" className="bg-[#164E20]">
-                <CheckCircle className="w-3 h-3 mr-1" />
-                Trip Completed
-              </Badge>
+            {trip.status === 'draft' && (
+              <Button size="sm" onClick={() => move.mutate('in-transit')} disabled={move.isPending}>
+                <PlayCircle className="w-4 h-4 mr-1" />Truck has left
+              </Button>
+            )}
+            {open && (
+              <Button size="sm" className="bg-[#164E20] hover:bg-[#0f3a17]" onClick={() => move.mutate('completed')} disabled={move.isPending}>
+                <CheckCircle className="w-4 h-4 mr-1" />Delivered
+              </Button>
+            )}
+            {open && (
+              <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
+                <XCircle className="w-4 h-4 mr-1" />Cancel trip
+              </Button>
             )}
           </div>
         </div>
 
-        {/* Trip Summary Card */}
+        {/* Trip Summary */}
         <Card className="border-2 border-[#780E20]">
           <CardHeader className="bg-gradient-to-r from-[#780E20] to-[#9a1a30] text-white">
-            <CardTitle className="flex items-center gap-2">
-              <Route className="w-5 h-5" />
-              Trip Summary
-            </CardTitle>
+            <CardTitle className="flex items-center gap-2"><Route className="w-5 h-5" />Trip Summary</CardTitle>
           </CardHeader>
           <CardContent className="p-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Route Info */}
               <div className="space-y-4">
                 <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1">Truck</p>
-                  <div className="flex items-center gap-2">
-                    <Truck className="w-4 h-4 text-slate-400" />
-                    <p className="text-sm font-semibold text-slate-900">{trip.truck_registration}</p>
-                  </div>
+                  <p className="text-xs text-slate-500">Truck</p>
+                  <p className="font-semibold flex items-center gap-2"><Truck className="w-4 h-4 text-[#780E20]" />{trip.vehicle_registration}</p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1">Route</p>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-slate-400" />
-                    <span className="text-sm font-medium">{trip.origin_state}</span>
-                    <ArrowRight className="w-4 h-4 text-slate-400" />
-                    <span className="text-sm font-medium">{trip.destination_state}</span>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1">Product & Volume</p>
-                  <div className="flex items-center gap-2">
-                    <Package className="w-4 h-4 text-slate-400" />
-                    <p className="text-sm font-semibold text-slate-900">
-                      {trip.product_type} - {trip.volume_liters.toLocaleString()}L
-                    </p>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1">Driver</p>
-                  <p className="text-sm font-semibold text-slate-900">{trip.driver_name}</p>
-                </div>
-              </div>
-
-              {/* Financial Info */}
-              <div className="space-y-4">
-                <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1">Rate per Liter</p>
-                  <p className="text-2xl font-bold text-[#780E20]">{formatCurrency(trip.rate_per_liter)}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1">Total Revenue</p>
-                  <p className="text-2xl font-bold text-slate-900">{formatCurrency(trip.total_revenue)}</p>
-                  <p className="text-xs text-slate-500 mt-1">
-                    {trip.volume_liters.toLocaleString()}L × {formatCurrency(trip.rate_per_liter)}
+                  <p className="text-xs text-slate-500">Route</p>
+                  <p className="font-semibold flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[#780E20]" />{trip.origin_state || trip.origin}
+                    <ArrowRight className="w-4 h-4 text-slate-400" />{trip.destination_state || trip.destination}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1">Trip Date</p>
-                  <div className="flex items-center gap-1">
-                    <Calendar className="w-4 h-4 text-slate-400" />
-                    <p className="text-sm font-medium text-slate-900">
-                      {new Date(trip.trip_date).toLocaleDateString('en-GB', {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      })}
-                    </p>
-                  </div>
+                  <p className="text-xs text-slate-500">Product &amp; quantity</p>
+                  <p className="font-semibold flex items-center gap-2">
+                    <Package className="w-4 h-4 text-[#780E20]" />
+                    {trip.product_name || trip.product_code || '—'} · {Number(trip.volume_liters).toLocaleString()}{unit}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Driver</p>
+                  <p className="font-semibold flex items-center gap-2">
+                    <User className="w-4 h-4 text-[#780E20]" />{trip.driver_name || '—'}
+                    {trip.driver_phone ? <span className="text-xs text-slate-500 font-normal">{trip.driver_phone}</span> : null}
+                  </p>
                 </div>
               </div>
-
-              {/* Profit Summary */}
-              <div className="bg-gradient-to-br from-green-50 to-emerald-50 p-4 rounded-lg border border-green-200">
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-xs font-medium text-slate-600">Total Expenses</p>
-                    <p className="text-xl font-bold text-red-600">{formatCurrency(totalExpenses)}</p>
-                  </div>
-                  <div className="pt-3 border-t border-green-200">
-                    <p className="text-xs font-medium text-slate-600">Net Profit</p>
-                    <p className="text-3xl font-bold text-green-600">{formatCurrency(netProfit)}</p>
-                    <div className="flex items-center gap-2 mt-2">
-                      <Badge
-                        variant="default"
-                        className={parseFloat(profitMargin) >= 50 ? 'bg-green-600' : 'bg-amber-600'}
-                      >
-                        {profitMargin}% Margin
-                      </Badge>
-                    </div>
-                  </div>
+              <div className="space-y-4">
+                <div>
+                  <p className="text-xs text-slate-500">Rate</p>
+                  <p className="text-xl font-bold text-[#780E20]">{naira(trip.rate_per_liter)}<span className="text-sm text-slate-500">/{unit}</span></p>
                 </div>
+                <div>
+                  <p className="text-xs text-slate-500">Trip income</p>
+                  <p className="text-2xl font-bold text-slate-900">{naira(revenue)}</p>
+                  <p className="text-xs text-slate-500">{Number(trip.volume_liters).toLocaleString()}{unit} × {naira(trip.rate_per_liter)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Trip date</p>
+                  <p className="font-semibold flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-[#780E20]" />
+                    {trip.trip_date ? new Date(trip.trip_date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}
+                  </p>
+                </div>
+              </div>
+              <div className={`rounded-xl p-5 space-y-3 ${netProfit >= 0 ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                <div>
+                  <p className="text-xs text-slate-600">Total expenses</p>
+                  <p className="text-xl font-bold text-red-600">{naira(totalExpenses)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-600">Net profit</p>
+                  <p className={`text-3xl font-bold ${netProfit >= 0 ? 'text-[#164E20]' : 'text-red-600'}`}>{naira(netProfit)}</p>
+                </div>
+                <Badge variant="default" className={netProfit >= 0 ? 'bg-[#164E20]' : 'bg-red-600'}>
+                  <TrendingUp className="w-3 h-3 mr-1" />{margin}% margin
+                </Badge>
               </div>
             </div>
+            {trip.business_entity === 'AYM-SHAFA' && (
+              <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50/50 px-4 py-3 flex flex-wrap items-center gap-6 text-sm">
+                <span className="font-semibold text-slate-800">AYM-SHAFA account</span>
+                {Number(trip.charged_amount) > 0 ? (
+                  <>
+                    <span>Charged <b>{naira(trip.charged_amount)}</b></span>
+                    <span>Paid <b className="text-green-700">{naira(trip.amount_paid)}</b></span>
+                    <span>Owed <b className="text-[#780E20]">{naira(trip.amount_due)}</b></span>
+                    <Badge variant="default" className={Number(trip.amount_due) <= 0 ? 'bg-[#164E20]' : Number(trip.amount_paid) > 0 ? 'bg-amber-600' : 'bg-gray-500'}>
+                      {Number(trip.amount_due) <= 0 ? 'Paid' : Number(trip.amount_paid) > 0 ? 'Part paid' : 'Unpaid'}
+                    </Badge>
+                  </>
+                ) : (
+                  <span className="text-slate-500">Charged to AYM-SHAFA when the trip is delivered.</span>
+                )}
+              </div>
+            )}
+            {trip.remarks ? <p className="mt-4 text-sm text-slate-600 whitespace-pre-line">{trip.remarks}</p> : null}
           </CardContent>
         </Card>
 
-        {/* Expenses Section */}
+        {/* Expenses */}
         <Card>
-          <CardHeader className="border-b border-slate-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle>Trip Expenses</CardTitle>
-                <p className="text-sm text-slate-600 mt-1">{expenses.length} expense(s) recorded</p>
-              </div>
-              <Button onClick={handleAddExpense} className="bg-[#780E20] hover:bg-[#9a1a30]">
-                <Plus className="w-4 h-4 mr-2" />
-                Add Expense
-              </Button>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2"><DollarSign className="w-5 h-5" />Trip Expenses</CardTitle>
+              <p className="text-sm text-slate-500 mt-1">{expenses.length} expense{expenses.length === 1 ? '' : 's'} recorded</p>
             </div>
+            {trip.status !== 'cancelled' && (
+              <Button onClick={() => { setEditing(null); setForm({ ...emptyForm, date: trip.trip_date || today() }); setDialogOpen(true) }}>
+                <Plus className="w-4 h-4 mr-2" />Add Expense
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             {expenses.length === 0 ? (
-              <div className="py-12 text-center">
-                <AlertCircle className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                <p className="text-slate-600">No expenses recorded yet</p>
-                <p className="text-sm text-slate-500 mt-1">Add expenses to track trip profitability</p>
+              <div className="py-10 text-center text-slate-500">
+                <AlertCircle className="w-8 h-8 mx-auto mb-2 text-slate-300" />No expenses recorded for this trip yet.
               </div>
             ) : (
-              <>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Expense Type</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead>Receipt #</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead>Receipt #</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Recorded by</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {expenses.map(e => (
+                    <TableRow key={e.id}>
+                      <TableCell><Badge variant="outline">{e.expense_type_display}</Badge></TableCell>
+                      <TableCell className="text-sm">{e.description || '—'}</TableCell>
+                      <TableCell className="text-xs font-mono">{e.receipt_number ? <span className="flex items-center gap-1"><FileText className="w-3 h-3" />{e.receipt_number}</span> : '—'}</TableCell>
+                      <TableCell className="text-right font-semibold text-red-600">{naira(e.amount)}</TableCell>
+                      <TableCell className="text-sm">{e.date}</TableCell>
+                      <TableCell className="text-xs text-slate-500">{e.recorded_by_name}</TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="sm" onClick={() => startEdit(e)}><Edit2 className="w-4 h-4" /></Button>
+                        <Button variant="ghost" size="sm" onClick={() => setDeleting(e)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {expenses.map((expense) => (
-                      <TableRow key={expense.id}>
-                        <TableCell>
-                          <Badge variant="secondary" className="bg-blue-100 text-blue-700">
-                            {expense.expense_type}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="max-w-xs">
-                          <p className="text-sm text-slate-700 truncate">{expense.description}</p>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1 text-xs text-slate-600">
-                            <FileText className="w-3 h-3" />
-                            {expense.receipt_number}
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-bold text-red-600">
-                          {formatCurrency(expense.amount)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1 text-xs text-slate-600">
-                            <Calendar className="w-3 h-3" />
-                            {new Date(expense.created_at).toLocaleDateString('en-GB')}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => handleEditExpense(expense)}>
-                              <Edit2 className="w-4 h-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => handleDeleteClick(expense)}>
-                              <Trash2 className="w-4 h-4 text-red-500" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-
-                {/* Totals */}
-                <div className="mt-6 p-4 bg-slate-50 rounded-lg border border-slate-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-slate-700">Total Expenses</p>
-                      <p className="text-xs text-slate-500 mt-0.5">{expenses.length} item(s)</p>
-                    </div>
-                    <p className="text-2xl font-bold text-red-600">{formatCurrency(totalExpenses)}</p>
-                  </div>
-                </div>
-              </>
+                  ))}
+                  <TableRow className="bg-slate-50 font-semibold">
+                    <TableCell colSpan={3}>Total</TableCell>
+                    <TableCell className="text-right text-red-600">{naira(expenses.reduce((s, e) => s + Number(e.amount), 0))}</TableCell>
+                    <TableCell colSpan={3} />
+                  </TableRow>
+                </TableBody>
+              </Table>
             )}
           </CardContent>
         </Card>
 
-        {/* Add/Edit Expense Dialog */}
+        {/* Add / edit expense */}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>{editingExpense ? 'Edit Expense' : 'Add Trip Expense'}</DialogTitle>
-            </DialogHeader>
-            <div className="px-6 pb-2 space-y-4">
+            <DialogHeader><DialogTitle>{editing ? 'Edit expense' : 'Add expense'}</DialogTitle></DialogHeader>
+            <div className="grid grid-cols-2 gap-4 px-7 pb-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Expense Type <span className="text-red-500">*</span>
-                </label>
-                <Select
-                  value={expenseForm.expense_type}
-                  onValueChange={(v) => setExpenseForm({ ...expenseForm, expense_type: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select expense type" />
-                  </SelectTrigger>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Type *</label>
+                <Select value={form.expense_type} onValueChange={v => setForm({ ...form, expense_type: v })}>
+                  <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                   <SelectContent>
-                    {expenseTypes.map((type) => (
-                      <SelectItem key={type} value={type}>
-                        {type}
-                      </SelectItem>
-                    ))}
+                    {EXPENSE_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Amount (₦) <span className="text-red-500">*</span>
-                </label>
-                <Input
-                  type="number"
-                  placeholder="50000"
-                  value={expenseForm.amount || ''}
-                  onChange={(e) => setExpenseForm({ ...expenseForm, amount: parseFloat(e.target.value) })}
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Amount (₦) *</label>
+                <Input type="number" min="0" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} />
               </div>
-
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Description <span className="text-red-500">*</span>
-                </label>
-                <Input
-                  placeholder="Enter expense description"
-                  value={expenseForm.description}
-                  onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Date *</label>
+                <Input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
               </div>
-
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Receipt Number
-                </label>
-                <Input
-                  placeholder="RCP-001"
-                  value={expenseForm.receipt_number}
-                  onChange={(e) => setExpenseForm({ ...expenseForm, receipt_number: e.target.value })}
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Receipt #</label>
+                <Input value={form.receipt_number} onChange={e => setForm({ ...form, receipt_number: e.target.value })} placeholder="Optional" />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="e.g. Diesel, Lagos to Abuja" />
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleSubmitExpense} className="bg-[#780E20] hover:bg-[#9a1a30]">
-                {editingExpense ? 'Update Expense' : 'Add Expense'}
+              <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+              <Button onClick={() => saveExpense.mutate()}
+                      disabled={!form.expense_type || !(Number(form.amount) > 0) || !form.date || saveExpense.isPending}>
+                {saveExpense.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : editing ? 'Save' : 'Add expense'}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
-        {/* Delete Confirmation Dialog */}
-        <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        {/* Remove expense */}
+        <Dialog open={!!deleting} onOpenChange={o => !o && setDeleting(null)}>
           <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Delete Expense</DialogTitle>
-            </DialogHeader>
-            <div className="px-6 py-4">
-              <p className="text-sm text-slate-600">
-                Are you sure you want to delete the expense{' '}
-                <span className="font-semibold">{deletingExpense?.expense_type}</span> for{' '}
-                <span className="font-semibold">{deletingExpense && formatCurrency(deletingExpense.amount)}</span>?
-                This action cannot be undone.
-              </p>
+            <DialogHeader><DialogTitle>Remove expense</DialogTitle></DialogHeader>
+            <p className="px-7 pb-4 text-sm text-slate-600">
+              Remove the {deleting?.expense_type_display?.toLowerCase()} of {naira(deleting?.amount)} from this trip?
+            </p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeleting(null)}>Keep it</Button>
+              <Button className="bg-red-600 hover:bg-red-700" onClick={() => deleting && removeExpense.mutate(deleting.id)} disabled={removeExpense.isPending}>
+                Remove
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Cancel trip */}
+        <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader><DialogTitle>Cancel {trip.trip_number}</DialogTitle></DialogHeader>
+            <div className="px-7 pb-4 space-y-2">
+              <p className="text-sm text-slate-600">A cancelled trip earns nothing and cannot be reopened.</p>
+              <Input value={cancelReason} onChange={e => setCancelReason(e.target.value)} placeholder="Reason (e.g. customer called off the load)" />
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleDeleteConfirm} className="bg-red-600 hover:bg-red-700">
-                Delete
+              <Button variant="outline" onClick={() => setCancelOpen(false)}>Keep trip</Button>
+              <Button className="bg-red-600 hover:bg-red-700" onClick={() => move.mutate('cancelled')} disabled={!cancelReason.trim() || move.isPending}>
+                Cancel trip
               </Button>
             </DialogFooter>
           </DialogContent>

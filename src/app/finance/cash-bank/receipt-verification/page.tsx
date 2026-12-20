@@ -130,12 +130,9 @@ function VerifyActionDialog({ lodgement, action, onClose, onConfirm, isLoading }
           {action === 'approve' && (
             <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
               <p className="text-sm text-blue-800">
-                <strong>Note:</strong> Approving this receipt will automatically create a journal entry:
+                <strong>Note:</strong> Verifying confirms the deposit is on the bank statement and locks it.
+                Rejecting returns it to the unit and it stops counting as lodged.
               </p>
-              <ul className="text-xs text-blue-700 mt-2 ml-4 space-y-1">
-                <li>Dr. {lodgement.payment_method === 'Cash' ? 'Cash Account' : 'Bank Account'}: {formatCurrency(lodgement.amount)}</li>
-                <li>Cr. Accounts Receivable: {formatCurrency(lodgement.amount)}</li>
-              </ul>
             </div>
           )}
         </div>
@@ -234,7 +231,7 @@ export default function ReceiptVerificationPage() {
         type: 'success',
         title: variables.action === 'approve' ? 'Receipt Verified' : 'Receipt Rejected',
         message: variables.action === 'approve'
-          ? 'Receipt has been verified and posted to General Ledger.'
+          ? 'Receipt has been verified against the bank statement.'
           : 'Receipt has been rejected and returned to operations.',
       })
       setSelectedLodgement(null)
@@ -258,7 +255,7 @@ export default function ReceiptVerificationPage() {
       addToast({
         type: 'success',
         title: 'Bulk Verification Successful',
-        message: `${ids.length} receipts verified and posted to General Ledger.`,
+        message: `${ids.length} receipts verified.`,
       })
       setSelectedIds([])
     },

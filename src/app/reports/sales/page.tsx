@@ -15,13 +15,13 @@ import {
   Users,
   Fuel,
   BarChart3,
-  DollarSign,
   ClipboardList,
   Droplets,
   Gauge,
   Loader2,
   ArrowLeft,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import Link from 'next/link'
 
 interface BusinessUnit {

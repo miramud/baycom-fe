@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import {
   Users,
-  DollarSign,
   Package,
   FileText,
   Briefcase,
@@ -14,6 +13,7 @@ import {
   Wrench,
   PlaneTakeoff,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface ModuleCard {
   title: string

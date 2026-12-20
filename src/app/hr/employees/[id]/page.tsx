@@ -34,14 +34,13 @@ interface Department {
 interface Employee {
   id: number
   employee_number: string
-  user: {
-    id: number
-    first_name: string
-    last_name: string
-    email: string
-    phone: string
-    department: number | null
-  }
+  user: number | null          // their login account, if they have one
+  has_login?: boolean
+  first_name: string
+  last_name: string
+  email: string
+  phone: string
+  department: string
   employment_type: string
   employment_status: string
   position: string
@@ -51,8 +50,8 @@ interface Employee {
   bank_name: string
   bank_account_number: string
   bank_account_name: string
-  next_of_kin: string
-  next_of_kin_phone: string
+  emergency_contact_name: string
+  emergency_contact_phone: string
   manager_name: string | null
   created_at: string
 }
@@ -76,11 +75,11 @@ export default function EmployeeDetailPage() {
   const handleEdit = () => {
     if (employee) {
       setForm({
-        first_name: employee.user.first_name,
-        last_name: employee.user.last_name,
-        email: employee.user.email,
-        phone: employee.user.phone,
-        department: employee.user.department ? String(employee.user.department) : '',
+        first_name: employee.first_name,
+        last_name: employee.last_name,
+        email: employee.email,
+        phone: employee.phone,
+        department: employee.department || '',
         employment_type: employee.employment_type,
         employment_status: employee.employment_status,
         position: employee.position,
@@ -90,8 +89,8 @@ export default function EmployeeDetailPage() {
         bank_name: employee.bank_name,
         bank_account_number: employee.bank_account_number,
         bank_account_name: employee.bank_account_name,
-        next_of_kin: employee.next_of_kin,
-        next_of_kin_phone: employee.next_of_kin_phone,
+        next_of_kin: employee.emergency_contact_name || '',
+        next_of_kin_phone: employee.emergency_contact_phone || '',
       })
       setEditing(true)
     }
@@ -108,7 +107,7 @@ export default function EmployeeDetailPage() {
           last_name: form.last_name,
           email: form.email,
           phone: form.phone,
-          department: form.department || null,
+          department: form.department || '',
         },
         employment_type: form.employment_type,
         employment_status: form.employment_status,
@@ -199,7 +198,7 @@ export default function EmployeeDetailPage() {
             </Button>
             <div>
               <h1 className="text-3xl font-bold text-gray-900">
-                {employee.user.first_name} {employee.user.last_name}
+                {employee.first_name} {employee.last_name}
               </h1>
               <p className="text-gray-600 mt-1">Employee #{employee.employee_number}</p>
             </div>
@@ -244,7 +243,7 @@ export default function EmployeeDetailPage() {
                     onChange={(e) => setForm({ ...form, first_name: e.target.value })}
                   />
                 ) : (
-                  <p className="text-gray-900">{employee.user.first_name}</p>
+                  <p className="text-gray-900">{employee.first_name}</p>
                 )}
               </div>
               <div>
@@ -255,7 +254,7 @@ export default function EmployeeDetailPage() {
                     onChange={(e) => setForm({ ...form, last_name: e.target.value })}
                   />
                 ) : (
-                  <p className="text-gray-900">{employee.user.last_name}</p>
+                  <p className="text-gray-900">{employee.last_name}</p>
                 )}
               </div>
             </div>
@@ -270,7 +269,7 @@ export default function EmployeeDetailPage() {
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                   />
                 ) : (
-                  <p className="text-gray-900">{employee.user.email}</p>
+                  <p className="text-gray-900">{employee.email}</p>
                 )}
               </div>
               <div>
@@ -281,7 +280,7 @@ export default function EmployeeDetailPage() {
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   />
                 ) : (
-                  <p className="text-gray-900">{employee.user.phone || '-'}</p>
+                  <p className="text-gray-900">{employee.phone || '-'}</p>
                 )}
               </div>
             </div>
@@ -332,7 +331,7 @@ export default function EmployeeDetailPage() {
                     <SelectContent>
                       <SelectItem value="">No Department</SelectItem>
                       {departments.map((dept) => (
-                        <SelectItem key={dept.id} value={String(dept.id)}>
+                        <SelectItem key={dept.id} value={dept.name}>
                           {dept.name}
                         </SelectItem>
                       ))}
@@ -340,7 +339,7 @@ export default function EmployeeDetailPage() {
                   </Select>
                 ) : (
                   <p className="text-gray-900">
-                    {departments.find(d => d.id === employee.user.department)?.name || '-'}
+                    {employee.department || '-'}
                   </p>
                 )}
               </div>
@@ -488,7 +487,7 @@ export default function EmployeeDetailPage() {
                     onChange={(e) => setForm({ ...form, next_of_kin: e.target.value })}
                   />
                 ) : (
-                  <p className="text-gray-900">{employee.next_of_kin || '-'}</p>
+                  <p className="text-gray-900">{employee.emergency_contact_name || '-'}</p>
                 )}
               </div>
               <div>
@@ -499,7 +498,7 @@ export default function EmployeeDetailPage() {
                     onChange={(e) => setForm({ ...form, next_of_kin_phone: e.target.value })}
                   />
                 ) : (
-                  <p className="text-gray-900">{employee.next_of_kin_phone || '-'}</p>
+                  <p className="text-gray-900">{employee.emergency_contact_phone || '-'}</p>
                 )}
               </div>
             </div>

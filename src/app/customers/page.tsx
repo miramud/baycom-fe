@@ -162,6 +162,10 @@ const emptyForm = {
 export default function CustomersPage() {
   const { addToast } = useToast()
   const { user } = useAuthStore()
+  // Logistics hauls only for AYM-SHAFA: a Logistics-only user adds no customers
+  const myUnits = user?.accessible_business_units_details ?? []
+  const onlyLogistics = !user?.has_all_unit_access && myUnits.length > 0 &&
+    myUnits.every(bu => (bu as any).activity_type === 'logistics' || bu.code?.toUpperCase().startsWith('LOGISTICS'))
 
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -362,10 +366,12 @@ export default function CustomersPage() {
             <h1 className="text-3xl font-bold text-gray-900">Customers</h1>
             <p className="text-gray-600 mt-1">Manage peddling, lubricant, trading, and logistics customers.</p>
           </div>
-          <Button onClick={openCreate}>
-            <UserPlus className="w-4 h-4 mr-2" />
-            Add Customer
-          </Button>
+          {!onlyLogistics && (
+            <Button onClick={openCreate}>
+              <UserPlus className="w-4 h-4 mr-2" />
+              Add Customer
+            </Button>
+          )}
         </div>
 
         {/* Type Filter Tabs */}
@@ -465,7 +471,7 @@ export default function CustomersPage() {
                 <p className="text-sm mt-1">
                   {search || typeFilter !== 'all' ? 'Try adjusting your filters.' : 'Add your first customer.'}
                 </p>
-                {!search && typeFilter === 'all' && (
+                {!onlyLogistics && !search && typeFilter === 'all' && (
                   <Button className="mt-4" onClick={openCreate}>
                     <UserPlus className="w-4 h-4 mr-2" />
                     Add Customer

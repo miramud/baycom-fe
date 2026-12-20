@@ -98,6 +98,8 @@ interface SaleEntryItem {
 }
 
 interface DailyActivityRecord {
+  /** A station's accessories sold that day (cash, banked with the day). */
+  accessory_sales?: string
   id: number
   activity_type: string
   date: string
@@ -135,7 +137,9 @@ interface OpeningStockResponse {
 // ── Page Component ───────────────────────────────────────────────────────────
 
 export default function OperationsActivityPage() {
-  const { type, activity, activityType, basePath } = useOperationParams()
+  const { type, activity, activityType, basePath, station } = useOperationParams()
+  // A filling station sells only through its pumps (walk-in customers): no typed sales
+  const pumpSales = station?.station_type === 'retail'
 
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -238,9 +242,19 @@ export default function OperationsActivityPage() {
     queryKey: [`vehicles-${activityType}`, 'all', { is_active: true }],
     queryFn: () => fetchAllAsPage<VehicleOption>('logistics/vehicles/', { is_active: true }),
   })
+  // A peddler sells off its own trucks: only those, and the truck is required on each sale
+  const isPeddlingSale = activityType.endsWith('_peddling')
   const vehicles = (vehiclesData?.results ?? []).filter(
-    v => !v.activity || v.activity === activityType || v.activity === 'general',
+    v => isPeddlingSale ? v.activity === activityType
+      : (!v.activity || v.activity === activityType || v.activity === 'general'),
   )
+  const onlyTruck = isPeddlingSale && vehicles.length === 1 ? vehicles[0] : null
+  useEffect(() => {
+    if (onlyTruck && !selectedVehicleId) {
+      setEntryVehicle(onlyTruck.plate_number)
+      setSelectedVehicleId(onlyTruck.id)
+    }
+  }, [onlyTruck, selectedVehicleId])
 
   const handleCreateVehicle = async (plate: string): Promise<VehicleOption | null> => {
     try {
@@ -278,6 +292,7 @@ export default function OperationsActivityPage() {
         name,
         customer_type: customerType,
         phone: '',
+        activity_type: activityType, // the customer belongs to this unit
       })
       addToast({ type: 'success', title: 'Customer Added', message: `${name} has been added.` })
       refetchCustomers()
@@ -340,7 +355,8 @@ export default function OperationsActivityPage() {
   const todayEntries = todayActivity?.sale_entries ?? []
   const todayRevenue = todayActivity?.revenue || 0
   const todaySold = todayActivity?.quantity_sold || 0
-  const todayCustomers = todayEntries.length
+  // Distinct customers: one buyer taking two loads is still one customer served
+  const todayCustomers = new Set(todayEntries.map((e) => e.customer ?? e.customer_name)).size
 
   // Summary from history
   const totalRevenue = historyTotals?.revenue ?? 0
@@ -359,6 +375,10 @@ export default function OperationsActivityPage() {
     }
     if (!entryDate || entryDate > todayStr) {
       addToast({ type: 'error', title: 'Invalid date', message: 'Sale date cannot be empty or in the future.' })
+      return
+    }
+    if (isPeddlingSale && !selectedVehicleId) {
+      addToast({ type: 'error', title: 'Required', message: 'Pick the truck that made the sale.' })
       return
     }
 
@@ -585,10 +605,12 @@ Reason:`)?.trim()
                 Products
               </Button>
             </Link>
-            <Button variant="outline" onClick={() => setShowImport(true)}>
-              <Package className="w-4 h-4 mr-2" />
-              Import Sales
-            </Button>
+            {!pumpSales && (
+              <Button variant="outline" onClick={() => setShowImport(true)}>
+                <Package className="w-4 h-4 mr-2" />
+                Import Sales
+              </Button>
+            )}
             <Button variant="outline" onClick={() => {
               setShowOpeningStock(true)
               // Default to first day of current month
@@ -637,7 +659,7 @@ Reason:`)?.trim()
               </Card>
               <Card className="border-0 shadow-sm ring-1 ring-gray-100">
                 <CardContent className="p-4">
-                  <p className="text-xs font-medium text-gray-500 mb-1">Customers Served</p>
+                  <p className="text-xs font-medium text-gray-500 mb-1">{pumpSales ? 'Pumps Read' : 'Customers Served'}</p>
                   <p className="text-xl font-bold text-gray-900">{todayCustomers}</p>
                 </CardContent>
               </Card>
@@ -654,6 +676,23 @@ Reason:`)?.trim()
             </div>
 
             {/* ── Add Customer Sale Entry ────────────────────────────────────── */}
+            {pumpSales ? (
+              <Card className="border-0 shadow-sm ring-1 ring-blue-100 bg-blue-50/40">
+                <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-gray-900">Sales come from the pumps</p>
+                    <p className="text-sm text-gray-600">Walk-in customers are served at the pumps. Record each pump&apos;s opening and closing meter; the reading becomes the day&apos;s cash sale below.</p>
+                    {Number(todayActivity?.accessory_sales || 0) > 0 && (
+                      <p className="text-sm text-gray-700 mt-1">
+                        Accessories sold today: <span className="font-semibold">{formatCurrency(Number(todayActivity?.accessory_sales))}</span>
+                        {' '}— banked with the day&apos;s takings ({formatCurrency(Number(todayRevenue) + Number(todayActivity?.accessory_sales || 0))} in all).
+                      </p>
+                    )}
+                  </div>
+                  <Link href={`${basePath}/pump-readings`}><Button>Daily Pump Readings</Button></Link>
+                </CardContent>
+              </Card>
+            ) : (
             <Card className="border-0 shadow-sm ring-1 ring-gray-100">
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
@@ -824,6 +863,7 @@ Reason:`)?.trim()
                 )}
               </CardContent>
             </Card>
+            )}
 
             {/* ── Today's Customer Entries ───────────────────────────────────── */}
             {todayEntries.length > 0 && (
@@ -953,6 +993,8 @@ Reason:`)?.trim()
                                     <X className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
+                              ) : entry.customer_name?.startsWith('PUMP SALES') ? (
+                                <span className="text-[11px] text-gray-400" title="Correct or delete the pump reading instead">via readings</span>
                               ) : (
                                 <div className="flex items-center gap-0.5">
                                   <button type="button" onClick={() => startEdit(entry)}
@@ -972,7 +1014,7 @@ Reason:`)?.trim()
                         {/* Totals row */}
                         <TableRow className="border-t-2 border-gray-200 bg-gray-50/50">
                           <TableCell></TableCell>
-                          <TableCell className="font-semibold text-gray-700">{todayCustomers} customers</TableCell>
+                          <TableCell className="font-semibold text-gray-700">{todayCustomers} {pumpSales ? 'pumps' : 'customers'}</TableCell>
                           {isTrading && <TableCell></TableCell>}
                           {isTrading && <TableCell></TableCell>}
                           <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatNum(todaySold)}</TableCell>
@@ -981,11 +1023,11 @@ Reason:`)?.trim()
                           </TableCell>
                           <TableCell className="text-right font-bold text-sm" style={{ color: accent }}>{formatCurrency(todayRevenue)}</TableCell>
                           <TableCell className="text-right text-sm font-semibold text-[#164E20]">
-                            {formatCurrency(todayEntries.reduce((s, e) => s + (e.amount_paid || 0), 0))}
+                            {formatCurrency(todayEntries.reduce((s, e) => s + (Number(e.amount_paid) || 0), 0))}
                           </TableCell>
                           <TableCell className="text-right text-sm font-semibold text-red-500">
                             {(() => {
-                              const totalBal = todayEntries.reduce((s, e) => s + (e.balance || 0), 0)
+                              const totalBal = todayEntries.reduce((s, e) => s + (Number(e.balance) || 0), 0)
                               return totalBal > 0 ? formatCurrency(totalBal) : ''
                             })()}
                           </TableCell>
@@ -1163,7 +1205,7 @@ Reason:`)?.trim()
                   <span className="font-semibold">{formatNum(todayActivity?.opening_stock || 0)} {unit}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Total Sold ({todayCustomers} customers)</span>
+                  <span className="text-gray-500">Total Sold ({todayCustomers} {pumpSales ? 'pumps' : 'customers'})</span>
                   <span className="font-semibold" style={{ color: accent }}>-{formatNum(todaySold)} {unit}</span>
                 </div>
                 <div className="border-t border-gray-200 pt-2.5 flex justify-between">
@@ -1372,7 +1414,7 @@ Reason:`)?.trim()
               )}
 
               <Button className="w-full h-11 rounded-xl" onClick={() => setShowOpeningPopup(false)}>
-                Start Recording Sales
+                {pumpSales ? 'Continue' : 'Start Recording Sales'}
               </Button>
             </div>
           </DialogContent>

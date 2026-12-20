@@ -27,10 +27,9 @@ import {
 interface Employee {
   id: number
   employee_number: string
-  user: {
-    first_name: string
-    last_name: string
-  }
+  first_name: string
+  last_name: string
+  user_name?: string
 }
 
 interface CompensationTemplate {
@@ -270,13 +269,11 @@ export default function CompensationPage() {
                   </TableHeader>
                   <TableBody>
                     {templates.map((template) => {
-                      const allowances =
-                        template.housing_allowance +
-                        template.transport_allowance +
-                        template.medical_allowance +
-                        template.lunch_allowance +
-                        template.utility_allowance +
-                        template.other_allowances
+                      // amounts come from the API as decimal strings
+                      const allowances = [
+                        template.housing_allowance, template.transport_allowance, template.medical_allowance,
+                        template.lunch_allowance, template.utility_allowance, template.other_allowances,
+                      ].reduce((sum, v) => sum + (Number(v) || 0), 0)
 
                       return (
                         <TableRow key={template.id}>
@@ -339,7 +336,7 @@ export default function CompensationPage() {
                   </label>
                   {editing ? (
                     <div className="flex h-10 w-full items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm opacity-60">
-                      {employees.find(emp => String(emp.id) === form.employee)?.user.first_name} {employees.find(emp => String(emp.id) === form.employee)?.user.last_name}
+                      {employees.find(emp => String(emp.id) === form.employee)?.user_name}
                     </div>
                   ) : (
                     <Select value={form.employee} onValueChange={(val) => setForm({ ...form, employee: val })}>
@@ -349,7 +346,7 @@ export default function CompensationPage() {
                       <SelectContent>
                         {employees.map((emp) => (
                           <SelectItem key={emp.id} value={String(emp.id)}>
-                            {emp.user.first_name} {emp.user.last_name} ({emp.employee_number})
+                            {emp.user_name || `${emp.first_name} ${emp.last_name}`} ({emp.employee_number})
                           </SelectItem>
                         ))}
                       </SelectContent>

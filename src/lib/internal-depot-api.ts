@@ -67,6 +67,8 @@ export interface InternalDepot {
   is_active: boolean
   /** Cut-over from the workbook history: dispatches and statements from this day (Phase 7). */
   operations_start: string | null
+  /** Storage capacity in the product's unit (kg for LPG); null = not checked. */
+  capacity: string | null
   notes: string
   products: DepotProduct[]
   created_at: string
@@ -106,7 +108,7 @@ const internalDepotApi = {
     api.get<Paginated<InternalDepot>>('internal-depots/', { page_size: 100, ...params }),
   register: (data: { business_unit: number; product?: number | null; notes?: string; operations_start?: string | null }) =>
     api.post<InternalDepot>('internal-depots/', data),
-  update: (id: number, data: { is_active?: boolean; notes?: string }) =>
+  update: (id: number, data: { is_active?: boolean; notes?: string; capacity?: number | null }) =>
     api.patch<InternalDepot>(`internal-depots/${id}/`, data),
   enableProduct: (depotId: number, product: number) =>
     api.post<InternalDepot>(`internal-depots/${depotId}/products/`, { product }),

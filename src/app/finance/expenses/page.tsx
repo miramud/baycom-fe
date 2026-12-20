@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { Fragment, useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -508,9 +508,8 @@ export default function ExpensesPage() {
                       const vehicleCount = expense.vehicle_entries?.length || 0
 
                       return (
-                        <>
+                        <Fragment key={expense.id}>
                           <TableRow
-                            key={expense.id}
                             className={isExpanded ? 'bg-gray-50/50' : 'cursor-pointer hover:bg-gray-50/50'}
                             onClick={() => setExpandedExpense(isExpanded ? null : expense.id)}
                           >
@@ -577,7 +576,7 @@ export default function ExpensesPage() {
                               </TableCell>
                             </TableRow>
                           )}
-                        </>
+                        </Fragment>
                       )
                     })}
                   </TableBody>

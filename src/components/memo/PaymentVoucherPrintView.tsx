@@ -1,6 +1,6 @@
 'use client'
 
-import Image from 'next/image'
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import { formatCurrency } from '@/lib/utils'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -100,15 +100,7 @@ export function PaymentVoucherPrintView({ voucher }: Props) {
         {/* Header */}
         <header className="flex items-start justify-between mb-6 pb-4 border-b-2 border-gray-900">
           <div className="flex items-start gap-3">
-            <div className="w-20 h-20 flex items-center justify-center overflow-hidden">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom Energy"
-                width={80}
-                height={80}
-                className="object-contain w-full h-full"
-              />
-            </div>
+            <BrandLogo className="h-20 shrink-0" />
           </div>
 
           <div className="text-center flex-1">

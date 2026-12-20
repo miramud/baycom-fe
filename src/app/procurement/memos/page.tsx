@@ -1,5 +1,6 @@
 'use client'
 
+import { openAuthenticatedFile } from '@/lib/openAuthenticatedFile'
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -27,9 +28,9 @@ import {
   ClipboardCheck,
   Clock,
   CheckCircle,
-  DollarSign,
   FileSpreadsheet,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import { ImportDialog } from '@/components/ui/ImportDialog'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { ACTIVITY_LABELS, TARGET_OPERATIONS } from '@/constants/activities'
@@ -103,7 +104,9 @@ export default function ProcurementMemosPage() {
   const getSupplierName = (memo: Memo) => {
     if (memo.supplier_name) return memo.supplier_name
     if (memo.supplier_detail?.name) return memo.supplier_detail.name
-    return `Supplier #${memo.supplier}`
+    if (memo.supplier) return `Supplier #${memo.supplier}`
+    // expense and activity memos have no supplier
+    return (memo as any).memo_type === 'expense' ? 'Expense' : (memo as any).memo_type === 'activity' ? 'Activity' : '—'
   }
 
   const handleSubmit = async (memoId: number) => {
@@ -120,9 +123,8 @@ export default function ProcurementMemosPage() {
   }
 
   const handleDownloadPdf = (memoId: number) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-    const url = `${API_BASE_URL}/memos/${memoId}/download-pdf/`
-    window.open(url, '_blank')
+    openAuthenticatedFile(`memos/${memoId}/download-pdf/`)
+      .catch((e: Error) => addToast({ type: 'error', title: 'PDF', message: e.message }))
   }
 
   return (

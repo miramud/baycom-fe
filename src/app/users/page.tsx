@@ -77,6 +77,7 @@ const roleLabelMap: Record<string, string> = {
   sales_officer: 'Sales Officer',
   fleet_manager: 'Fleet Manager',
   accountant: 'Accountant',
+  hr_officer: 'HR Officer',
   managing_director: 'Managing Director',
 }
 
@@ -85,6 +86,7 @@ const emptyForm = {
   last_name: '',
   email: '',
   phone: '',
+  role: 'sales_officer' as string,
   assigned_role: null as number | null,
   department: null as number | null,
   password: '',
@@ -158,12 +160,14 @@ export default function UsersPage() {
 
   const openEdit = (user: User) => {
     setEditingUser(user)
-    const departmentId = typeof user.department === 'number' ? user.department : null
+    const departmentId = typeof user.department === 'number' ? user.department
+      : (allDepartments.find(d => d.name === user.department)?.id ?? null)
     setForm({
       first_name: user.first_name,
       last_name: user.last_name,
       email: user.email,
       phone: user.phone || '',
+      role: user.role || 'sales_officer',
       assigned_role: user.assigned_role_id || null,
       department: departmentId,
       password: '',
@@ -181,8 +185,11 @@ export default function UsersPage() {
     }
 
     // Prepare the payload
+    // the server keeps the department as its name (blank when none)
+    const departmentName = allDepartments.find(d => d.id === form.department)?.name ?? ''
     const payload = {
       ...form,
+      department: departmentName,
       assigned_role: form.assigned_role || null,
       accessible_business_units: form.accessible_business_units || [],
     }
@@ -450,7 +457,25 @@ export default function UsersPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Role <span className="text-red-500">*</span>
+                  Access <span className="text-red-500">*</span>
+                </label>
+                <Select value={form.role} onValueChange={(val) => setForm({ ...form, role: val })}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select access" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(roleLabelMap).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-gray-400 mt-1">
+                  What the user may open: Finance is for accountants, HR &amp; Admin for HR officers, both for management.
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Role (permissions)
                 </label>
                 <Select
                   value={form.assigned_role?.toString() || ''}

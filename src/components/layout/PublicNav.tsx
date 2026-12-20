@@ -1,7 +1,7 @@
 'use client'
 
+import { BrandLogo } from '@/components/brand/BrandLogo'
 import { useRouter, usePathname } from 'next/navigation'
-import Image from 'next/image'
 import { Button } from '@/components/ui/Button'
 import { Shield, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
@@ -25,21 +25,11 @@ export function PublicNav() {
     <header className="border-b bg-white sticky top-0 z-50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-20">
-          <Link href="/" className="flex items-center space-x-4 hover:opacity-80 transition-opacity">
-            <div className="w-20 h-20 bg-white rounded-xl flex items-center justify-center overflow-hidden">
-              <Image
-                src="/bayscom-logo.jpg"
-                alt="Bayscom Energy"
-                width={80}
-                height={80}
-                className="object-cover w-full h-full"
-                priority
-              />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-[#8B1A1A]">Bayscom Energy</h1>
-              <p className="text-sm text-gray-600">LTD. RC:105300</p>
-            </div>
+          <Link href="/" className="flex items-center gap-4 hover:opacity-80 transition-opacity" aria-label="Bayscom Energy — home">
+            <BrandLogo className="h-14" priority />
+            <span className="hidden sm:block border-l border-gray-200 pl-4 text-xs leading-tight text-gray-500">
+              Bayscom Energy Ltd.<br />RC 105300
+            </span>
           </Link>
 
           {/* Desktop Navigation */}

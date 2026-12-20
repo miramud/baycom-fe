@@ -31,6 +31,7 @@ interface StockMovement {
   reference_type: string
   reference_id: number | null
   description: string
+  business_date?: string
   created_at: string
 }
 
@@ -86,8 +87,15 @@ export default function StockLedgerPage() {
 
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
 
-  const [product, setProduct] = useState('')
+  const [picked, setProduct] = useState<string | null>(null)
   const [page, setPage] = useState(1)
+  // The unit's own product is the ledger to open on (a station sells one: Garki's LPG)
+  const { data: unitInfo } = useQuery<{ product_id: number | null }>({
+    queryKey: ['opening-info', activityType],
+    queryFn: () => api.get('sales/daily-activities/opening-stock/', { activity_type: activityType }),
+    enabled: !!activityType,
+  })
+  const product = picked ?? (unitInfo?.product_id ? String(unitInfo.product_id) : '')
   const pageSize = 30
 
   const { data: productsData } = useApiList<Product>('products-ledger', 'products/', { page_size: 200 })
@@ -107,14 +115,14 @@ export default function StockLedgerPage() {
   const { data: ledgerData, isLoading: ledgerLoading } = useQuery<LedgerResponse>({
     queryKey: [`stock-ledger-${activityType}`, product, businessUnit?.id, page],
     queryFn: () => api.get('inventory/stock-movements/ledger/', {
-      product, business_unit: businessUnit!.id, page, page_size: pageSize,
+      product, business_unit: businessUnit!.id, page, page_size: pageSize, newest_first: 1,
     }),
     enabled: hasFilters,
   })
 
   // Fallback: list all movements when no specific product
   const movementParams = useMemo(() => {
-    const params: Record<string, any> = { page, page_size: pageSize, ordering: '-created_at' }
+    const params: Record<string, any> = { page, page_size: pageSize, ordering: '-business_date' }
     if (product) params.product = product
     if (businessUnit) params.business_unit = businessUnit.id
     return params
@@ -310,7 +318,7 @@ export default function StockLedgerPage() {
                           const isIn = m.movement_type === 'purchase_in' || m.movement_type === 'transfer_in'
                           return (
                             <TableRow key={m.id}>
-                              <TableCell className="text-sm">{formatDate(m.created_at)}</TableCell>
+                              <TableCell className="text-sm">{formatDate(m.business_date || m.created_at)}</TableCell>
                               <TableCell className="font-medium text-sm">{m.product_name || `#${m.product}`}</TableCell>
                               <TableCell>{movementBadge(m.movement_type)}</TableCell>
                               <TableCell className="text-sm text-gray-700 max-w-xs truncate">{m.description}</TableCell>

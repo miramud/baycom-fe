@@ -1,5 +1,6 @@
 'use client'
 
+import { RoleDashboard, AccountsStrip, MyItems, type MyDashboard } from '@/components/dashboard/RoleDashboards'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -14,7 +15,6 @@ import api from '@/lib/api-client'
 import { formatCurrency, formatNumber } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import {
-  DollarSign,
   Package,
   TrendingUp,
   TrendingDown,
@@ -41,8 +41,9 @@ import {
   ArrowDownRight,
   Activity,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import Link from 'next/link'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 interface UnitPerformance {
   name: string
@@ -88,12 +89,15 @@ interface DashboardStats {
   pending_payments?: number
   /** Sales between our own units, left out of the company-wide totals. */
   inter_unit_eliminated?: { revenue: number; internal_purchases: number }
+  /** AYM-SHAFA haulage income and Logistics' trip/truck costs in the month */
+  haulage?: { revenue: number; costs: number }
 }
 
 // Consolidated analytics from reports/executive-dashboard/ (MD-level endpoint)
 interface ExecAnalytics {
   period?: { start: string; end: string; label: string }
   kpis: { total_customer_debt: number }
+  internal_unit_balances?: number
   unit_performance: { unit: string; code: string; activity_type: string; revenue: number; expenses: number; cost_of_goods: number; gross_profit: number; net_profit: number }[]
   daily_revenue_trend: { date: string; revenue: number }[]
   expense_by_category: { category: string; amount: number }[]
@@ -102,7 +106,7 @@ interface ExecAnalytics {
 }
 
 // Fallback when the API predates `can_view_executive_dashboard` (mirrors EXECUTIVE_ROLES on the backend)
-const EXEC_ROLES = ['admin', 'managing_director', 'coo']
+const EXEC_ROLES = ['admin', 'managing_director', 'coo', 'accountant']
 
 const CHART_COLORS = ['#780E20', '#D6892E', '#164E20', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1']
 
@@ -170,6 +174,10 @@ function calculateChange(current: number, previous: number | undefined): { perce
 
 export default function DashboardPage() {
   const { user } = useAuthStore()
+  // The month shown (YYYY-MM): this month unless picked under Filter
+  const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` })()
+  const [month, setMonth] = useState(thisMonth)
+  const [showFilter, setShowFilter] = useState(false)
 
   // Build query params for business unit filtering
   const queryParams = useMemo(() => {
@@ -183,8 +191,17 @@ export default function DashboardPage() {
       }
     }
 
+    params.month = month
     return params
-  }, [user?.accessible_business_units_details, user?.has_all_unit_access])
+  }, [user?.accessible_business_units_details, user?.has_all_unit_access, month])
+
+  // What this person's dashboard shows: management/accounts get the company view; unit staff,
+  // fleet and HR get their own
+  const { data: my } = useQuery<MyDashboard>({
+    queryKey: ['dashboard-my', month],
+    queryFn: () => api.get('reports/dashboard/my/', { month }),
+  })
+  const ownView = !!my && my.kind !== 'management' && my.kind !== 'accounts'
 
   const { data: stats, isLoading } = useQuery<DashboardStats>({
     queryKey: ['dashboard-stats', queryParams],
@@ -201,13 +218,43 @@ export default function DashboardPage() {
   }, [user])
 
   const { data: exec, isLoading: execLoading } = useQuery<ExecAnalytics>({
-    queryKey: ['report-executive-dashboard'],
-    queryFn: () => api.get('reports/executive-dashboard/'),
+    queryKey: ['report-executive-dashboard', month],
+    queryFn: () => api.get('reports/executive-dashboard/', { month }),
     enabled: canViewExecAnalytics,
     staleTime: 60_000,
   })
 
-  const currentMonth = new Date().toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
+  const currentMonth = new Date(`${month}-01T00:00:00`).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
+
+  // Export: the month's figures as a CSV the user can open in Excel
+  const exportCsv = () => {
+    if (!stats) return
+    const rows: (string | number)[][] = [
+      ['Bayscom dashboard', currentMonth],
+      [],
+      ['Revenue', stats.monthly_revenue],
+      ['  of which operations', stats.operations_revenue],
+      ['  of which haulage (AYM-SHAFA)', stats.haulage?.revenue ?? 0],
+      ['Gross margin', stats.gross_margin],
+      ['Running costs', stats.monthly_expenses],
+      ['Inventory value (today)', stats.inventory_value],
+      ['Pending memos', stats.pending_memos],
+      ['Open POs', stats.active_pos],
+      [],
+      ['Unit', 'Revenue'],
+      ...stats.unit_performance.map(u => [u.name, u.revenue]),
+    ]
+    if (exec) {
+      rows.push([], ['Customer owing', 'Balance'], ...exec.customers_owing.map(c => [c.name, c.current_balance]))
+    }
+    const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `bayscom-dashboard-${month}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   // Get user's business unit names for display
   const businessUnitNames = useMemo(() => {
@@ -252,17 +299,38 @@ export default function DashboardPage() {
             )}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm">
+            {showFilter && (
+              <input
+                type="month"
+                value={month}
+                max={thisMonth}
+                onChange={(e) => e.target.value && setMonth(e.target.value)}
+                className="h-9 rounded-lg border border-gray-200 px-2 text-sm"
+                aria-label="Month"
+              />
+            )}
+            <Button variant="outline" size="sm" onClick={() => setShowFilter(v => !v)}>
               <Filter className="w-4 h-4 mr-2" />
-              Filter
+              {month === thisMonth ? 'Filter' : 'Month'}
             </Button>
-            <Button variant="outline" size="sm">
-              <Download className="w-4 h-4 mr-2" />
-              Export
-            </Button>
+            {!ownView && (
+              <Button variant="outline" size="sm" onClick={exportCsv} disabled={!stats}>
+                <Download className="w-4 h-4 mr-2" />
+                Export
+              </Button>
+            )}
           </div>
         </div>
 
+        {ownView ? (
+          <RoleDashboard data={my!} />
+        ) : (
+          <>
+        {my?.kind === 'accounts' && my.accounts && (
+          <div className="space-y-4 mb-6">
+            <AccountsStrip a={my.accounts} />
+          </div>
+        )}
         {isLoading ? (
           <div className="flex items-center justify-center py-32">
             <Loader2 className="w-8 h-8 animate-spin text-[#780E20]" />
@@ -343,6 +411,7 @@ export default function DashboardPage() {
                   </p>
                   <p className="text-xs text-gray-400">
                     Operations: {formatCurrency(stats.operations_revenue)}
+                    {Number(stats.haulage?.revenue || 0) > 0 && ` · Haulage: ${formatCurrency(stats.haulage!.revenue)}`}
                   </p>
                   {Number(stats.inter_unit_eliminated?.revenue || 0) > 0 && (
                     <p className="text-xs text-gray-400">
@@ -687,6 +756,11 @@ export default function DashboardPage() {
                         </CardTitle>
                         <span className="text-sm font-bold text-red-600">{formatCurrency(exec.kpis.total_customer_debt)}</span>
                       </div>
+                      {Number(exec.internal_unit_balances || 0) > 0 && (
+                        <p className="text-xs text-gray-500 mt-1">
+                          Not counted: {formatCurrency(exec.internal_unit_balances!)} our own units owe each other (e.g. a station to the depot), settled internally.
+                        </p>
+                      )}
                     </CardHeader>
                     <CardContent>
                       {exec.customers_owing.length > 0 ? (
@@ -922,6 +996,9 @@ export default function DashboardPage() {
           <div className="text-center py-24 text-gray-500">
             <p>Could not load dashboard data. Please try again.</p>
           </div>
+        )}
+        {my && <div className="mt-6"><MyItems mine={my.mine} /></div>}
+          </>
         )}
       </div>
     </AppLayout>

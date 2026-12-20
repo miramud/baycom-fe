@@ -33,7 +33,6 @@ import {
   Building2,
   ShoppingCart,
   CreditCard,
-  DollarSign,
   Check,
   X,
   ChevronDown,
@@ -42,6 +41,7 @@ import {
   Calendar,
   UserPlus,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const PAGE_SIZE = 50
 

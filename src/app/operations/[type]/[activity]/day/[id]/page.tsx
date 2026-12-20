@@ -19,7 +19,6 @@ import {
   Users,
   TrendingUp,
   TrendingDown,
-  DollarSign,
   Package,
   AlertTriangle,
   CheckCircle,
@@ -30,6 +29,7 @@ import {
   ArrowDownRight,
   Target,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 // ── Config ───────────────────────────────────────────────────────────────────
 

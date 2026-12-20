@@ -11,7 +11,6 @@ import {
   Calculator,
   TrendingUp,
   TrendingDown,
-  DollarSign,
   Users,
   Truck,
   Receipt,
@@ -23,6 +22,7 @@ import {
   PieChart,
   BarChart3,
 } from 'lucide-react'
+import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 interface FinancialSummary {
   total_revenue: number
@@ -38,6 +38,11 @@ interface FinancialSummary {
   pending_invoices_count: number
   overdue_invoices_count: number
   pending_payments_count: number
+  ledger_in_use: boolean
+  gross_profit: number
+  cost_of_goods: number
+  expenses_to_approve: number
+  period?: { label?: string }
 }
 
 export default function FinanceDashboard() {
@@ -75,17 +80,21 @@ export default function FinanceDashboard() {
       href: '/finance/reports/pnl',
     },
     {
-      label: 'Cash Balance',
-      value: summary?.cash_balance || 0,
-      icon: Building,
+      label: 'Customers Owe Us',
+      value: summary?.accounts_receivable || 0,
+      icon: Users,
       color: 'from-blue-600 to-blue-700',
       textColor: 'text-blue-600',
       bgColor: 'bg-blue-100',
-      href: '/finance/cash-bank/accounts',
+      href: '/finance/receivables/debtors',
     },
   ], [summary])
 
-  const balanceSheetData = useMemo(() => [
+  const balanceSheetData = useMemo(() => !summary?.ledger_in_use ? [
+    { label: 'Customers owe us', value: summary?.accounts_receivable || 0, icon: Users, color: 'text-blue-700' },
+    { label: 'We owe (vouchers not yet paid)', value: summary?.accounts_payable || 0, icon: Receipt, color: 'text-orange-700' },
+    { label: 'Gross profit this month', value: summary?.gross_profit || 0, icon: PieChart, color: 'text-purple-700' },
+  ] : [
     {
       label: 'Total Assets',
       value: summary?.total_assets || 0,
@@ -172,7 +181,7 @@ export default function FinanceDashboard() {
           </div>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Finance Dashboard</h1>
-            <p className="text-gray-600 mt-1">Comprehensive financial overview and management</p>
+            <p className="text-gray-600 mt-1">{summary?.period?.label ? `${summary.period.label} — ` : ''}same basis as the main dashboard</p>
           </div>
         </div>
 
@@ -214,11 +223,17 @@ export default function FinanceDashboard() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BarChart3 className="w-5 h-5 text-purple-600" />
-                Balance Sheet Summary
+                {summary && !summary.ledger_in_use ? 'Balances' : 'Balance Sheet Summary'}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
+                {summary && !summary.ledger_in_use && (
+                  <p className="text-xs text-gray-500 bg-amber-50 border border-amber-100 rounded-lg p-3">
+                    Nothing has been posted to the general ledger yet, so the balance sheet has no figures.
+                    These balances come from customer accounts and payment vouchers.
+                  </p>
+                )}
                 {balanceSheetData.map((item) => {
                   const Icon = item.icon
                   return (
