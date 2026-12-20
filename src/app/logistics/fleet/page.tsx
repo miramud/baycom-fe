@@ -143,8 +143,10 @@ export default function FleetManagementPage() {
   const fleet = allVehicles || []
   const totalFleetValue = fleet.reduce((sum, v) => sum + (parseFloat(v.purchase_price) || 0), 0)
   const totalEarnings = fleet.reduce((sum, v) => sum + (parseFloat(v.total_earnings) || 0), 0)
-  const avgROI = fleet.length > 0
-    ? fleet.reduce((sum, v) => sum + (v.roi_percentage || 0), 0) / fleet.length
+  // ROI only means something for trucks whose purchase price is known
+  const priced = fleet.filter(v => Number((v as any).purchase_price) > 0)
+  const avgROI = priced.length > 0
+    ? priced.reduce((sum, v) => sum + (v.roi_percentage || 0), 0) / priced.length
     : 0
 
   const handleCreate = () => {
@@ -407,7 +409,8 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-medium text-slate-600">Avg ROI</p>
-                  <p className="text-2xl font-bold text-[#780E20] mt-1">{avgROI.toFixed(1)}%</p>
+                  <p className="text-2xl font-bold text-[#780E20] mt-1">{priced.length ? `${avgROI.toFixed(1)}%` : '—'}</p>
+                  <p className="text-xs text-slate-500">{priced.length ? `${priced.length} of ${fleet.length} trucks priced` : 'Add purchase prices to see it'}</p>
                 </div>
                 <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
                   <Activity className="w-6 h-6 text-[#780E20]" />
@@ -469,7 +472,9 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                     >
                       <TableCell className="font-medium">{vehicle.registration_number}</TableCell>
                       <TableCell>{vehicle.truck_type}</TableCell>
-                      <TableCell>{vehicle.capacity_liters.toLocaleString()}L</TableCell>
+                      <TableCell className="tabular-nums">{Number(vehicle.capacity_liters) > 0
+                        ? `${Math.round(Number(vehicle.capacity_liters)).toLocaleString()} ${/lpg/i.test(vehicle.truck_type || '') ? 'kg' : 'L'}`
+                        : <span className="text-slate-400">not set</span>}</TableCell>
                       <TableCell>{vehicle.default_driver_name || <span className="text-gray-400">—</span>}</TableCell>
                       <TableCell>{vehicle.purchase_price ? formatCurrency(parseFloat(vehicle.purchase_price)) : <span className="text-gray-400">—</span>}</TableCell>
                       <TableCell>
@@ -478,16 +483,18 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                           {vehicle.total_trips}
                         </div>
                       </TableCell>
-                      <TableCell className="font-semibold text-green-600">
+                      <TableCell className={`font-semibold ${parseFloat(vehicle.total_earnings) < 0 ? 'text-red-600' : 'text-green-600'}`}>
                         {formatCurrency(parseFloat(vehicle.total_earnings))}
                       </TableCell>
                       <TableCell>
-                        <Badge
-                          variant={vehicle.roi_percentage >= 50 ? 'default' : 'secondary'}
-                          className={vehicle.roi_percentage >= 50 ? 'bg-green-600' : 'bg-amber-600'}
-                        >
-                          {vehicle.roi_percentage.toFixed(1)}%
-                        </Badge>
+                        {Number((vehicle as any).purchase_price) > 0 ? (
+                          <Badge
+                            variant={vehicle.roi_percentage >= 50 ? 'default' : 'secondary'}
+                            className={vehicle.roi_percentage >= 50 ? 'bg-green-600' : 'bg-amber-600'}
+                          >
+                            {vehicle.roi_percentage.toFixed(1)}%
+                          </Badge>
+                        ) : <span className="text-xs text-slate-400" title="No purchase price">—</span>}
                       </TableCell>
                       <TableCell>
                         <Badge variant={vehicle.is_active ? 'default' : 'secondary'} className="bg-[#164E20]">

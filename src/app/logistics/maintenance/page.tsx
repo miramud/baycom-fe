@@ -345,7 +345,7 @@ export default function VehicleMaintenancePage() {
                           <span className="text-xs text-slate-500">{record.receipt_number || '-'}</span>
                         </TableCell>
                         <TableCell className="max-w-xs truncate text-xs text-slate-600">
-                          {record.description}
+                          {String(record.description || '').replace(/^\[[^\]]*import\]\s*/i, '')}
                         </TableCell>
                         <TableCell className="text-xs text-slate-500">{record.recorded_by_name}</TableCell>
                         <TableCell className="text-right">
