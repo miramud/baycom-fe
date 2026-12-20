@@ -426,7 +426,7 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                 <TableRow>
                   <TableHead>Route</TableHead>
                   <TableHead>Product</TableHead>
-                  <TableHead>Rate per Liter</TableHead>
+                  <TableHead>Rate per litre</TableHead>
                   <TableHead>Effective From</TableHead>
                   <TableHead>Effective To</TableHead>
                   <TableHead>Status</TableHead>
@@ -562,7 +562,7 @@ Lagos,Abuja,AGO,16,2023-01-01,`
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Rate per Liter (₦) <span className="text-red-500">*</span>
+                  Rate per litre (₦) <span className="text-red-500">*</span>
                 </label>
                 <Input
                   type="number"
@@ -700,7 +700,7 @@ Lagos,Abuja,AGO,16,2023-01-01,`
                             <th className="px-2 py-2 text-left font-medium text-slate-600">Row</th>
                             <th className="px-2 py-2 text-left font-medium text-slate-600">Route</th>
                             <th className="px-2 py-2 text-left font-medium text-slate-600">Product</th>
-                            <th className="px-2 py-2 text-left font-medium text-slate-600">Rate/Liter</th>
+                            <th className="px-2 py-2 text-left font-medium text-slate-600">Rate/litre</th>
                             <th className="px-2 py-2 text-left font-medium text-slate-600">Effective From</th>
                             <th className="px-2 py-2 text-left font-medium text-slate-600">Effective To</th>
                             <th className="px-2 py-2 text-left font-medium text-slate-600">Status</th>

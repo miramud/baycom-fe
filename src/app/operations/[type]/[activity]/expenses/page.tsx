@@ -153,7 +153,7 @@ export default function ExpensesPage() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">{pageTitle} - Expenses</h1>
+            <h1 className="text-3xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Expenses</h1>
             <p className="text-gray-600 mt-1">Running costs of the unit. They count in the P&amp;L once HQ approves them; stock bought is not an expense.</p>
           </div>
           <Button onClick={() => { setForm(emptyForm()); setDialogOpen(true) }}>

@@ -214,7 +214,7 @@ export default function TruckBookPage() {
             </Button>
             <div>
               <h1 className="text-2xl font-bold text-slate-900">{truck.registration_number}</h1>
-              <p className="text-sm text-slate-600 mt-1">{truck.truck_type} - Investment Book</p>
+              <p className="text-sm text-slate-600 mt-1">{truck.truck_type} · Investment book</p>
             </div>
           </div>
           <Button className="bg-[#780E20] hover:bg-[#9a1a30]">

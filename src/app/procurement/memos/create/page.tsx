@@ -114,7 +114,7 @@ const emptyCategoryForm = {
 }
 
 const UNIT_OF_MEASURE_OPTIONS = [
-  { value: 'liters', label: 'Liters' },
+  { value: 'liters', label: 'Litres' },
   { value: 'gallons', label: 'Gallons' },
   { value: 'kilograms', label: 'Kilograms' },
   { value: 'pieces', label: 'Pieces' },

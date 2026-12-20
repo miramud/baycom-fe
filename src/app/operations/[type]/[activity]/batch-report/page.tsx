@@ -77,7 +77,7 @@ export default function BatchReportPage() {
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-[#780E20]/10 flex items-center justify-center"><Layers className="w-5 h-5 text-[#780E20]" /></div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{title} - Batch Report</h1>
+              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{title}</span>Batch Report</h1>
               <p className="text-gray-500 text-sm mt-0.5">Each loaded batch: who bought it, what was paid and when, and what is still owed.</p>
             </div>
           </div>

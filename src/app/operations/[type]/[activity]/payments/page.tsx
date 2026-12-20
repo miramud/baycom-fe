@@ -158,7 +158,7 @@ export default function PaymentsPage() {
           <div className="flex items-center gap-3">
             <Banknote className="w-8 h-8 text-blue-600" />
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">{pageTitle} - Payments</h1>
+              <h1 className="text-3xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Payments</h1>
               <p className="text-gray-600 mt-1">Track all payment transactions and expenses</p>
             </div>
           </div>

@@ -65,7 +65,7 @@ const PRODUCT_ICONS: Record<string, typeof Fuel> = {
 }
 
 const PRODUCT_UNITS: Record<string, string> = {
-  ago: 'Liters', pms: 'Liters', dpk: 'Liters', lpg: 'Kg', lubricant: 'Liters',
+  ago: 'Litres', pms: 'Litres', dpk: 'Litres', lpg: 'Kg', lubricant: 'Litres',
 }
 
 const TYPE_LABELS: Record<string, string> = { peddling: 'Peddling', trading: 'Trading' }
@@ -335,7 +335,14 @@ export default function OperationsActivityPage() {
       })
       setOpeningData(res as any)
       setTodayActivity((res as any).today_activity || null)
-      if (showPopup) setShowOpeningPopup(true)
+      // once a day per business: the day's opening, not a pop-up on every visit
+      if (showPopup) {
+        const seenKey = `opening-seen:${activityType}:${new Date().toISOString().slice(0, 10)}`
+        if (!localStorage.getItem(seenKey)) {
+          localStorage.setItem(seenKey, '1')
+          setShowOpeningPopup(true)
+        }
+      }
     } catch {
       // Non-critical
     } finally {
@@ -343,7 +350,7 @@ export default function OperationsActivityPage() {
     }
   }
 
-  useEffect(() => { fetchToday(true) }, [activityType])
+  useEffect(() => { fetchToday(!isTrading) }, [activityType])
 
   const formatNum = (n: number) => new Intl.NumberFormat('en-NG').format(n)
   const todayStr = todayISO()
@@ -889,7 +896,7 @@ Reason:`)?.trim()
                           {isTrading && <TableHead>Depot</TableHead>}
                           {isTrading && <TableHead>Batch</TableHead>}
                           <TableHead className="text-right">Quantity</TableHead>
-                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'Kg' : 'Ltr'}</TableHead>
+                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'kg' : 'L'}</TableHead>
                           <TableHead className="text-right">Total</TableHead>
                           <TableHead className="text-right">Paid</TableHead>
                           <TableHead className="text-right">Balance</TableHead>
@@ -1075,9 +1082,9 @@ Reason:`)?.trim()
                           <TableHead className="text-right">Receipt</TableHead>
                           <TableHead className="text-right">Sent Out</TableHead>
                           <TableHead className="text-right">Closing</TableHead>
-                          <TableHead className="text-right">Physical</TableHead>
-                          <TableHead className="text-right">Shortage</TableHead>
-                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'Kg' : 'Ltr'}</TableHead>
+                          {!isTrading && <TableHead className="text-right">Physical</TableHead>}
+                          {!isTrading && <TableHead className="text-right" title="How far the physical count is below the book stock that day. The book is not reset to the count, so a gap stays until stock is found or written off.">Book vs count</TableHead>}
+                          <TableHead className="text-right">Price/{unit === 'Kg' ? 'kg' : 'L'}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1115,6 +1122,7 @@ Reason:`)?.trim()
                               {Number(entry.transfer_out_quantity || 0) > 0 ? `-${formatNum(Number(entry.transfer_out_quantity))}` : '-'}
                             </TableCell>
                             <TableCell className="text-right font-mono text-sm text-gray-600">{formatNum(entry.closing_stock)}</TableCell>
+                            {!isTrading && (<>
                             <TableCell className="text-right text-sm">
                               {entry.physical_closing_stock !== null ? (
                                 <span className="font-mono">{formatNum(entry.physical_closing_stock)}</span>
@@ -1168,6 +1176,7 @@ Reason:`)?.trim()
                                 <span className="text-gray-300">—</span>
                               )}
                             </TableCell>
+                            </>)}
                             <TableCell className="text-right text-sm">{formatCurrency(entry.unit_price)}</TableCell>
                           </TableRow>
                         ))}
@@ -1361,7 +1370,10 @@ Reason:`)?.trim()
                   {openingData.yesterday_closing !== null && (
                     <div className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100">
                       <div>
-                        <span className="text-sm font-medium text-gray-600">Yesterday&apos;s Closing</span>
+                        <span className="text-sm font-medium text-gray-600">
+                          {openingData.yesterday_date && Math.round((Date.now() - new Date(`${openingData.yesterday_date}T12:00:00`).getTime()) / 86400000) > 1
+                            ? 'Last closing' : 'Yesterday\u2019s closing'}
+                        </span>
                         {openingData.yesterday_date && (
                           <p className="text-[11px] text-gray-400 mt-0.5">{formatDate(openingData.yesterday_date)}</p>
                         )}
