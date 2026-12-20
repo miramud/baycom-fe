@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Eye, EyeOff, ArrowLeft, Droplet, Shield, TrendingUp } from 'lucide-react'
+import { Eye, EyeOff, ArrowLeft } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -34,173 +34,75 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left Side - Login Form */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-white">
-        <div className="w-full max-w-md">
-          {/* Back to Home Link */}
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-[#8B1A1A] mb-8 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to home
-          </Link>
+    <div className="flex min-h-screen bg-white">
+      {/* Form */}
+      <div className="flex w-full flex-col px-6 py-8 sm:px-12 lg:w-[480px] lg:shrink-0 xl:w-[560px]">
+        <Link href="/" className="inline-flex w-fit items-center gap-2 rounded text-sm text-gray-500 transition-colors hover:text-[#8B1A1A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B1A1A]/40">
+          <ArrowLeft className="h-4 w-4" /> Back to the website
+        </Link>
 
-          {/* Logo */}
-          <div className="mb-8">
-            <BrandLogo className="h-20 mb-8" priority />
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Welcome back</h1>
-            <p className="text-gray-600">Sign in to your ERP account</p>
-          </div>
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
+          <BrandLogo className="h-16 w-fit" priority />
+          <h1 className="mt-10 text-2xl font-bold tracking-tight text-gray-900">Sign in</h1>
+          <p className="mt-1 text-sm text-gray-500">Use your Bayscom work email to open the staff portal.</p>
 
           {error && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-sm text-red-700">{error}</p>
+            <div role="alert" className="mt-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-                Email Address
-              </label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@bayscom.com"
-                required
-                autoComplete="email"
-                className="h-12"
-              />
+              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">Work email</label>
+              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@bayscom.com" required autoComplete="email" autoFocus className="h-11" />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
-                Password
-              </label>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label htmlFor="password" className="block text-sm font-medium text-gray-700">Password</label>
+                <Link href="/auth/forgot-password" className="text-sm font-medium text-[#8B1A1A] hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  required
-                  autoComplete="current-password"
-                  className="pr-10 h-12"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-gray-700"
-                  tabIndex={-1}
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                <Input id="password" type={showPassword ? 'text' : 'password'} value={password}
+                  onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password"
+                  className="h-11 pr-11" />
+                <button type="button" onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-gray-400 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B1A1A]/40">
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <label className="flex items-center">
-                <input type="checkbox" className="rounded border-gray-300 text-[#8B1A1A] focus:ring-[#8B1A1A]" />
-                <span className="ml-2 text-sm text-gray-600">Remember me</span>
-              </label>
-              <a href="/auth/forgot-password" className="text-sm text-[#8B1A1A] hover:text-[#6b1414] font-medium">
-                Forgot password?
-              </a>
-            </div>
-
-            <Button type="submit" className="w-full bg-[#8B1A1A] hover:bg-[#6b1414] h-12 text-base" loading={isLoading}>
-              Sign In
+            <Button type="submit" className="h-11 w-full bg-[#8B1A1A] text-base hover:bg-[#6b1414]" loading={isLoading}>
+              Sign in
             </Button>
           </form>
 
-          <div className="mt-8 pt-8 border-t border-gray-200">
-            <p className="text-xs text-gray-500 text-center">
-              Bayscom Energy ERP v1.0 - © {new Date().getFullYear()} All rights reserved
-            </p>
-          </div>
+          <p className="mt-8 text-sm text-gray-500">
+            No account yet? Ask HR or your unit head to set one up for you.
+          </p>
         </div>
+
+        <p className="text-xs text-gray-400">© {new Date().getFullYear()} Bayscom Energy Ltd. · RC 105300</p>
       </div>
 
-      {/* Right Side - Image & Branding */}
-      <div className="hidden lg:flex lg:flex-1 relative bg-gradient-to-br from-[#8B1A1A] via-[#6b1414] to-[#4a0e0e] overflow-hidden">
-        {/* Background Image */}
-        <div className="absolute inset-0">
-          <Image
-            src="/office-exterior-1.png"
-            alt="Bayscom Energy Office"
-            fill
-            className="object-cover opacity-20"
-          />
-          <div className="absolute inset-0 bg-gradient-to-br from-[#8B1A1A]/90 via-[#6b1414]/90 to-[#4a0e0e]/90" />
-        </div>
-
-        {/* Content */}
-        <div className="relative z-10 flex flex-col justify-between p-12 text-white w-full">
-          {/* Top Section */}
-          <div>
-            <div className="mb-2">
-              <h2 className="text-4xl font-bold">Bayscom Energy</h2>
-              <p className="text-lg text-white/80">RC 105300</p>
-            </div>
-          </div>
-
-          {/* Middle Section */}
-          <div className="space-y-8">
-            <div>
-              <h3 className="text-4xl font-bold mb-4 leading-tight">
-                Excellence. Quality. Trust.
-              </h3>
-              <p className="text-lg text-white/90 max-w-lg">
-                Your gateway to managing operations across Nigeria's oil & gas value chain
-              </p>
-            </div>
-
-            {/* Features */}
-            <div className="grid gap-4 max-w-lg">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
-                  <Droplet className="w-5 h-5 text-[#F08C2E]" />
-                </div>
-                <div>
-                  <h4 className="font-semibold mb-1">Integrated Operations</h4>
-                  <p className="text-sm text-white/80">Manage downstream, midstream, upstream, LPG & CNG operations</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
-                  <TrendingUp className="w-5 h-5 text-[#F08C2E]" />
-                </div>
-                <div>
-                  <h4 className="font-semibold mb-1">Real-time Analytics</h4>
-                  <p className="text-sm text-white/80">Track performance, inventory, and financial metrics instantly</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
-                  <Shield className="w-5 h-5 text-[#F08C2E]" />
-                </div>
-                <div>
-                  <h4 className="font-semibold mb-1">Secure & Reliable</h4>
-                  <p className="text-sm text-white/80">Enterprise-grade security with role-based access control</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom Section */}
-          <div className="pt-8 border-t border-white/10">
-            <p className="text-sm text-white/70">
-              Serving Nigeria's energy sector since 2012
-            </p>
-          </div>
+      {/* Picture */}
+      <div className="relative hidden flex-1 overflow-hidden bg-[#2a0b0b] lg:block">
+        <Image src="/lpg-plant.png" alt="" fill priority sizes="(min-width:1024px) 60vw, 0px" className="object-cover opacity-55" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#2a0b0b] via-[#2a0b0b]/40 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-12 text-white xl:p-16">
+          <p className="text-sm font-semibold uppercase tracking-wider text-[#F08C2E]">Bayscom staff portal</p>
+          <p className="mt-3 max-w-lg text-3xl font-bold leading-tight">
+            Trading, haulage, stations and LPG: every day&apos;s work in one place.
+          </p>
+          <p className="mt-4 max-w-lg text-white/70">
+            Record sales and lodgements, receive stock, raise memos and see the month&apos;s figures as they happen.
+          </p>
         </div>
       </div>
     </div>

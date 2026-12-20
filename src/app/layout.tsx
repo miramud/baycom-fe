@@ -7,7 +7,7 @@ import { Toaster } from 'sonner'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'Bayscom Energy — Indigenous Nigerian Oil & Gas Company',
+  title: 'Bayscom Energy | Indigenous Nigerian Oil & Gas Company',
   description: 'Bayscom Energy is a Nigerian indigenous oil and gas company providing petroleum products, haulage, retail station operations, LPG, and CNG services across Nigeria since 2012. Excellence. Quality. Trust.',
 }
 
