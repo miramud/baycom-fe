@@ -37,6 +37,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
+import { FleetPeriodBar, useFleetPeriod } from '@/components/logistics/FleetPeriodBar'
 
 const nigerianStates = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
@@ -87,9 +88,11 @@ export default function TripManagementPage() {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300)
     return () => clearTimeout(timer)
   }, [search])
-  useEffect(() => { setPage(1) }, [debouncedSearch, statusFilter, companyFilter])
+  const fp = useFleetPeriod()
+  useEffect(() => { setPage(1) }, [debouncedSearch, statusFilter, companyFilter, fp.params])
 
   const tripFilters: Record<string, string> = {
+    ...fp.params,
     ...(debouncedSearch ? { search: debouncedSearch } : {}),
     ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
     ...(companyFilter !== 'all' ? { business_entity: companyFilter } : {}),
@@ -495,14 +498,17 @@ TRP-2024-003,GHI-789-BC,LPG,Port Harcourt,Kano,Mike Johnson,45000,18,350000,2024
     reader.readAsText(file)
   }
 
-  const EXPENSE_TYPES = ['fuel', 'driver_allowance', 'maintenance', 'tolls_levies', 'other']
+  const EXPENSE_TYPES = ['fuel', 'feeding', 'admin_charges', 'other']
+  // What people write in the sheet → the type it is
+  const TYPE_ALIASES: Record<string, string> = { fuelling: 'fuel', fueling: 'fuel', diesel: 'fuel', admin: 'admin_charges', food: 'feeding' }
 
   const handleConfirmExpensesImport = async () => {
     const problems: string[] = []
     const tripIds: Record<string, number | null> = {}
     let created = 0
     for (const expense of expensesPreview) {
-      const type = expense.expense_type.trim().toLowerCase().replace(/[\s&]+/g, '_')
+      const typed = expense.expense_type.trim().toLowerCase().replace(/[\s&]+/g, '_')
+      const type = TYPE_ALIASES[typed] ?? typed
       if (!(expense.trip_number in tripIds)) {
         const found = await logisticsApi.getTrips({ trip_number: expense.trip_number }).catch(() => null)
         tripIds[expense.trip_number] = found?.results?.[0]?.id ?? null
@@ -513,7 +519,7 @@ TRP-2024-003,GHI-789-BC,LPG,Port Harcourt,Kano,Mike Johnson,45000,18,350000,2024
         continue
       }
       if (!EXPENSE_TYPES.includes(type)) {
-        problems.push(`Row ${expense.row}: expense type "${expense.expense_type}" should be one of ${EXPENSE_TYPES.join(', ')}`)
+        problems.push(`Row ${expense.row}: expense type "${expense.expense_type}" should be Fuelling, Feeding, Admin charges or Other`)
         continue
       }
       try {
@@ -549,12 +555,11 @@ TRP-2024-003,GHI-789-BC,LPG,Port Harcourt,Kano,Mike Johnson,45000,18,350000,2024
 
   const handleDownloadExpensesTemplate = () => {
     const csvContent = `Trip Number,Expense Type,Amount,Description,Receipt Number,Expense Date
-TRP-2024-001,Fuel,150000,Diesel for Lagos-Taraba route,RCT-001,2024-04-15
-TRP-2024-001,Driver Allowance,50000,Driver payment for trip,RCT-002,2024-04-15
-TRP-2024-001,Tolls & Levies,80000,Road tolls and state levies,RCT-003,2024-04-15
-TRP-2024-001,Maintenance,40000,Oil change and servicing,RCT-004,2024-04-15
-TRP-2024-002,Fuel,120000,Diesel for Warri-Niger route,RCT-005,2024-04-10
-TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
+TRP-2024-001,Fuelling,1500000,Diesel Lagos to Kano,RCT-001,2024-04-15
+TRP-2024-001,Feeding,50000,Driver feeding,RCT-002,2024-04-15
+TRP-2024-001,Admin charges,80000,Loading and park charges,RCT-003,2024-04-15
+TRP-2024-001,Other,40000,Union levy,RCT-004,2024-04-15
+TRP-2024-002,Fuelling,1200000,Diesel Warri to Niger,RCT-005,2024-04-10`
 
     const blob = new Blob([csvContent], { type: 'text/csv' })
     const url = window.URL.createObjectURL(blob)
@@ -634,7 +639,8 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Trip Management</h1>
-            <p className="text-sm text-slate-600 mt-1">Manage haulage trips and track profitability</p>
+            <p className="text-sm text-slate-600 mt-1">Haulage trips and what each earned: {fp.label}</p>
+            <div className="mt-3"><FleetPeriodBar fp={fp} /></div>
           </div>
           <div className="flex items-center gap-2">
             <Button onClick={handleImport} variant="outline">
@@ -689,7 +695,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-slate-600">Total Expenses</p>
+                  <p className="text-xs font-medium text-slate-600">Trip expenses</p>
                   <p className="text-2xl font-bold text-red-600 mt-1">
                     {formatCurrency(totalExpenses).replace('.00', '')}
                   </p>
@@ -705,10 +711,11 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-slate-600">Net Profit</p>
+                  <p className="text-xs font-medium text-slate-600">After trip costs</p>
                   <p className="text-2xl font-bold text-green-600 mt-1">
                     {formatCurrency(totalProfit).replace('.00', '')}
                   </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Repairs and salaries are in the <a href="/logistics/reports" className="underline">P&amp;L</a></p>
                 </div>
                 <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
                   <TrendingUp className="w-6 h-6 text-green-600" />
@@ -768,7 +775,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   </div>
                   <div className="pt-2 border-t border-[#780E20]/15">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-slate-700">Net Profit</span>
+                      <span className="text-sm font-medium text-slate-700">After trip costs</span>
                       <span className="text-lg font-bold text-green-600">
                         {formatCurrency(bayscomProfit).replace('.00', '')}
                       </span>
@@ -803,7 +810,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   </div>
                   <div className="pt-2 border-t border-[#D6892E]/25">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-slate-700">Net Profit</span>
+                      <span className="text-sm font-medium text-slate-700">After trip costs</span>
                       <span className="text-lg font-bold text-green-600">
                         {formatCurrency(shafaProfit).replace('.00', '')}
                       </span>
@@ -866,7 +873,7 @@ TRP-2024-002,Driver Allowance,45000,Driver payment,RCT-006,2024-04-10`
                   <TableHead>Volume</TableHead>
                   <TableHead>Revenue</TableHead>
                   <TableHead>Expenses</TableHead>
-                  <TableHead>Net Profit</TableHead>
+                  <TableHead>After trip costs</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>

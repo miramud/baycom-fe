@@ -106,7 +106,7 @@ export default function ProcurementMemosPage() {
     if (memo.supplier_detail?.name) return memo.supplier_detail.name
     if (memo.supplier) return `Supplier #${memo.supplier}`
     // expense and activity memos have no supplier
-    return <span className="text-gray-400">{(memo as any).memo_type === 'expense' ? 'Expense memo, no supplier' : (memo as any).memo_type === 'activity' ? 'Activity memo, no supplier' : '—'}</span>
+    return <span className="text-gray-400">{(memo as any).memo_type === 'expense' ? 'Expense memo, no supplier' : (memo as any).memo_type === 'activity' ? 'Activity memo, no supplier' : (memo as any).memo_type === 'imprest' ? 'Imprest, no supplier' : '—'}</span>
   }
 
   const handleSubmit = async (memoId: number) => {

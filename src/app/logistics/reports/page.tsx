@@ -1,546 +1,243 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { logisticsApi, MonthlyPL, ProductBreakdown, TruckPerformance } from '@/lib/logistics-api'
+import { useMemo } from 'react'
+import Link from 'next/link'
+import { useQuery } from '@tanstack/react-query'
+import { Download, Loader2 } from 'lucide-react'
+import { logisticsApi, type MonthlyPL, type ProductBreakdown, type TruckPerformance } from '@/lib/logistics-api'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
-import { Badge } from '@/components/ui/Badge'
-import {
-  BarChart3,
-  Download,
-  Calendar,
-  TrendingUp,
-  TrendingDown,
-  Truck,
-  Route,
-  Activity,
-  Loader2,
-  Package,
-} from 'lucide-react'
-import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
+import { FleetPeriodBar, fleetName, useFleetPeriod } from '@/components/logistics/FleetPeriodBar'
+import { formatCurrency, formatNumber } from '@/lib/utils'
 
+const n = (v: string | number | undefined | null) => Number(v || 0)
+const monthName = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })
+
+const SUM_KEYS = ['bayscom_revenue', 'shafa_revenue', 'month_total_income', 'month_total_expense', 'fuel', 'feeding',
+  'admin_charges', 'other_trip', 'trip_expenses', 'maintenance', 'salary', 'bonus', 'general_expenses', 'other_expenses',
+  'total_revenue', 'total_expenses', 'net_profit'] as const
+type Sums = Record<(typeof SUM_KEYS)[number], number> & { total_trips: number; bayscom_trips: number; shafa_trips: number }
+
+/**
+ * The fleet's P&L, laid out like their own monthly sheet: income from Bayscom and from Shafa trips,
+ * less trip expenses (fuelling, feeding, admin charges), truck repairs & maintenance, drivers' salary
+ * and bonus, and other expenses. Bayscom trucks and Chinese trucks kept apart, by month or by year.
+ */
 export default function LogisticsReportsPage() {
-  const [selectedMonth, setSelectedMonth] = useState<string>('all')
-  const queryClient = useQueryClient()
-
-  // Fetch monthly P&L
-  const { data: monthlyPL, isLoading: isLoadingPL, isError: isErrorPL, error: errorPL } = useQuery({
-    queryKey: ['monthlyPL'],
-    queryFn: () => logisticsApi.getMonthlyPL(),
+  const fp = useFleetPeriod({ year: '2026' })
+  const { data: months = [], isLoading } = useQuery<MonthlyPL[]>({
+    queryKey: ['monthlyPL', fp.params], queryFn: () => logisticsApi.getMonthlyPL(fp.params),
+  })
+  const { data: trucks = [] } = useQuery<TruckPerformance[]>({
+    queryKey: ['truckPerformance', fp.params], queryFn: () => logisticsApi.getTruckPerformance(fp.params),
+  })
+  const { data: products = [] } = useQuery<ProductBreakdown[]>({
+    queryKey: ['productBreakdown', fp.params], queryFn: () => logisticsApi.getProductBreakdown(fp.params),
   })
 
-  // Fetch product breakdown
-  const { data: productBreakdown, isLoading: isLoadingProducts } = useQuery({
-    queryKey: ['productBreakdown'],
-    queryFn: () => logisticsApi.getProductBreakdown(),
-  })
+  const t = useMemo<Sums>(() => {
+    const s = Object.fromEntries([...SUM_KEYS, 'total_trips', 'bayscom_trips', 'shafa_trips'].map(k => [k, 0])) as Sums
+    for (const m of months) {
+      for (const k of SUM_KEYS) s[k] += n((m as any)[k])
+      s.total_trips += m.total_trips; s.bayscom_trips += m.bayscom_trips; s.shafa_trips += m.shafa_trips
+    }
+    return s
+  }, [months])
 
-  // Fetch truck performance
-  const { data: truckPerformance, isLoading: isLoadingTrucks } = useQuery({
-    queryKey: ['truckPerformance'],
-    queryFn: () => logisticsApi.getTruckPerformance(),
-  })
-
-  // Company breakdown: server totals over all completed trips
-  const { data: tripsSummary, isLoading: isLoadingTrips } = useQuery({
-    queryKey: ['trips', 'summary', { status: 'completed' }],
-    queryFn: () => logisticsApi.getTripsSummary({ status: 'completed' }),
-  })
-
-  const formatCurrency = (amount: number | string) => {
-    const num = typeof amount === 'string' ? parseFloat(amount) : amount
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: 'NGN',
-      minimumFractionDigits: 0,
-    }).format(num)
+  const exportCsv = () => {
+    const rows = [['Month', 'Trips', 'Bayscom trips income', 'Shafa trips income', 'Income held as totals', 'Fuelling', 'Feeding',
+      'Admin charges', 'Other trip costs', 'Repairs & maintenance', 'Salary', 'Bonus', 'Other expenses', 'Expense held as totals',
+      'Total income', 'Total expenses', 'Net income'],
+    ...[...months].reverse().map(m => [m.month, m.total_trips, m.bayscom_revenue, m.shafa_revenue, m.month_total_income, m.fuel,
+      m.feeding, m.admin_charges, m.other_trip, m.maintenance, m.salary, m.bonus, m.other_expenses, m.month_total_expense,
+      m.total_revenue, m.total_expenses, m.net_profit])]
+    const blob = new Blob([rows.map(r => r.map(v => `"${String(v ?? '')}"`).join(',')).join('\n')], { type: 'text/csv' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `Logistics P&L ${fp.label}.csv`
+    a.click()
   }
 
-  // Calculate company breakdown
-  const companyBreakdown = useMemo(() => {
-    if (!tripsSummary) return []
-    return (['BAYSCOM', 'AYM-SHAFA'] as const).map(company => {
-      const t = tripsSummary.by_company[company]
-      return {
-        company,
-        trips: t.trips,
-        revenue: parseFloat(t.revenue),
-        expenses: parseFloat(t.expenses),
-        profit: parseFloat(t.profit),
-      }
-    })
-  }, [tripsSummary])
-
-  const isLoading = isLoadingPL || isLoadingProducts || isLoadingTrucks || isLoadingTrips
-
-  // Loading state
-  if (isLoading) {
-    return (
-      <AppLayout>
-        <div className="p-6 flex items-center justify-center h-96">
-          <div className="text-center">
-            <Loader2 className="w-8 h-8 animate-spin text-[#780E20] mx-auto" />
-            <p className="mt-4 text-slate-600">Loading reports...</p>
-          </div>
-        </div>
-      </AppLayout>
-    )
-  }
-
-  // Error state
-  if (isErrorPL) {
-    return (
-      <AppLayout>
-        <div className="p-6">
-          <Card>
-            <CardContent className="p-8 text-center">
-              <div className="text-red-600 mb-4">
-                <Activity className="w-12 h-12 mx-auto" />
-              </div>
-              <h3 className="text-lg font-semibold text-slate-900 mb-2">Failed to load reports</h3>
-              <p className="text-sm text-slate-600 mb-4">
-                {(errorPL as any)?.message || 'An error occurred while fetching reports data'}
-              </p>
-              <Button
-                onClick={() => {
-                  queryClient.invalidateQueries({ queryKey: ['monthlyPL'] })
-                  queryClient.invalidateQueries({ queryKey: ['productBreakdown'] })
-                  queryClient.invalidateQueries({ queryKey: ['truckPerformance'] })
-                }}
-                className="bg-[#780E20] hover:bg-[#9a1a30]"
-              >
-                Try Again
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </AppLayout>
-    )
-  }
-
-  const monthlyPLData = monthlyPL || []
-  const productBreakdownData = productBreakdown || []
-  const truckPerformanceData = truckPerformance || []
-
-  // Calculate totals
-  const totalRevenue = monthlyPLData.reduce((sum, m) => sum + parseFloat(m.total_revenue), 0)
-  const totalExpenses = monthlyPLData.reduce((sum, m) => sum + parseFloat(m.total_expenses), 0)
-  const totalProfit = totalRevenue - totalExpenses
-  const avgProfitMargin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : '0'
+  const margin = t.total_revenue ? (t.net_profit / t.total_revenue) * 100 : 0
+  const heldAsTotals = t.month_total_income || t.month_total_expense
 
   return (
     <AppLayout>
-      <div className="p-6 space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Logistics P&L Reports</h1>
-            <p className="text-sm text-slate-600 mt-1">Monthly profit & loss statements</p>
+            <h1 className="text-2xl font-bold text-gray-900">Logistics P&amp;L</h1>
+            <p className="text-sm text-gray-500">{fp.label}</p>
           </div>
-          <div className="flex items-center gap-2">
-            <Input type="month" className="w-48" />
-            <Button className="bg-[#780E20] hover:bg-[#9a1a30]">
-              <Download className="w-4 h-4 mr-2" />
-              Export Report
-            </Button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <FleetPeriodBar fp={fp} />
+            <Button variant="outline" onClick={exportCsv} disabled={!months.length}><Download className="mr-2 h-4 w-4" />Export</Button>
           </div>
         </div>
 
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card>
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-600">Total Revenue</p>
-                  <p className="text-2xl font-bold text-slate-900 mt-1">
-                    {formatCurrency(totalRevenue).replace('.00', '')}
-                  </p>
-                  <p className="text-xs text-green-600 mt-1">
-                    {monthlyPLData.reduce((sum, m) => sum + m.total_trips, 0)} trips
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <DollarSign className="w-6 h-6 text-blue-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-600">Total Expenses</p>
-                  <p className="text-2xl font-bold text-red-600 mt-1">
-                    {formatCurrency(totalExpenses).replace('.00', '')}
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
-                  <TrendingDown className="w-6 h-6 text-red-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-600">Net Profit</p>
-                  <p className="text-2xl font-bold text-green-600 mt-1">
-                    {formatCurrency(totalProfit).replace('.00', '')}
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                  <TrendingUp className="w-6 h-6 text-green-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-600">Profit Margin</p>
-                  <p className="text-2xl font-bold text-[#780E20] mt-1">{avgProfitMargin}%</p>
-                </div>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
-                  <Activity className="w-6 h-6 text-[#780E20]" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Monthly P&L Table */}
-        <Card>
-          <CardHeader className="border-b border-slate-200">
-            <CardTitle>Monthly Performance</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Month</TableHead>
-                  <TableHead>Trips</TableHead>
-                  <TableHead>Revenue</TableHead>
-                  <TableHead>Fuel</TableHead>
-                  <TableHead>Driver Allowance</TableHead>
-                  <TableHead>Maintenance</TableHead>
-                  <TableHead>Other</TableHead>
-                  <TableHead>Total Expenses</TableHead>
-                  <TableHead>Net Profit</TableHead>
-                  <TableHead>Margin</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {monthlyPLData.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={10} className="text-center py-8">
-                      <div className="text-slate-400">
-                        <BarChart3 className="w-12 h-12 mx-auto mb-2" />
-                        <p className="text-sm">No monthly data available</p>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  monthlyPLData.map((data, idx) => (
-                    <TableRow key={idx}>
-                      <TableCell className="font-medium whitespace-nowrap">{/^\d{4}-\d{2}$/.test(String(data.month)) ? new Date(`${data.month}-01T12:00:00`).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }) : data.month}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Route className="w-3 h-3 text-slate-400" />
-                          {data.total_trips}
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-semibold">{formatCurrency(data.total_revenue)}</TableCell>
-                      <TableCell className="text-xs text-red-600">{formatCurrency(data.fuel_expenses)}</TableCell>
-                      <TableCell className="text-xs text-red-600">{formatCurrency(data.driver_allowances)}</TableCell>
-                      <TableCell className="text-xs text-red-600">
-                        {formatCurrency(data.maintenance_expenses)}
-                      </TableCell>
-                      <TableCell className="text-xs text-red-600">
-                        {formatCurrency(parseFloat(data.tolls_levies) + parseFloat(data.other_expenses))}
-                      </TableCell>
-                      <TableCell className="font-semibold text-red-600">
-                        {formatCurrency(data.total_expenses)}
-                      </TableCell>
-                      <TableCell className="font-bold text-green-600">{formatCurrency(data.net_profit)}</TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="default"
-                          className={data.profit_margin >= 25 ? 'bg-green-600' : 'bg-amber-600'}
-                        >
-                          {data.profit_margin.toFixed(1)}%
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-
-            {/* Grand Total */}
-            {monthlyPLData.length > 0 && (
-              <div className="mt-6 p-4 bg-gradient-to-r from-slate-50 to-slate-100 rounded-lg border border-slate-200">
-                <div className="grid grid-cols-5 gap-4">
-                  <div>
-                    <p className="text-xs text-slate-600">Total Trips</p>
-                    <p className="text-lg font-bold text-slate-900">
-                      {monthlyPLData.reduce((sum, d) => sum + d.total_trips, 0)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-600">Total Revenue</p>
-                    <p className="text-lg font-bold text-slate-900">{formatCurrency(totalRevenue)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-600">Total Expenses</p>
-                    <p className="text-lg font-bold text-red-600">{formatCurrency(totalExpenses)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-600">Net Profit</p>
-                    <p className="text-lg font-bold text-green-600">{formatCurrency(totalProfit)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-600">Avg Margin</p>
-                    <p className="text-lg font-bold text-[#780E20]">{avgProfitMargin}%</p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Product & Truck Performance */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Product Breakdown */}
-          <Card>
-            <CardHeader className="border-b border-slate-200">
-              <CardTitle>Revenue by Product</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Trips</TableHead>
-                    <TableHead>Revenue</TableHead>
-                    <TableHead>Profit</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {productBreakdownData.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center py-8">
-                        <div className="text-slate-400">
-                          <Package className="w-8 h-8 mx-auto mb-2" />
-                          <p className="text-xs">No product data available</p>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    productBreakdownData.map((product) => (
-                      <TableRow key={product.product_code}>
-                        <TableCell>
-                          <Badge variant="secondary" className="bg-blue-100 text-blue-700">
-                            {product.product_name || product.product_code}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>{product.trips}</TableCell>
-                        <TableCell className="font-semibold">{formatCurrency(product.revenue)}</TableCell>
-                        <TableCell className="font-bold text-green-600">{formatCurrency(product.profit)}</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-
-          {/* Truck Performance */}
-          <Card>
-            <CardHeader className="border-b border-slate-200">
-              <CardTitle>Top Performing Trucks</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Truck</TableHead>
-                    <TableHead>Trips</TableHead>
-                    <TableHead>Profit</TableHead>
-                    <TableHead>ROI</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {truckPerformanceData.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center py-8">
-                        <div className="text-slate-400">
-                          <Truck className="w-8 h-8 mx-auto mb-2" />
-                          <p className="text-xs">No truck performance data available</p>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    truckPerformanceData
-                      .sort((a, b) => parseFloat(b.profit) - parseFloat(a.profit))
-                      .map((truck) => (
-                        <TableRow key={truck.vehicle_id}>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Truck className="w-4 h-4 text-slate-400" />
-                              <span className="font-medium">{truck.registration_number}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell>{truck.trips}</TableCell>
-                          <TableCell className="font-bold text-green-600">{formatCurrency(truck.profit)}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant="default"
-                              className={truck.roi_percentage >= 40 ? 'bg-green-600' : 'bg-amber-600'}
-                            >
-                              {truck.roi_percentage.toFixed(1)}%
-                            </Badge>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Company Performance Breakdown */}
-        <Card>
-          <CardHeader className="border-b border-slate-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle>Company Performance Breakdown</CardTitle>
-                <p className="text-xs text-slate-500 mt-1">All-time trip revenue by company</p>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="p-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {companyBreakdown.map((company) => (
-                <div
-                  key={company.company}
-                  className={`p-6 rounded-xl border-2 ${
-                    company.company === 'BAYSCOM'
-                      ? 'border-purple-200 bg-gradient-to-br from-purple-50 to-purple-100/50'
-                      : 'border-amber-200 bg-gradient-to-br from-amber-50 to-amber-100/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 mb-6">
-                    <div
-                      className={`w-14 h-14 rounded-xl flex items-center justify-center shadow-md ${
-                        company.company === 'BAYSCOM'
-                          ? 'bg-gradient-to-br from-purple-600 to-purple-700'
-                          : 'bg-gradient-to-br from-amber-600 to-amber-700'
-                      }`}
-                    >
-                      <Truck className="w-7 h-7 text-white" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-lg text-slate-900">
-                        {company.company === 'BAYSCOM' ? 'Bayscom Energy' : 'AYM-SHAFA (AYM-SHAFA)'}
-                      </h3>
-                      <p className="text-sm text-slate-600 flex items-center gap-1.5">
-                        <Route className="w-3.5 h-3.5" />
-                        {company.trips.toLocaleString()} trips completed
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between p-3 bg-white/70 rounded-lg border border-slate-200/50">
-                      <div>
-                        <p className="text-xs text-slate-600 mb-0.5">Total Revenue</p>
-                        <p className="text-xl font-bold text-slate-900">
-                          {formatCurrency(company.revenue)}
-                        </p>
-                      </div>
-                      <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                        <DollarSign className="w-5 h-5 text-blue-600" />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between p-3 bg-white/70 rounded-lg border border-slate-200/50">
-                      <div>
-                        <p className="text-xs text-slate-600 mb-0.5">Total Expenses</p>
-                        <p className="text-xl font-bold text-red-600">
-                          {formatCurrency(company.expenses)}
-                        </p>
-                      </div>
-                      <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-                        <TrendingDown className="w-5 h-5 text-red-600" />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between p-4 bg-white/80 rounded-lg border-2 border-green-200 shadow-sm">
-                      <div>
-                        <p className="text-xs font-medium text-slate-700 mb-0.5">Net Profit</p>
-                        <p className={`text-2xl font-bold ${
-                          company.profit >= 0 ? 'text-green-600' : 'text-red-600'
-                        }`}>
-                          {formatCurrency(company.profit)}
-                        </p>
-                        <p className="text-xs text-slate-500 mt-1">
-                          Margin: {company.revenue > 0 ? ((company.profit / company.revenue) * 100).toFixed(1) : '0'}%
-                        </p>
-                      </div>
-                      <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-lg flex items-center justify-center shadow-sm">
-                        <TrendingUp className="w-6 h-6 text-white" />
-                      </div>
-                    </div>
-                  </div>
+        {isLoading ? <div className="py-20 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-gray-400" /></div>
+          : months.length === 0 ? (
+            <Card><CardContent className="py-16 text-center text-sm text-gray-500">No trips or expenses for {fp.label}.</CardContent></Card>
+          ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[['Income', formatCurrency(t.total_revenue), `${formatNumber(t.total_trips)} trips`],
+                ['Expenses', formatCurrency(t.total_expenses), `${t.total_revenue ? ((t.total_expenses / t.total_revenue) * 100).toFixed(1) : 0}% of income`],
+                ['Net income', formatCurrency(t.net_profit), `${margin.toFixed(1)}% margin`],
+                ['Shafa trips', formatNumber(t.shafa_trips), `${formatNumber(t.bayscom_trips)} Bayscom trips`]].map(([k, v, sub], i) => (
+                <div key={k} className="rounded-2xl bg-white p-5 ring-1 ring-gray-200/70">
+                  <p className="text-sm text-gray-500">{k}</p>
+                  <p className={`mt-2 text-2xl font-bold tabular-nums ${i === 2 ? (t.net_profit < 0 ? 'text-red-600' : 'text-emerald-700') : 'text-gray-900'}`}>{v}</p>
+                  <p className="mt-1 text-xs text-gray-500">{sub}</p>
                 </div>
               ))}
             </div>
 
-            {/* Combined Summary */}
-            {companyBreakdown.length > 0 && (
-              <div className="mt-6 p-5 bg-gradient-to-r from-slate-800 to-slate-700 rounded-xl border border-slate-600 shadow-lg">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="text-center">
-                    <p className="text-xs text-slate-300 mb-1">Total Trips</p>
-                    <p className="text-2xl font-bold text-white">
-                      {companyBreakdown.reduce((sum, c) => sum + c.trips, 0).toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs text-slate-300 mb-1">Combined Revenue</p>
-                    <p className="text-2xl font-bold text-white">
-                      {formatCurrency(companyBreakdown.reduce((sum, c) => sum + c.revenue, 0))}
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs text-slate-300 mb-1">Combined Expenses</p>
-                    <p className="text-2xl font-bold text-red-300">
-                      {formatCurrency(companyBreakdown.reduce((sum, c) => sum + c.expenses, 0))}
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs text-slate-300 mb-1">Combined Profit</p>
-                    <p className="text-2xl font-bold text-green-300">
-                      {formatCurrency(companyBreakdown.reduce((sum, c) => sum + c.profit, 0))}
-                    </p>
-                  </div>
+            <div className="grid gap-6 xl:grid-cols-5">
+              {/* Income statement, as their P&L sheet */}
+              <Card className="xl:col-span-2">
+                <CardHeader><CardTitle>Income statement</CardTitle></CardHeader>
+                <CardContent>
+                  <table className="w-full text-sm">
+                    <tbody>
+                      <Line label={`Income from Bayscom trips (${t.bayscom_trips})`} value={t.bayscom_revenue} />
+                      <Line label={`Income from Shafa trips (${t.shafa_trips})`} value={t.shafa_revenue} />
+                      {t.month_total_income > 0 && <Line label="Income held as monthly totals" value={t.month_total_income} />}
+                      <Line label="Total income" value={t.total_revenue} strong />
+                      <tr><td colSpan={2} className="pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-400">Less</td></tr>
+                      <Line label="Fuelling" value={t.fuel} indent />
+                      <Line label="Feeding" value={t.feeding} indent />
+                      <Line label="Admin charges" value={t.admin_charges} indent />
+                      {t.other_trip !== 0 && <Line label="Other trip costs" value={t.other_trip} indent />}
+                      <Line label="Trip expenses" value={t.trip_expenses} sub />
+                      <Line label="Trucks' repairs & maintenance" value={t.maintenance} />
+                      <Line label="Drivers' salary & bonus" value={t.general_expenses} />
+                      <Line label="Other expenses" value={t.other_expenses} />
+                      {t.month_total_expense > 0 && <Line label="Expense held as monthly totals" value={t.month_total_expense} />}
+                      <Line label="Total expenses" value={t.total_expenses} strong />
+                      <tr className="border-t-2 border-gray-300">
+                        <td className="py-3 font-bold">Net income</td>
+                        <td className={`py-3 text-right text-lg font-bold tabular-nums ${t.net_profit < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{formatCurrency(t.net_profit)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  {heldAsTotals > 0 && (
+                    <p className="mt-3 text-xs text-gray-500">Some 2025 months survive only in the year-end report, so they are held as each truck&apos;s monthly totals, without trip detail.</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Month by month */}
+              <Card className="xl:col-span-3">
+                <CardHeader><CardTitle>Month by month</CardTitle></CardHeader>
+                <CardContent className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b text-xs text-gray-500"><tr>
+                      <th className="py-2 text-left font-medium">Month</th>
+                      <th className="px-2 py-2 text-right font-medium">Trips</th>
+                      <th className="px-2 py-2 text-right font-medium">Income</th>
+                      <th className="px-2 py-2 text-right font-medium">Trip costs</th>
+                      <th className="px-2 py-2 text-right font-medium">Repairs</th>
+                      <th className="px-2 py-2 text-right font-medium" title="Drivers' salary and bonus, other expenses, and expenses held as monthly totals">Salary &amp; other</th>
+                      <th className="py-2 text-right font-medium">Net</th>
+                    </tr></thead>
+                    <tbody>{months.map(m => {
+                      const tripCosts = n(m.trip_expenses)
+                      const rest = n(m.general_expenses) + n(m.other_expenses)
+                      return (
+                        <tr key={m.month} className="border-b border-gray-50">
+                          <td className="py-2 font-medium text-gray-800">{monthName(m.month)}{m.totals_only && <span className="ml-1 text-xs font-normal text-gray-400">(totals)</span>}</td>
+                          <td className="px-2 py-2 text-right tabular-nums">{m.total_trips || '—'}</td>
+                          <td className="px-2 py-2 text-right tabular-nums">{formatCurrency(n(m.total_revenue))}</td>
+                          <td className="px-2 py-2 text-right tabular-nums text-gray-600">{m.totals_only ? '—' : formatCurrency(tripCosts)}</td>
+                          <td className="px-2 py-2 text-right tabular-nums text-gray-600">{m.totals_only ? '—' : formatCurrency(n(m.maintenance))}</td>
+                          <td className="px-2 py-2 text-right tabular-nums text-gray-600">{formatCurrency(rest + n(m.month_total_expense))}</td>
+                          <td className={`py-2 text-right font-semibold tabular-nums ${n(m.net_profit) < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{formatCurrency(n(m.net_profit))}</td>
+                        </tr>
+                      )
+                    })}</tbody>
+                  </table>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Consolidated truck report */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Trucks consolidated report</CardTitle>
+                  <span className="text-xs text-gray-500">Income, expense and balance per truck: {fp.label}</span>
                 </div>
-              </div>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b text-xs text-gray-500"><tr>
+                    <th className="py-2 text-left font-medium">S/N</th><th className="px-2 py-2 text-left font-medium">Truck</th>
+                    {!fp.fleet && <th className="px-2 py-2 text-left font-medium">Fleet</th>}
+                    <th className="px-2 py-2 text-right font-medium">Trips</th><th className="px-2 py-2 text-right font-medium">Total income</th>
+                    <th className="px-2 py-2 text-right font-medium">Total expense</th><th className="py-2 text-right font-medium">Balance</th>
+                  </tr></thead>
+                  <tbody>{[...trucks].sort((a, b) => a.registration_number.localeCompare(b.registration_number)).map((r, i) => (
+                    <tr key={r.vehicle_id} className="border-b border-gray-50">
+                      <td className="py-2 text-gray-400">{i + 1}</td>
+                      <td className="px-2 py-2 font-medium text-gray-900">{r.registration_number}</td>
+                      {!fp.fleet && <td className="px-2 py-2 text-gray-500">{fleetName(r.fleet)}</td>}
+                      <td className="px-2 py-2 text-right tabular-nums">{r.trips || '—'}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatCurrency(n(r.revenue))}</td>
+                      <td className="px-2 py-2 text-right tabular-nums text-gray-600">{formatCurrency(n(r.expenses))}</td>
+                      <td className={`py-2 text-right font-semibold tabular-nums ${n(r.profit) < 0 ? 'text-red-600' : ''}`}>{formatCurrency(n(r.profit))}</td>
+                    </tr>))}
+                  </tbody>
+                  <tfoot><tr className="font-bold">
+                    <td colSpan={fp.fleet ? 3 : 4} className="py-3">Total</td>
+                    <td className="px-2 py-3 text-right tabular-nums">{formatCurrency(trucks.reduce((s, r) => s + n(r.revenue), 0))}</td>
+                    <td className="px-2 py-3 text-right tabular-nums">{formatCurrency(trucks.reduce((s, r) => s + n(r.expenses), 0))}</td>
+                    <td className="py-3 text-right tabular-nums">{formatCurrency(trucks.reduce((s, r) => s + n(r.profit), 0))}</td>
+                  </tr></tfoot>
+                </table>
+                <p className="mt-3 text-xs text-gray-500">
+                  Other expenses not charged to a truck are in the income statement, not here. See them under{' '}
+                  <Link href="/logistics/fleet-expenses" className="font-medium text-[#780E20] hover:underline">Salaries & other expenses</Link>.
+                </p>
+              </CardContent>
+            </Card>
+
+            {products.length > 0 && (
+              <Card>
+                <CardHeader><CardTitle>By product carried</CardTitle></CardHeader>
+                <CardContent className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b text-xs text-gray-500"><tr>
+                      <th className="py-2 text-left font-medium">Product</th><th className="px-2 py-2 text-right font-medium">Trips</th>
+                      <th className="px-2 py-2 text-right font-medium">Income</th><th className="px-2 py-2 text-right font-medium">Trip costs</th>
+                      <th className="py-2 text-right font-medium">After trip costs</th>
+                    </tr></thead>
+                    <tbody>{products.map(p => (
+                      <tr key={p.product_code} className="border-b border-gray-50">
+                        <td className="py-2 font-medium">{p.product_name || p.product_code}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{p.trips}</td>
+                        <td className="px-2 py-2 text-right tabular-nums">{formatCurrency(n(p.revenue))}</td>
+                        <td className="px-2 py-2 text-right tabular-nums text-gray-600">{formatCurrency(n(p.expenses))}</td>
+                        <td className="py-2 text-right font-semibold tabular-nums">{formatCurrency(n(p.profit))}</td>
+                      </tr>))}
+                    </tbody>
+                  </table>
+                </CardContent>
+              </Card>
             )}
-          </CardContent>
-        </Card>
+          </>
+        )}
       </div>
     </AppLayout>
+  )
+}
+
+function Line({ label, value, strong, indent, sub }: { label: string; value: number; strong?: boolean; indent?: boolean; sub?: boolean }) {
+  return (
+    <tr className={strong ? 'border-t border-gray-200' : ''}>
+      <td className={`py-1.5 ${indent ? 'pl-4 text-gray-600' : ''} ${strong ? 'font-semibold' : ''} ${sub ? 'italic text-gray-700' : ''}`}>{label}</td>
+      <td className={`py-1.5 text-right tabular-nums ${strong ? 'font-semibold' : ''} ${indent ? 'text-gray-600' : ''} ${sub ? 'italic' : ''}`}>{formatCurrency(value)}</td>
+    </tr>
   )
 }

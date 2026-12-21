@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { useToast } from '@/components/ui/Toast'
 import { Plus, Wrench, Loader2, Search, Pencil, Trash2 } from 'lucide-react'
 import { format } from 'date-fns'
+import { FleetPeriodBar, useFleetPeriod } from '@/components/logistics/FleetPeriodBar'
 
 const MAINTENANCE_TYPES = [
   { value: 'tire_replacement', label: 'Tire Replacement' },
@@ -44,6 +45,7 @@ export default function VehicleMaintenancePage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
+  const fp = useFleetPeriod()
   const { data: trucksData } = useQuery({
     queryKey: ['vehicles', 'for-maintenance'],
     queryFn: () => fetchAllPages<Vehicle>('logistics/vehicles/', { haulage: 1 }),
@@ -52,8 +54,8 @@ export default function VehicleMaintenancePage() {
 
   // Fetch maintenance records
   const { data: maintenanceData, isLoading } = useQuery({
-    queryKey: ['vehicle-maintenance', searchTerm],
-    queryFn: () => logisticsApi.getAllVehicleMaintenance({ search: searchTerm }),
+    queryKey: ['vehicle-maintenance', searchTerm, fp.params],
+    queryFn: () => logisticsApi.getAllVehicleMaintenance({ ...fp.params, search: searchTerm, page_size: 1000, ordering: '-date' }),
   })
 
   // Create mutation
@@ -165,9 +167,14 @@ export default function VehicleMaintenancePage() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Vehicle Maintenance</h1>
-            <p className="text-sm text-slate-600 mt-1">Track vehicle maintenance and repair costs</p>
+            <h1 className="text-2xl font-bold text-slate-900">Repairs &amp; Maintenance</h1>
+            <p className="text-sm text-slate-600 mt-1">
+              Each truck&apos;s repairs, parts and servicing: {fp.label}.{' '}
+              <span className="font-semibold text-slate-800">{formatCurrency(maintenanceRecords.reduce((t, r) => t + Number(r.amount), 0))}</span>
+              {' '}on {new Set(maintenanceRecords.map(r => r.vehicle)).size} trucks
+            </p>
           </div>
+          <div className="ml-auto mr-2"><FleetPeriodBar fp={fp} /></div>
           <Button
             className="bg-[#780E20] hover:bg-[#9a1a30]"
             onClick={() => {

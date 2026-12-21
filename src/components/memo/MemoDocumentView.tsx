@@ -57,7 +57,7 @@ interface MemoDocumentData {
   approved_by_name?: string | null
   items: MemoItem[]
   payment_vouchers?: PaymentVoucherRef[]
-  memo_type?: 'procurement' | 'expense' | 'activity'
+  memo_type?: 'procurement' | 'expense' | 'activity' | 'imprest'
   justification?: string
   related_trip?: string
   expense_lines?: { id: number; expense_type_name?: string; amount: string | number; description?: string }[]
@@ -94,7 +94,7 @@ const fmtDateTimeLong = (iso?: string | null) => {
   })
 }
 
-const getItemName = (item: MemoItem) => item.item_name || item.product_name || '—'
+const getItemName = (item: MemoItem) => item.item_name || item.product_name || (item as any).description || '—'
 const getItemCode = (item: MemoItem) => item.item_code || item.product_code || '—'
 
 const formatActivityName = (s?: string | null) => {
@@ -240,7 +240,13 @@ export function MemoDocumentView({ memo, company }: Props) {
         ) : (
           <>
             {/* Activity approval */}
-            {!hasBody && (
+            {!hasBody && memo.memo_type === 'imprest' && (
+              <p className="mb-4 text-[15px]">
+                Kindly approve an imprest of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>,
+                to be retired with the list of expenses it is spent on.
+              </p>
+            )}
+            {!hasBody && memo.memo_type !== 'imprest' && (
               <p className="mb-4 text-[15px]">
                 Kindly approve <strong>{memo.activity_title || memo.title}</strong> at an estimated cost
                 of <strong>₦{Number(memo.total_amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>.

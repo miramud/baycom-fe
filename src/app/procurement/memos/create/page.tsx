@@ -3,6 +3,7 @@
 import { Suspense, useState, useMemo, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
+import { SuggestInput } from '@/components/memo/SuggestInput'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -30,6 +31,7 @@ import {
   ShoppingCart,
   Receipt,
   ClipboardCheck,
+  Wallet,
 } from 'lucide-react'
 
 interface Supplier {
@@ -50,12 +52,13 @@ interface ExpenseType {
   description: string
 }
 
-type LineRefType = 'item' | 'product'
+type LineRefType = 'text' | 'item' | 'product'
 
 interface MemoItemForm {
   ref_type: LineRefType
   item: number
   product: number
+  description: string
   quantity: string
   unit_price: string
 }
@@ -67,9 +70,10 @@ interface ExpenseLineForm {
   receipt_number: string
 }
 
-type MemoType = 'procurement' | 'expense' | 'activity'
+type MemoType = 'procurement' | 'expense' | 'activity' | 'imprest'
 
-const emptyItem = (): MemoItemForm => ({ ref_type: 'item', item: 0, product: 0, quantity: '', unit_price: '' })
+// A line just says what is bought; picking a catalogue item or product is optional
+const emptyItem = (): MemoItemForm => ({ ref_type: 'text', item: 0, product: 0, description: '', quantity: '', unit_price: '' })
 const emptyExpenseLine = (): ExpenseLineForm => ({ expense_type: '', amount: '', description: '', receipt_number: '' })
 
 const emptySupplierForm = {
@@ -180,6 +184,12 @@ const MEMO_TYPES = [
     description: 'Seek approval for business activities',
     icon: 'ClipboardCheck',
   },
+  {
+    value: 'imprest',
+    label: 'Imprest Request',
+    description: 'Ask for an imprest float, retired later with what was spent',
+    icon: 'Wallet',
+  },
 ]
 
 export default function CreateMemoPage() {
@@ -207,7 +217,10 @@ function CreateMemoForm() {
   const { addToast } = useToast()
   const queryClient = useQueryClient()
 
-  const [memoType, setMemoType] = useState<MemoType>('procurement')
+  const [memoType, setMemoType] = useState<MemoType>(() => {
+    const t = searchParams.get('type')
+    return t === 'imprest' || t === 'expense' || t === 'activity' ? t : 'procurement'
+  })
   const [supplierType, setSupplierType] = useState<'external' | 'trading_unit'>('external')
   const [tradingActivity, setTradingActivity] = useState('')
   const [targetActivity, setTargetActivity] = useState('')
@@ -332,6 +345,10 @@ function CreateMemoForm() {
               receipt_number: e.receipt_number || '',
             })))
           }
+        } else if (memo?.memo_type === 'imprest') {
+          setEstimatedCost(String(memo?.estimated_cost || ''))
+          setActivityJustification(memo?.justification || '')
+          setActivityBusinessUnit(memo?.business_unit ? String(memo.business_unit) : '')
         } else if (memo?.memo_type === 'activity') {
           setActivityTitle(memo?.activity_title || '')
           setActivityDescription(memo?.activity_description || '')
@@ -349,9 +366,10 @@ function CreateMemoForm() {
         if (Array.isArray(memo?.items) && memo.items.length > 0) {
           setItems(
             memo.items.map((i: any) => ({
-              ref_type: i.product ? 'product' : 'item',
+              ref_type: i.product ? 'product' : i.item ? 'item' : 'text',
               item: i.item ? Number(i.item) : 0,
               product: i.product ? Number(i.product) : 0,
+              description: i.description || '',
               quantity: String(i.quantity ?? ''),
               unit_price: String(i.unit_price ?? ''),
             })),
@@ -542,7 +560,7 @@ function CreateMemoForm() {
       }, 0)
     } else if (memoType === 'expense') {
       return expenseLines.reduce((sum, line) => sum + Number(line.amount || 0), 0)
-    } else if (memoType === 'activity') {
+    } else if (memoType === 'activity' || memoType === 'imprest') {
       return Number(estimatedCost || 0)
     }
     return 0
@@ -575,9 +593,10 @@ function CreateMemoForm() {
         addToast({ type: 'error', title: 'Validation Error', message: 'Please select a target operation.' })
         return
       }
-      const validItems = items.filter((i) => (i.ref_type === 'item' ? i.item : i.product) && i.quantity && i.unit_price)
+      const named = (i: MemoItemForm) => (i.ref_type === 'item' ? i.item : i.ref_type === 'product' ? i.product : i.description.trim())
+      const validItems = items.filter((i) => named(i) && i.quantity && i.unit_price)
       if (validItems.length === 0) {
-        addToast({ type: 'error', title: 'Validation Error', message: 'Add at least one valid line item.' })
+        addToast({ type: 'error', title: 'Validation Error', message: 'Add at least one line: what is bought, the quantity and the price.' })
         return
       }
 
@@ -592,6 +611,7 @@ function CreateMemoForm() {
         items: validItems.map((i) => ({
           item: i.ref_type === 'item' && i.item ? Number(i.item) : null,
           product: i.ref_type === 'product' && i.product ? Number(i.product) : null,
+          description: i.ref_type === 'text' ? i.description.trim() : '',
           quantity: i.quantity,
           unit_price: i.unit_price,
         })),
@@ -641,6 +661,24 @@ function CreateMemoForm() {
         justification: activityJustification.trim(),
         business_unit: activityBusinessUnit,
         expected_start_date: expectedStartDate || null,
+      }
+    }
+
+    // Imprest request: the amount, for which unit, and why
+    else if (memoType === 'imprest') {
+      if (!activityBusinessUnit) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Please select the business unit the imprest is for.' })
+        return
+      }
+      if (!(Number(estimatedCost) > 0)) {
+        addToast({ type: 'error', title: 'Validation Error', message: 'Enter the amount of imprest requested.' })
+        return
+      }
+      payload = {
+        ...payload,
+        estimated_cost: estimatedCost,
+        justification: activityJustification.trim(),
+        business_unit: activityBusinessUnit,
       }
     }
 
@@ -744,10 +782,11 @@ function CreateMemoForm() {
               <CardTitle>Memo Type</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                 {MEMO_TYPES.map((type) => {
                   const IconComponent = type.value === 'procurement' ? ShoppingCart
                     : type.value === 'expense' ? Receipt
+                    : type.value === 'imprest' ? Wallet
                     : ClipboardCheck
 
                   return (
@@ -1048,6 +1087,21 @@ function CreateMemoForm() {
                               type="button"
                               onClick={() => {
                                 const updated = [...items]
+                                updated[index] = { ...updated[index], ref_type: 'text', item: 0, product: 0 }
+                                setItems(updated)
+                              }}
+                              className={`px-3 py-1 text-xs font-medium transition-colors ${
+                                item.ref_type === 'text'
+                                  ? 'bg-gray-800 text-white'
+                                  : 'bg-white text-gray-600 hover:bg-gray-50'
+                              }`}
+                            >
+                              Describe it
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = [...items]
                                 updated[index] = { ...updated[index], ref_type: 'item', item: 0, product: 0 }
                                 setItems(updated)
                               }}
@@ -1087,8 +1141,20 @@ function CreateMemoForm() {
                         <div className="grid grid-cols-12 gap-2 items-end">
                           <div className="col-span-5">
                             <label className="block text-xs text-gray-500 mb-1">
-                              {item.ref_type === 'item' ? 'Item' : 'Product'}
+                              {item.ref_type === 'text' ? 'What is bought' : item.ref_type === 'item' ? 'Item' : 'Product'}
                             </label>
+                            {item.ref_type === 'text' ? (
+                              <SuggestInput
+                                value={item.description}
+                                placeholder="e.g. Compressor kit"
+                                onChange={(v) => updateItem(index, 'description', v)}
+                                onPick={(sg) => setItems(prev => prev.map((l, i) => i !== index ? l : {
+                                  ...l, description: sg.description,
+                                  unit_price: l.unit_price || String(Number(sg.last_price)),
+                                  quantity: l.quantity || (sg.last_quantity ? String(Number(sg.last_quantity)) : '1'),
+                                }))}
+                              />
+                            ) : (
                             <div className="flex gap-1">
                               <Select
                                 value={selectedId ? String(selectedId) : ''}
@@ -1140,6 +1206,7 @@ function CreateMemoForm() {
                                 <Plus className="w-4 h-4" />
                               </Button>
                             </div>
+                            )}
                           </div>
                           <div className="col-span-2">
                             <label className="block text-xs text-gray-500 mb-1">Quantity</label>
@@ -1323,10 +1390,12 @@ function CreateMemoForm() {
                             </div>
                             <div className="col-span-12">
                               <label className="block text-xs text-gray-500 mb-1">Description</label>
-                              <Input
-                                placeholder="Additional details..."
+                              <SuggestInput
+                                placeholder="What it is for, e.g. Brake lining"
                                 value={line.description}
-                                onChange={(e) => updateExpenseLine(index, 'description', e.target.value)}
+                                onChange={(v) => updateExpenseLine(index, 'description', v)}
+                                onPick={(sg) => setExpenseLines(prev => prev.map((l, i) => i !== index ? l
+                                  : { ...l, description: sg.description, amount: l.amount || String(Number(sg.last_price)) }))}
                               />
                             </div>
                           </div>
@@ -1336,6 +1405,49 @@ function CreateMemoForm() {
                   </CardContent>
                 </Card>
               </>
+            )}
+
+            {/* IMPREST REQUEST */}
+            {memoType === 'imprest' && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Imprest</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    An imprest is money advanced, not yet an expense. Once it is approved and paid, retire it from the memo
+                    with the list of what was spent; the retirement puts each expense on its truck or in the fleet&apos;s books,
+                    and from it you can ask for the imprest to be replenished.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        For <span className="text-red-500">*</span>
+                      </label>
+                      <Select value={activityBusinessUnit} onValueChange={setActivityBusinessUnit}>
+                        <SelectTrigger><SelectValue placeholder="Select business unit" /></SelectTrigger>
+                        <SelectContent>
+                          {availableBusinessUnits.map((bu) => (
+                            <SelectItem key={bu.value} value={bu.value}>{bu.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Amount requested <span className="text-red-500">*</span>
+                      </label>
+                      <Input type="number" placeholder="e.g. 5000000" value={estimatedCost}
+                        onChange={(e) => setEstimatedCost(e.target.value)} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">What it is for</label>
+                    <Textarea rows={3} value={activityJustification} onChange={(e) => setActivityJustification(e.target.value)}
+                      placeholder="e.g. Monthly imprest for truck repairs, papers and running costs, January 2027" />
+                  </div>
+                </CardContent>
+              </Card>
             )}
 
             {/* ACTIVITY APPROVAL MEMO FORM */}
@@ -1508,11 +1620,19 @@ function CreateMemoForm() {
                       )}
                     </>
                   )}
+                  {memoType === 'imprest' && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-500">For</span>
+                      <span className="font-medium text-right">
+                        {activityBusinessUnit ? availableBusinessUnits.find(bu => bu.value === activityBusinessUnit)?.label || '-' : '-'}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="border-t pt-4">
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-semibold text-gray-700">
-                      {memoType === 'activity' ? 'Estimated Cost' : 'Total Amount'}
+                      {memoType === 'activity' ? 'Estimated Cost' : memoType === 'imprest' ? 'Imprest requested' : 'Total Amount'}
                     </span>
                     <span className="text-2xl font-bold text-[#780E20]">{formatCurrency(grandTotal)}</span>
                   </div>

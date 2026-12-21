@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { logisticsApi, Vehicle, LogisticsDriver } from '@/lib/logistics-api'
+import { FLEET_LABEL, fleetName } from '@/components/logistics/FleetPeriodBar'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -40,6 +41,7 @@ const emptyForm = {
   purchase_price: 0,
   purchase_date: '',
   default_driver: '' as string,
+  fleet: 'main' as string,
 }
 
 const PAGE_SIZE = 20
@@ -62,12 +64,13 @@ export default function FleetManagementPage() {
   const [deletingVehicle, setDeletingVehicle] = useState<Vehicle | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [importPreview, setImportPreview] = useState<any[]>([])
+  const [fleetFilter, setFleetFilter] = useState<'' | 'main' | 'chinese'>('')
   const [importFile, setImportFile] = useState<File | null>(null)
 
   // Fetch one page of vehicles — searched and paged on the server
   const { data: vehiclesData, isLoading, isError, error } = useQuery({
-    queryKey: ['vehicles', 'page', page, search],
-    queryFn: () => logisticsApi.getVehicles({ page, page_size: PAGE_SIZE, search: search || undefined, haulage: 1 }),
+    queryKey: ['vehicles', 'page', page, search, fleetFilter],
+    queryFn: () => logisticsApi.getVehicles({ page, page_size: PAGE_SIZE, search: search || undefined, haulage: 1, fleet: fleetFilter || undefined }),
   })
 
   // Fleet-wide stats cover every truck, not just the page on screen
@@ -165,6 +168,7 @@ export default function FleetManagementPage() {
       purchase_price: parseFloat(vehicle.purchase_price) || 0,
       purchase_date: vehicle.purchase_date,
       default_driver: vehicle.default_driver ? String(vehicle.default_driver) : '',
+      fleet: (vehicle as any).fleet || 'main',
     })
     refetchDrivers()
     setDialogOpen(true)
@@ -178,7 +182,8 @@ export default function FleetManagementPage() {
       purchase_price: form.purchase_price.toString(),
       purchase_date: form.purchase_date,
       default_driver: form.default_driver ? parseInt(form.default_driver) : null,
-    }
+      fleet: form.fleet,
+    } as any
 
     if (editingVehicle) {
       updateMutation.mutate({ id: editingVehicle.id, data: vehicleData })
@@ -425,6 +430,14 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
           <CardHeader className="border-b border-slate-200">
             <div className="flex items-center justify-between">
               <CardTitle>All Trucks</CardTitle>
+              <div className="ml-auto mr-3 flex overflow-hidden rounded-lg border border-gray-200 text-sm">
+                {(['', 'main', 'chinese'] as const).map(f => (
+                  <button key={f || 'all'} type="button" onClick={() => { setFleetFilter(f); setPage(1) }}
+                    className={`px-3 py-1.5 font-medium ${fleetFilter === f ? 'bg-[#780E20] text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+                    {FLEET_LABEL[f]} {f ? `(${fleet.filter(v => (v as any).fleet === f).length})` : `(${fleet.length})`}
+                  </button>
+                ))}
+              </div>
               <div className="relative w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <Input
@@ -441,6 +454,7 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
               <TableHeader>
                 <TableRow>
                   <TableHead>Registration No.</TableHead>
+                  <TableHead>Fleet</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Capacity</TableHead>
                   <TableHead>Driver</TableHead>
@@ -471,6 +485,7 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                       onClick={() => router.push(`/logistics/fleet/${vehicle.id}`)}
                     >
                       <TableCell className="font-medium">{vehicle.registration_number}</TableCell>
+                      <TableCell>{fleetName((vehicle as any).fleet) || <span className="text-amber-600">not set</span>}</TableCell>
                       <TableCell>{vehicle.truck_type}</TableCell>
                       <TableCell className="tabular-nums">{Number(vehicle.capacity_liters) > 0
                         ? `${Math.round(Number(vehicle.capacity_liters)).toLocaleString()} ${/lpg/i.test(vehicle.truck_type || '') ? 'kg' : 'L'}`
@@ -572,6 +587,18 @@ GHI-789-BC,Tanker 45KL,45000,26000000,2023-06-10`
                   value={form.registration_number}
                   onChange={(e) => setForm({ ...form, registration_number: e.target.value })}
                 />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Fleet <span className="text-red-500">*</span>
+                </label>
+                <select value={form.fleet} onChange={(e) => setForm({ ...form, fleet: e.target.value })}
+                  className="h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-sm">
+                  <option value="main">Bayscom trucks</option>
+                  <option value="chinese">Chinese trucks</option>
+                </select>
+                <p className="mt-1 text-xs text-gray-400">The two fleets keep separate books.</p>
               </div>
 
               <div>

@@ -327,9 +327,19 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
             icon: Receipt,
           },
           {
-            label: 'Vehicle Maintenance',
+            label: 'Repairs & Maintenance',
             href: '/logistics/maintenance',
             icon: Wrench,
+          },
+          {
+            label: 'Salaries & Other Expenses',
+            href: '/logistics/fleet-expenses',
+            icon: Wallet,
+          },
+          {
+            label: 'Imprest',
+            href: '/procurement/imprest',
+            icon: Wallet,
           },
           {
             label: 'Trip Rates',
@@ -337,7 +347,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
             icon: Settings,
           },
           {
-            label: 'Logistics P&L Reports',
+            label: 'Logistics P&L',
             href: '/logistics/reports',
             icon: BarChart3,
           },
@@ -545,6 +555,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         children: [
           { label: 'Create Memo', href: '/procurement/memos/create', icon: Plus },
           { label: 'All Memos', href: '/procurement/memos', icon: ClipboardList },
+          { label: 'Imprest', href: '/procurement/imprest', icon: Wallet },
         ],
       },
     ] as NavItem[],
