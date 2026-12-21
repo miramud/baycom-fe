@@ -808,6 +808,17 @@ const filterNavigationSections = (
     .filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
 }
 
+// An officer whose own unit menu already has its Customers page (peddling, trading) is not
+// shown the company-wide Customers list as well: the same word twice in one menu.
+const withoutRepeatedCustomers = (sections: NavSection[]): NavSection[] => {
+  const hrefs = (items: NavItem[]): string[] => items.flatMap(i => [i.href ?? '', ...hrefs(i.children ?? [])])
+  const unitHasCustomers = sections.some(sec => hrefs(sec.items).some(h => h.endsWith('/customer-sales')))
+  if (!unitHasCustomers) return sections
+  return sections
+    .map(sec => sec.title !== 'CUSTOMERS' ? sec : { ...sec, items: sec.items.filter(i => i.href !== '/customers') })
+    .filter(sec => sec.items.length > 0)
+}
+
 interface SidebarProps {
   collapsed: boolean
 }
@@ -882,10 +893,10 @@ export function Sidebar({ collapsed }: SidebarProps) {
   const sections = useMemo<NavSection[]>(() => {
     const userBusinessUnits = user?.accessible_business_units_details
     const hasAllAccess = user?.has_all_unit_access
-    return [
-      MAIN_MENU,
-      ...filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess),
-    ]
+    const visible = filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess)
+    // Company-wide roles keep the full Customers list beside every unit's own page
+    const ownUnitsOnly = !hasAllAccess && !COMPANY_WIDE_ROLES.includes(userRole as string)
+    return [MAIN_MENU, ...(ownUnitsOnly ? withoutRepeatedCustomers(visible) : visible)]
   }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])

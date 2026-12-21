@@ -282,6 +282,9 @@ export default function BatchReportPage() {
                     ? 'Received is more than the waybill: check the figures.'
                     : Number(rv.waybill) > Number(rv.qty)
                       ? `Transit loss ${formatNumber(Number(rv.waybill) - Number(rv.qty))}${unit} (${((Number(rv.waybill) - Number(rv.qty)) / Number(rv.waybill) * 100).toFixed(2)}%)`
+                        + (Number(rv.cost) > 0
+                          ? `, worth ${formatCurrency((Number(rv.waybill) - Number(rv.qty)) * Number(rv.cost))}. Stock carries what arrived; the loss shows as its own line in the month's P&L.`
+                          : '')
                       : 'No transit loss.'}
                 </p>
               )}
@@ -292,7 +295,12 @@ export default function BatchReportPage() {
                 <Input value={rv.supplier} onChange={e => setRv({ ...rv, supplier: e.target.value })} className="mt-1" />
               </label>
               {Number(rv.qty) > 0 && Number(rv.cost) > 0 && (
-                <p className="col-span-2 text-sm text-gray-600">Batch cost <span className="font-semibold text-gray-900">{formatCurrency(Number(rv.qty) * Number(rv.cost))}</span></p>
+                <div className="col-span-2 text-sm text-gray-600 space-y-0.5">
+                  {Number(rv.waybill) > Number(rv.qty) && (
+                    <p>Paid on the waybill <span className="font-semibold text-gray-900">{formatCurrency(Number(rv.waybill) * Number(rv.cost))}</span></p>
+                  )}
+                  <p>Stock value (what arrived) <span className="font-semibold text-gray-900">{formatCurrency(Number(rv.qty) * Number(rv.cost))}</span></p>
+                </div>
               )}
             </div>
             <div className="px-7 py-4 bg-gray-50/80 flex justify-end gap-3 border-t border-gray-100">

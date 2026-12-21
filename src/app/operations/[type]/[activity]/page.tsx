@@ -870,7 +870,7 @@ Reason:`)?.trim()
                         type="number"
                         value={entryWaybill}
                         onChange={(e) => setEntryWaybill(e.target.value)}
-                        placeholder={`Loaded qty (${unit})`}
+                        placeholder={`Waybill qty (${unit})`}
                         title="Waybill quantity loaded for this customer, when more than was delivered"
                       />
                     </div>
