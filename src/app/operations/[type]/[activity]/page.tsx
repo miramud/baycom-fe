@@ -162,9 +162,12 @@ export default function OperationsActivityPage() {
   const [entryPrice, setEntryPrice] = useState('')
   const [entryAmountPaid, setEntryAmountPaid] = useState('')
   // Most peddling sales are paid on the spot (the PAYMENT RECORD's PAID): a sale is paid
-  // in full unless marked credit, or part-paid with the amount received
-  const [payMode, setPayMode] = useState<'paid' | 'credit' | 'part'>('paid')
+  // in full unless marked credit, or part-paid with the amount received. A trading load is
+  // paid for later by transfer (the trading report's PAYMENT DATE), so it starts as credit.
+  const defaultPayMode: 'paid' | 'credit' = type === 'trading' ? 'credit' : 'paid'
+  const [payMode, setPayMode] = useState<'paid' | 'credit' | 'part'>(defaultPayMode)
   const qtyRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { setPayMode(defaultPayMode) }, [defaultPayMode])
   const { user } = useAuthStore()
   const managesStock = ['admin', 'coo', 'managing_director', 'accountant'].includes((user as any)?.role) || !!(user as any)?.is_superuser
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null)
@@ -449,7 +452,7 @@ export default function OperationsActivityPage() {
       setEntryCustomer('')
       setEntryQuantity('')
       setEntryAmountPaid('')
-      setPayMode('paid')
+      setPayMode(defaultPayMode)
       setEntryWaybill('')
       setSelectedCustomerId(null)
       setBelowCostReason('')

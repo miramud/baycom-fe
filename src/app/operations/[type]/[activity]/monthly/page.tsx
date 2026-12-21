@@ -46,6 +46,9 @@ interface Pack {
     revenue: number; cost_of_sales: number; gross_margin: number; shortage_value: number
     expenses: { key: string; label: string; amount: number }[]; total_expenses: number; net_profit: number
     uncosted_volume: number
+    transfers_out?: { quantity: number; revenue: number; cost: number; margin: number; units: { to: string; quantity: number; revenue: number; cost: number; margin: number }[] }
+    total_gross_margin?: number
+    batch_losses?: { quantity: number; value: number; on_loads: number; on_receipt: number }
   }
   close: Close | null
 }
@@ -397,14 +400,30 @@ function MarginTab({ pack, unit }: { pack: Pack; unit: string }) {
 
 function PnlTab({ pack, monthLabel }: { pack: Pack; monthLabel: string }) {
   const p = pack.pnl
+  // A trading unit's loads to the peddling unit: a stock transfer, not a sale, so shown on its own
+  const loads = p.transfers_out && p.transfers_out.quantity > 0 ? p.transfers_out : null
   return (
     <Card className="border-0 shadow-sm ring-1 ring-gray-100 max-w-xl">
       <CardHeader className="pb-1"><CardTitle className="text-base">Profit and loss, {monthLabel}</CardTitle></CardHeader>
       <CardContent>
         <Row label="Sales" value={formatCurrency(p.revenue)} />
         <Row label="− Cost of sales (FIFO)" value={formatCurrency(p.cost_of_sales)} />
-        <Row label="Dealer gross margin" value={formatCurrency(p.gross_margin)} strong />
+        <Row label={loads ? 'Margin on sales to customers' : 'Dealer gross margin'} value={formatCurrency(p.gross_margin)} strong />
+        {loads && <>
+          {loads.units.map(u => (
+            <div key={u.to}>
+              <p className="text-xs font-medium text-gray-500 uppercase mt-3 mb-1">Loads to {u.to} ({formatNumber(u.quantity)} L)</p>
+              <Row label="Transfer value" value={formatCurrency(u.revenue)} />
+              <Row label="− Cost of the loads (FIFO)" value={formatCurrency(u.cost)} />
+              <Row label={`Margin on loads to ${u.to}`} value={formatCurrency(u.margin)} strong />
+            </div>
+          ))}
+          <Row label="Total gross margin" value={formatCurrency(p.total_gross_margin ?? p.gross_margin)} strong />
+        </>}
         <Row label="− Stock shortages" value={formatCurrency(p.shortage_value)} />
+        {p.batch_losses && Number(p.batch_losses.quantity) > 0 && (
+          <Row label={`− Batch losses (transit, ${formatNumber(Number(p.batch_losses.quantity))} L)`} value={formatCurrency(Number(p.batch_losses.value))} />
+        )}
         <p className="text-xs font-medium text-gray-500 uppercase mt-3 mb-1">Expenses</p>
         {p.expenses.map(e => <Row key={e.key + e.label} label={e.label} value={formatCurrency(e.amount)} />)}
         <Row label="Total expenses" value={formatCurrency(p.total_expenses)} strong />

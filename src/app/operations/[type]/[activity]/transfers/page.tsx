@@ -298,9 +298,12 @@ export default function TransfersPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={openBuy} disabled={!buId}>
-              <ShoppingBag className="w-4 h-4 mr-2" />Record Market Purchase
-            </Button>
+            {/* A trading unit receives its batches on the Batch Report */}
+            {type !== 'trading' && (
+              <Button variant="outline" onClick={openBuy} disabled={!buId}>
+                <ShoppingBag className="w-4 h-4 mr-2" />Record Market Purchase
+              </Button>
+            )}
             <Button onClick={openTransfer} disabled={!buId || counterparts.length === 0}>
               <Repeat className="w-4 h-4 mr-2" />Record Transfer
             </Button>
