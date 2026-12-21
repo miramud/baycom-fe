@@ -36,6 +36,8 @@ interface ComputedStockRecord {
   book_closing: number
   physical_closing: number | null
   variance: number | null
+  /** That day's own loss (+) or gain (−): the variance less the gap the previous count left */
+  day_change?: number | null
 }
 
 interface ComputedResponse {
@@ -169,9 +171,13 @@ export default function DailyStockPage() {
     }
   }
 
+  // That day's own difference (the variance carries every earlier day's too)
+  const dayDiff = (r: { variance: number | null; day_change?: number | null }) =>
+    r.variance === null ? null : (r.day_change ?? r.variance)
+
   const getVarianceBadge = (variance: number | null) => {
     if (variance === null) return <Badge variant="secondary">Not Closed</Badge>
-    if (variance === 0) return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Perfect</Badge>
+    if (Math.abs(variance) < 0.5) return <Badge variant="outline" className="border-green-500 text-green-700 bg-green-50">Perfect</Badge>
     if (variance > 0) return <Badge variant="outline" className="border-red-400 text-red-700 bg-red-50">Shortage</Badge>
     return <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50">Overage</Badge>
   }
@@ -299,7 +305,7 @@ export default function DailyStockPage() {
                       {showSent && <TableHead className="text-right">Sent out</TableHead>}
                       <TableHead className="text-right">Book Closing</TableHead>
                       <TableHead className="text-right">Physical Closing</TableHead>
-                      <TableHead className="text-right">Variance</TableHead>
+                      <TableHead className="text-right" title="That day's own difference between book and count. Shortages show as −.">Day&apos;s difference</TableHead>
                       <TableHead>Status</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -393,12 +399,13 @@ export default function DailyStockPage() {
                           </TableCell>
                           <TableCell className="text-right">
                             {record.variance !== null ? (
-                              <span className={record.variance > 0 ? 'text-red-600 font-semibold' : record.variance < 0 ? 'text-amber-600 font-semibold' : 'text-green-600 font-semibold'}>
-                                {record.variance > 0 ? '+' : ''}{formatNumber(record.variance)}
+                              <span className={dayDiff(record)! > 0.5 ? 'text-red-600 font-semibold' : dayDiff(record)! < -0.5 ? 'text-green-700 font-semibold' : 'text-gray-500'}
+                                title={`Book against count overall: ${record.variance > 0 ? '−' : '+'}${formatNumber(Math.abs(record.variance))}`}>
+                                {Math.abs(dayDiff(record)!) < 0.5 ? '0' : `${dayDiff(record)! > 0 ? '−' : '+'}${formatNumber(Math.abs(dayDiff(record)!))}`}
                               </span>
                             ) : '-'}
                           </TableCell>
-                          <TableCell>{getVarianceBadge(record.variance)}</TableCell>
+                          <TableCell>{getVarianceBadge(dayDiff(record))}</TableCell>
                         </TableRow>
                       )
                     })}

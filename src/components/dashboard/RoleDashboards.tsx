@@ -24,7 +24,7 @@ export interface MyDashboard {
   }
   unit?: {
     units: { id: number; name: string; activity_type: string }[]
-    today: { sales: number; quantity: number; lodged: number; to_lodge: number }
+    today: { sales: number; quantity: number; lodged: number; to_lodge: number; cash?: number }
     month: { sales: number; quantity: number }
     customers_owing: { count: number; amount: number; top: { name: string; current_balance: number | string }[] }
     stock: { product: string; unit: string; available: number }[]
@@ -117,17 +117,36 @@ export function AccountsStrip({ a }: { a: NonNullable<MyDashboard['accounts']> }
 function UnitDashboard({ d, mine }: { d: NonNullable<MyDashboard['unit']>; mine: MyDashboard['mine'] }) {
   const lpg = d.units.some(u => u.activity_type?.startsWith('lpg'))
   const qtyUnit = lpg ? 'kg' : 'L'
+  // The officer's own unit pages (peddling / trading): /operations/<type>/<product>
+  const unitBase = (() => {
+    const t = d.units.find(u => /_(peddling|trading)$/.test(u.activity_type || ''))?.activity_type
+    if (!t) return null
+    const [product, kind] = t.split('_')
+    return `/operations/${kind}/${product}`
+  })()
   return (
     <div className="space-y-6">
+      {unitBase && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={unitBase} className="inline-flex items-center gap-2 rounded-lg bg-[#780E20] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5f0b19]">
+            <Banknote className="w-4 h-4" /> Record today&apos;s sales
+          </Link>
+          <Link href={`${unitBase}/lodgements`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm hover:border-[#780E20] hover:text-[#780E20]">Lodge the day&apos;s cash</Link>
+          <Link href={`${unitBase}/payments`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm hover:border-[#780E20] hover:text-[#780E20]">Customer paid</Link>
+          <Link href={`${unitBase}/expenses`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm hover:border-[#780E20] hover:text-[#780E20]">Expense</Link>
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Tile label="Sales today" value={formatCurrency(d.today.sales)} icon={Banknote}
-              sub={`${d.today.quantity.toLocaleString()} ${qtyUnit} sold`} />
+              sub={`${d.today.quantity.toLocaleString()} ${qtyUnit} sold`} href={unitBase ?? undefined} />
         <Tile label="Still to lodge today" value={formatCurrency(d.today.to_lodge)} icon={Wallet}
-              sub={`Lodged so far: ${formatCurrency(d.today.lodged)}`}
-              tone={d.today.to_lodge > 0 ? 'text-[#D6892E]' : 'text-green-700'} />
+              sub={`Cash taken ${formatCurrency(d.today.cash ?? d.today.sales)} · lodged ${formatCurrency(d.today.lodged)}`}
+              tone={d.today.to_lodge > 0 ? 'text-[#D6892E]' : 'text-green-700'}
+              href={unitBase ? `${unitBase}/lodgements` : undefined} />
         <Tile label="Sales this month" value={formatCurrency(d.month.sales)} icon={Banknote}
-              sub={`${d.month.quantity.toLocaleString()} ${qtyUnit}`} />
+              sub={`${d.month.quantity.toLocaleString()} ${qtyUnit}`} href={unitBase ? `${unitBase}/monthly` : undefined} />
         <Tile label="Customers owing" value={formatCurrency(d.customers_owing.amount)} icon={AlertTriangle}
+              href={unitBase ? `${unitBase}/customer-sales` : undefined}
               sub={`${d.customers_owing.count} customer${d.customers_owing.count === 1 ? '' : 's'}`}
               tone={d.customers_owing.amount > 0 ? 'text-red-600' : 'text-gray-900'} />
       </div>
