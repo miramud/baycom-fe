@@ -1,439 +1,277 @@
 'use client'
 
 import { useOperationParams } from '@/hooks/useOperationParams'
-
-import { useState, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { Badge } from '@/components/ui/Badge'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
-import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
-import { useApiList, useApiCreate } from '@/hooks/useApiQuery'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { CustomerSelect, type CustomerOption } from '@/components/ui/CustomerSelect'
+import { useApiList } from '@/hooks/useApiQuery'
+import api from '@/lib/api-client'
+import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { ACTIVITY_LABELS } from '@/constants/activities'
-import { PAYMENT_TYPES, PAYMENT_METHODS, PAYMENT_STATUS_OPTIONS, PaymentStatus } from '@/constants/payments'
-import { StatusBadge } from '@/components/ui/StatusBadge'
-import {
-  Plus,
-  Loader2,
-  Banknote,
-  Search,
-  CreditCard,
-  Building,
-  TrendingUp,
-} from 'lucide-react'
-import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
+import { Plus, Search, Loader2, Wallet, CheckCircle, Clock, XCircle } from 'lucide-react'
 
-interface Payment {
+const PAGE_SIZE = 20
+
+interface Settlement {
   id: number
   date: string
-  payment_type: string
-  payment_method: string
-  amount: number
-  recipient: string
-  description: string
+  customer_id: number
+  customer_name: string
+  amount: string
   reference: string
-  status: PaymentStatus
+  status: 'pending' | 'cleared' | 'bounced' | 'cancelled'
+  recorded_by: string | null
+  confirmed_by: string | null
+  confirmation_notes: string
 }
 
-interface BusinessUnit {
-  id: number
-  name: string
-  activity_type: string | null
+interface Owing {
+  customer_id: number
+  customer_name: string
+  customer_code: string | null
+  customer_phone: string | null
+  outstanding_balance: number
 }
 
-const emptyForm = {
-  date: new Date().toISOString().split('T')[0],
-  payment_type: '',
-  payment_method: '',
-  amount: '',
-  recipient: '',
-  description: '',
-  reference: '',
-  status: 'pending' as PaymentStatus,
-}
+const STATUS = {
+  pending: { label: 'Awaiting accounts', cls: 'border-amber-300 text-amber-800 bg-amber-50', Icon: Clock },
+  cleared: { label: 'Confirmed', cls: 'border-green-300 text-green-700 bg-green-50', Icon: CheckCircle },
+  bounced: { label: 'Rejected', cls: 'border-red-300 text-red-700 bg-red-50', Icon: XCircle },
+  cancelled: { label: 'Cancelled', cls: 'border-gray-300 text-gray-600 bg-gray-50', Icon: XCircle },
+} as const
 
-export default function PaymentsPage() {
+/**
+ * Customers paying for what they bought on credit (the DEBTORS sheet's "amount paid").
+ * The unit's officer records it — they deal with the customer — and it settles the
+ * customer's oldest unpaid sales at once; accounts then confirm it against the bank.
+ */
+export default function CustomerPaymentsPage() {
   const { type, activity, activityType } = useOperationParams()
-
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
-
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState(emptyForm)
-
   const { addToast } = useToast()
-  const pageSize = 20
+  const qc = useQueryClient()
+  const params = useSearchParams()
 
-  // Fetch business unit for this activity type
-  const { data: buData } = useApiList<BusinessUnit>(`bus-${activityType}`, 'business-units/', {
-    page_size: 50,
-    activity_type: activityType
+  const { data: buData } = useApiList<{ id: number; name: string }>(`bus-${activityType}`, 'business-units/', {
+    page_size: 50, activity_type: activityType,
   })
   const businessUnit = buData?.results?.[0]
 
-  const { data, isLoading } = useApiList<Payment>(
-    `${activityType}-payments`,
-    'payments/',
-    {
-      page,
-      search,
-      page_size: pageSize,
-      business_unit: businessUnit?.id,
-      enabled: !!businessUnit
-    }
-  )
-  const createMutation = useApiCreate<Payment>('payments/', `${activityType}-payments`)
+  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const listParams = useMemo(() => {
+    const p: Record<string, any> = { page, page_size: PAGE_SIZE }
+    if (businessUnit) p.business_unit = businessUnit.id
+    if (search) p.search = search
+    if (status) p.status = status
+    return p
+  }, [page, businessUnit, search, status])
+  const { data, isLoading } = useQuery<{ count: number; results: Settlement[] }>({
+    queryKey: ['customer-settlements', activityType, listParams],
+    queryFn: () => api.get('payments/customer-settlements/', listParams),
+    enabled: !!businessUnit,
+  })
+  const rows = data?.results ?? []
 
-  const payments = data?.results || []
-  const totalCount = data?.count || 0
-  const totalPages = Math.ceil(totalCount / pageSize)
+  // Customers who owe this unit (the debtors), for the payment form
+  const { data: owingData } = useQuery<{ results: Owing[] }>({
+    queryKey: ['owing-customers', activityType, businessUnit?.id],
+    queryFn: () => api.get('sales/customer-ledger/', { business_unit: businessUnit!.id, page_size: 500 }),
+    enabled: !!businessUnit,
+  })
+  const owing = (owingData?.results ?? []).filter(c => Number(c.outstanding_balance) > 0)
+  const customerOptions: CustomerOption[] = owing.map(c => ({
+    id: c.customer_id, name: c.customer_name, code: c.customer_code || '', phone: c.customer_phone || undefined,
+  }))
 
-  const summary = useMemo(() => {
-    let totalPaid = 0
-    let pendingCount = 0
-    let completedCount = 0
-    let totalPending = 0
+  // ── Record a payment ───────────────────────────────────────────────────
+  const [open, setOpen] = useState(false)
+  const [customerName, setCustomerName] = useState('')
+  const [customerId, setCustomerId] = useState<number | null>(null)
+  const [amount, setAmount] = useState('')
+  const [payDate, setPayDate] = useState(todayISO())
+  const [reference, setReference] = useState('')
+  const [saving, setSaving] = useState(false)
+  const owes = owing.find(c => c.customer_id === customerId)?.outstanding_balance
 
-    payments.forEach((p) => {
-      if (p.status === 'completed') {
-        totalPaid += p.amount
-        completedCount++
-      } else if (p.status === 'pending') {
-        totalPending += p.amount
-        pendingCount++
-      }
-    })
-
-    return { totalPaid, pendingCount, completedCount, totalPending }
-  }, [payments])
-
-  const openCreate = () => {
-    setForm({
-      ...emptyForm,
-      reference: `PAY-${Date.now()}`,
-    })
-    setDialogOpen(true)
+  const openFor = (c?: Owing) => {
+    setCustomerName(c?.customer_name || ''); setCustomerId(c?.customer_id ?? null)
+    setAmount(c ? String(Number(c.outstanding_balance)) : ''); setPayDate(todayISO()); setReference('')
+    setOpen(true)
   }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-
-    if (!businessUnit) {
-      addToast({ type: 'error', title: 'Error', message: 'Business unit not found' })
-      return
+  // Opened from a customer's account: ?customer=<id>
+  useEffect(() => {
+    const id = Number(params.get('customer'))
+    if (id && owing.length && !open) {
+      const c = owing.find(o => o.customer_id === id)
+      if (c) openFor(c)
     }
+  }, [params, owing.length])  // eslint-disable-line react-hooks/exhaustive-deps
 
-    const payload = {
-      date: form.date,
-      payment_type: form.payment_type,
-      payment_method: form.payment_method,
-      amount: parseFloat(form.amount),
-      recipient: form.recipient,
-      description: form.description,
-      reference: form.reference,
-      status: form.status,
-      business_unit: businessUnit.id,
-    }
-
+  const save = async () => {
+    if (!customerId || !(Number(amount) > 0) || !payDate) return
+    setSaving(true)
     try {
-      await createMutation.mutateAsync(payload)
-      addToast({ type: 'success', title: 'Success', message: 'Payment recorded successfully' })
-      setDialogOpen(false)
-    } catch (err: any) {
-      addToast({ type: 'error', title: 'Error', message: extractErrorMessage(err) })
-    }
+      const r = await api.post<{ status: string }>('payments/customer-settlement/', {
+        customer: customerId, amount: Number(amount).toFixed(2), date: payDate, reference: reference.trim(),
+      }) as any
+      addToast({
+        type: 'success', title: 'Payment recorded',
+        message: `${formatCurrency(Number(amount))} from ${customerName}, set against their oldest unpaid sales.${r?.status === 'pending' ? ' Accounts will confirm it against the bank.' : ''}`,
+      })
+      setOpen(false)
+      qc.invalidateQueries({ queryKey: ['customer-settlements'] })
+      qc.invalidateQueries({ queryKey: ['owing-customers'] })
+      qc.invalidateQueries({ queryKey: ['sales-for-lodgement'] })
+      qc.invalidateQueries({ queryKey: ['lodgements-summary'] })
+    } catch (e: any) {
+      addToast({ type: 'error', title: 'Payment not recorded', message: extractErrorMessage(e) })
+    } finally { setSaving(false) }
   }
+
+  const totalOwed = owing.reduce((s, c) => s + Number(c.outstanding_balance), 0)
+  const pending = rows.filter(r => r.status === 'pending')
 
   return (
     <AppLayout>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Banknote className="w-8 h-8 text-blue-600" />
+            <div className="w-10 h-10 rounded-lg bg-[#780E20]/10 flex items-center justify-center"><Wallet className="w-5 h-5 text-[#780E20]" /></div>
             <div>
-              <h1 className="text-3xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Payments</h1>
-              <p className="text-gray-600 mt-1">Track all payment transactions and expenses</p>
+              <p className="text-xs text-gray-500">{pageTitle}</p>
+              <h1 className="text-2xl font-bold text-gray-900">Customer Payments</h1>
+              <p className="text-sm text-gray-500">Customers paying for what they bought on credit. Accounts confirm each payment against the bank.</p>
             </div>
           </div>
-          <Button onClick={openCreate}>
-            <Plus className="w-4 h-4 mr-2" />
-            Record Payment
-          </Button>
+          <Button onClick={() => openFor()}><Plus className="w-4 h-4 mr-2" />Customer paid</Button>
         </div>
 
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Total Paid</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(summary.totalPaid)}</p>
-                </div>
-                <div className="p-3 bg-green-100 rounded-lg">
-                  <DollarSign className="w-6 h-6 text-green-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Pending Amount</p>
-                  <p className="text-2xl font-bold text-yellow-600">{formatCurrency(summary.totalPending)}</p>
-                </div>
-                <div className="p-3 bg-yellow-100 rounded-lg">
-                  <CreditCard className="w-6 h-6 text-yellow-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Completed</p>
-                  <p className="text-2xl font-bold text-gray-900">{summary.completedCount}</p>
-                  <p className="text-xs text-gray-500 mt-1">transactions</p>
-                </div>
-                <div className="p-3 bg-blue-100 rounded-lg">
-                  <Building className="w-6 h-6 text-blue-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Pending</p>
-                  <p className="text-2xl font-bold text-gray-900">{summary.pendingCount}</p>
-                  <p className="text-xs text-gray-500 mt-1">transactions</p>
-                </div>
-                <div className="p-3 bg-purple-100 rounded-lg">
-                  <TrendingUp className="w-6 h-6 text-purple-600" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Card><CardContent className="p-4">
+            <p className="text-xs font-medium text-gray-500">Customers owe</p>
+            <p className="text-xl font-bold text-red-600">{formatCurrency(totalOwed)}</p>
+            <p className="text-[11px] text-gray-400">{owing.length} {owing.length === 1 ? 'customer' : 'customers'}</p>
+          </CardContent></Card>
+          <Card><CardContent className="p-4">
+            <p className="text-xs font-medium text-gray-500">Awaiting accounts (this page)</p>
+            <p className="text-xl font-bold text-amber-700">{formatCurrency(pending.reduce((s, r) => s + Number(r.amount), 0))}</p>
+            <p className="text-[11px] text-gray-400">{pending.length} {pending.length === 1 ? 'payment' : 'payments'}</p>
+          </CardContent></Card>
+          <Card><CardContent className="p-4">
+            <p className="text-xs font-medium text-gray-500">Payments recorded</p>
+            <p className="text-xl font-bold text-gray-900">{data?.count ?? 0}</p>
+          </CardContent></Card>
         </div>
 
-        {/* Payments Table */}
         <Card>
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <CardTitle>Payment Transactions ({totalCount})</CardTitle>
-              <div className="relative w-full sm:w-72">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <Input
-                  placeholder="Search payments..."
-                  value={search}
-                  onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-                  className="pl-10"
-                />
+          <CardContent className="p-0">
+            <div className="flex flex-wrap items-center gap-3 p-4 border-b border-gray-100">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input className="pl-9" placeholder="Search customer…" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+              </div>
+              <div className="flex rounded-lg border border-gray-200 p-0.5 text-xs font-medium">
+                {[['', 'All'], ['pending', 'Awaiting accounts'], ['cleared', 'Confirmed'], ['bounced', 'Rejected']].map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => { setStatus(v); setPage(1) }}
+                    className={`rounded-md px-3 py-1.5 ${status === v ? 'bg-[#780E20] text-white' : 'text-gray-600 hover:text-gray-900'}`}>{l}</button>
+                ))}
               </div>
             </div>
-          </CardHeader>
-          <CardContent>
             {isLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
-              </div>
-            ) : payments.length === 0 ? (
-              <div className="text-center py-12">
-                <Banknote className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-500">No payments found.</p>
-                <Button onClick={openCreate} variant="outline" className="mt-4">
-                  <Plus className="w-4 h-4 mr-2" />
-                  Record First Payment
-                </Button>
-              </div>
+              <div className="py-16 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-300" /></div>
+            ) : rows.length === 0 ? (
+              <p className="py-16 text-center text-sm text-gray-500">No customer payments{status ? ' with this status' : ''} yet.</p>
             ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Reference</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Recipient</TableHead>
-                        <TableHead>Description</TableHead>
-                        <TableHead>Method</TableHead>
-                        <TableHead className="text-right">Amount</TableHead>
-                        <TableHead>Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {payments.map((payment) => (
-                        <TableRow key={payment.id}>
-                          <TableCell className="font-medium">{formatDate(payment.date)}</TableCell>
-                          <TableCell className="font-mono text-sm">{payment.reference}</TableCell>
-                          <TableCell>{payment.payment_type}</TableCell>
-                          <TableCell>{payment.recipient}</TableCell>
-                          <TableCell className="max-w-xs truncate">{payment.description}</TableCell>
-                          <TableCell>{payment.payment_method}</TableCell>
-                          <TableCell className="text-right font-bold">{formatCurrency(payment.amount)}</TableCell>
-                          <TableCell><StatusBadge status={payment.status} type="payment" /></TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-                {totalPages > 1 && (
-                  <div className="mt-4">
-                    <Pagination
-                      currentPage={page}
-                      totalPages={totalPages}
-                      totalCount={totalCount}
-                      pageSize={pageSize}
-                      onPageChange={setPage}
-                    />
-                  </div>
-                )}
-              </>
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>Date</TableHead><TableHead>Customer</TableHead><TableHead className="text-right">Amount</TableHead>
+                  <TableHead>Teller / reference</TableHead><TableHead>Recorded by</TableHead><TableHead>Status</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>{rows.map(r => {
+                  const st = STATUS[r.status] ?? STATUS.pending
+                  return (
+                    <TableRow key={r.id}>
+                      <TableCell className="whitespace-nowrap">{formatDate(r.date)}</TableCell>
+                      <TableCell className="font-medium">{r.customer_name}</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(Number(r.amount))}</TableCell>
+                      <TableCell className="text-gray-500">{r.reference || '—'}</TableCell>
+                      <TableCell className="text-gray-500 text-sm">{r.recorded_by || '—'}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={`text-[10px] px-2 py-0.5 ${st.cls}`}><st.Icon className="w-3 h-3 mr-1" />{st.label}</Badge>
+                        {r.status === 'bounced' && r.confirmation_notes && <p className="text-[11px] text-red-600 mt-1">{r.confirmation_notes}</p>}
+                        {r.status === 'cleared' && r.confirmed_by && <p className="text-[11px] text-gray-400 mt-1">by {r.confirmed_by}</p>}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}</TableBody>
+              </Table>
+            )}
+            {(data?.count ?? 0) > PAGE_SIZE && (
+              <div className="p-4 border-t border-gray-100">
+                <Pagination currentPage={page} totalPages={Math.ceil((data?.count ?? 0) / PAGE_SIZE)} totalCount={data?.count ?? 0} pageSize={PAGE_SIZE} onPageChange={setPage} />
+              </div>
             )}
           </CardContent>
         </Card>
-      </div>
 
-      {/* Create Payment Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Record New Payment</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSubmit}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent className="max-w-md !p-0 overflow-hidden">
+            <div className="px-7 pt-7 pb-5 border-b border-gray-100">
+              <h2 className="text-lg font-semibold text-gray-900">Customer paid</h2>
+              <p className="text-sm text-gray-400">It settles the customer&apos;s oldest unpaid sales first. Accounts confirm it against the bank.</p>
+            </div>
+            <div className="px-7 py-5 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Date *</label>
-                <Input
-                  type="date"
-                  value={form.date}
-                  onChange={(e) => setForm({ ...form, date: e.target.value })}
-                  required
+                <label className="block text-sm font-medium text-gray-700 mb-1">Customer <span className="text-red-400">*</span></label>
+                <CustomerSelect
+                  customers={customerOptions}
+                  value={customerName}
+                  onChange={(name) => { setCustomerName(name); setCustomerId(customerOptions.find(c => c.name === name)?.id ?? null) }}
+                  onCreateNew={async () => null}
+                  onSelected={(c) => {
+                    setCustomerId(c.id)
+                    const o = owing.find(x => x.customer_id === c.id)
+                    if (o) setAmount(String(Number(o.outstanding_balance)))
+                  }}
+                  placeholder="Search customers who owe…"
                 />
+                {owes !== undefined && <p className="text-xs text-gray-500 mt-1">Owes {formatCurrency(Number(owes))}</p>}
               </div>
-
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="pay-amount" className="block text-sm font-medium text-gray-700 mb-1">Amount paid <span className="text-red-400">*</span></label>
+                  <Input id="pay-amount" type="number" value={amount} onChange={e => setAmount(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="pay-date" className="block text-sm font-medium text-gray-700 mb-1">Date paid <span className="text-red-400">*</span></label>
+                  <Input id="pay-date" type="date" value={payDate} max={todayISO()} onChange={e => setPayDate(e.target.value)} />
+                </div>
+              </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Payment Type *</label>
-                <Select value={form.payment_type} onValueChange={(val) => setForm({ ...form, payment_type: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PAYMENT_TYPES.map((type) => (
-                      <SelectItem key={type} value={type}>
-                        {type}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Payment Method *</label>
-                <Select value={form.payment_method} onValueChange={(val) => setForm({ ...form, payment_method: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select method" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PAYMENT_METHODS.map((method) => (
-                      <SelectItem key={method} value={method}>
-                        {method}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Amount (₦) *</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={form.amount}
-                  onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                  placeholder="0.00"
-                  required
-                />
-              </div>
-
-              <div className="col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Recipient *</label>
-                <Input
-                  value={form.recipient}
-                  onChange={(e) => setForm({ ...form, recipient: e.target.value })}
-                  placeholder="Name of recipient"
-                  required
-                />
-              </div>
-
-              <div className="col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Description *</label>
-                <Input
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Payment details"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Reference</label>
-                <Input
-                  value={form.reference}
-                  onChange={(e) => setForm({ ...form, reference: e.target.value })}
-                  placeholder="Auto-generated"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Status *</label>
-                <Select value={form.status} onValueChange={(val) => setForm({ ...form, status: val as PaymentStatus })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PAYMENT_STATUS_OPTIONS.map((status) => (
-                      <SelectItem key={status.value} value={status.value}>
-                        {status.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="pay-ref" className="block text-sm font-medium text-gray-700 mb-1">Teller / reference</label>
+                <Input id="pay-ref" value={reference} onChange={e => setReference(e.target.value)} placeholder="e.g. TRN or transfer ref" />
               </div>
             </div>
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Recording...
-                  </>
-                ) : (
-                  'Record Payment'
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+            <div className="px-7 py-4 bg-gray-50/80 flex justify-end gap-3 border-t border-gray-100">
+              <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
+              <Button onClick={save} loading={saving} disabled={!customerId || !(Number(amount) > 0) || !payDate}>Save payment</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
     </AppLayout>
   )
 }

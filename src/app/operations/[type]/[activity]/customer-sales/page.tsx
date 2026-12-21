@@ -26,6 +26,7 @@ import {
   AlertTriangle,
   CheckCircle,
   Fuel,
+  Wallet,
 } from 'lucide-react'
 import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
@@ -112,7 +113,7 @@ export default function CustomerSalesPage() {
                 <Fuel className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Customer Accounts</h1>
+                <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>Customers</h1>
                 <p className="text-gray-500 text-sm mt-0.5">Customer sales ledger with purchase history and outstanding balances.</p>
               </div>
             </div>
@@ -266,7 +267,15 @@ export default function CustomerSalesPage() {
                           <TableCell className="text-center">
                             <StatusBadge status={customer.payment_status} type="payment" />
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right whitespace-nowrap">
+                            {Number(customer.outstanding_balance) > 0 && (
+                              <Link href={`/operations/${type}/${activity}/payments?customer=${customer.customer_id}`}>
+                                <Button variant="outline" size="sm" className="h-8 mr-1">
+                                  <Wallet className="w-3.5 h-3.5 mr-1.5" />
+                                  Customer paid
+                                </Button>
+                              </Link>
+                            )}
                             <Link href={`/customers/${customer.customer_id}`}>
                               <Button variant="ghost" size="sm" className="h-8">
                                 <Eye className="w-3.5 h-3.5 mr-1.5" />

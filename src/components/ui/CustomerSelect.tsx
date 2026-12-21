@@ -19,6 +19,8 @@ interface CustomerSelectProps {
   placeholder?: string
   disabled?: boolean
   loading?: boolean
+  /** Called when a listed customer is picked (click, Enter or Tab), e.g. to fill in their usual price */
+  onSelected?: (customer: CustomerOption) => void
 }
 
 export function CustomerSelect({
@@ -29,9 +31,11 @@ export function CustomerSelect({
   placeholder = 'Search customer...',
   disabled = false,
   loading = false,
+  onSelected,
 }: CustomerSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [active, setActive] = useState(0)     // the highlighted match: Enter or Tab picks it
   const [creating, setCreating] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -60,11 +64,32 @@ export function CustomerSelect({
   )
 
   const exactMatch = customers.some(c => c.name.toLowerCase() === searchLower)
+  const shown = filtered.slice(0, 50)
+  useEffect(() => { setActive(0) }, [search])
 
   const handleSelect = (customer: CustomerOption) => {
     onChange(customer.name)
     setSearch('')
     setIsOpen(false)
+    onSelected?.(customer)
+  }
+
+  // Keyboard: ↑/↓ move, Enter or Tab picks the highlighted customer, Esc closes
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!isOpen) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault(); setActive(i => Math.min(i + 1, Math.max(shown.length - 1, 0)))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault(); setActive(i => Math.max(i - 1, 0))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (search.trim() && shown[active]) handleSelect(shown[active])
+    } else if (e.key === 'Tab') {
+      if (search.trim() && shown[active]) handleSelect(shown[active])   // focus moves on to the quantity
+      else setIsOpen(false)
+    } else if (e.key === 'Escape') {
+      setIsOpen(false)
+    }
   }
 
   const handleClear = (e: React.MouseEvent) => {
@@ -114,11 +139,12 @@ export function CustomerSelect({
           value={isOpen ? search : value}
           onChange={(e) => handleInputChange(e.target.value)}
           onFocus={() => { setIsOpen(true); setSearch(value || '') }}
+          onKeyDown={handleKeyDown}
           disabled={disabled}
         />
         {loading && <Loader2 className="w-4 h-4 text-gray-300 animate-spin mr-2 shrink-0" />}
         {value && !disabled && (
-          <button type="button" onClick={handleClear} className="p-1 mr-1 text-gray-300 hover:text-gray-500 cursor-pointer">
+          <button type="button" tabIndex={-1} aria-label="Clear customer" onClick={handleClear} className="p-1 mr-1 text-gray-300 hover:text-gray-500 cursor-pointer">
             <X className="w-3.5 h-3.5" />
           </button>
         )}
@@ -139,13 +165,16 @@ export function CustomerSelect({
                 No customers match &quot;{search}&quot;
               </div>
             ) : (
-              filtered.slice(0, 50).map((customer) => (
+              shown.map((customer, i) => (
                 <button
                   key={customer.id}
                   type="button"
+                  tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActive(i)}
                   onClick={() => handleSelect(customer)}
-                  className={`w-full px-4 py-2.5 text-left hover:bg-gray-50 transition-colors cursor-pointer ${
-                    customer.name === value ? 'bg-[#780E20]/[0.03]' : ''
+                  className={`w-full px-4 py-2.5 text-left transition-colors cursor-pointer ${
+                    i === active && search.trim() ? 'bg-[#780E20]/[0.06]' : customer.name === value ? 'bg-[#780E20]/[0.03]' : 'hover:bg-gray-50'
                   }`}
                 >
                   <div className="flex items-center justify-between">

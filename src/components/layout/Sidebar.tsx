@@ -207,6 +207,9 @@ const generateStationMenu = (station: FillingStation): NavItem => {
 
 // Every peddling unit has the same menu. The only difference is where its product
 // comes from: AGO/PMS from their trading unit (stock transfers), LPG from Kuchikau.
+// Finance and the managers: the detail behind a unit's figures
+const OVERSIGHT: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant']
+
 const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavItem => {
   const base = `/operations/peddling/${code}`
   const fromDepot = code === 'lpg'
@@ -215,20 +218,22 @@ const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavIt
     activity: `${code}_peddling`,
     href: base,
     icon,
+    // What the officer keeps every day first (the workbook's sheets they type into), then the
+    // month report; the stock, truck and supplier detail is for finance and the managers
     children: [
       { label: 'Daily Sales', href: base, icon: ShoppingCart },
-      { label: 'Customer Sales', href: `${base}/customer-sales`, icon: Users },
       { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard },
-      { label: 'Trucks', href: `${base}/trucks`, icon: Truck },
+      { label: 'Customers', href: `${base}/customer-sales`, icon: Users },
+      { label: 'Customer Payments', href: `${base}/payments`, icon: Banknote },
       { label: 'Receive Stock', href: fromDepot ? '/depot-supply' : `${base}/transfers`, icon: Truck },
-      { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText },
-      { label: 'Stock Management', href: `/${code}-peddling/stock-management`, icon: Warehouse },
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
-      { label: 'Batch Tracking', href: `/${code}-peddling/batch-tracking`, icon: Package },
-      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList },
-      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
       { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
-      { label: 'Payments', href: `${base}/payments`, icon: Banknote },
+      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText, roles: OVERSIGHT },
+      { label: 'Trucks', href: `${base}/trucks`, icon: Truck, roles: OVERSIGHT },
+      { label: 'Stock Management', href: `/${code}-peddling/stock-management`, icon: Warehouse, roles: OVERSIGHT },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
+      { label: 'Batch Tracking', href: `/${code}-peddling/batch-tracking`, icon: Package, roles: OVERSIGHT },
+      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList, roles: OVERSIGHT },
     ],
   }
 }
@@ -271,7 +276,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
               { label: 'Monthly Report', href: '/operations/trading/ago/monthly', icon: CalendarRange },
               { label: 'Batch Report', href: '/operations/trading/ago/batch-report', icon: Layers },
               { label: 'Expenses', href: '/operations/trading/ago/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/trading/ago/payments', icon: Banknote },
+              { label: 'Customer Payments', href: '/operations/trading/ago/payments', icon: Banknote },
             ],
           },
           {
@@ -291,7 +296,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
               { label: 'Monthly Report', href: '/operations/trading/pms/monthly', icon: CalendarRange },
               { label: 'Batch Report', href: '/operations/trading/pms/batch-report', icon: Layers },
               { label: 'Expenses', href: '/operations/trading/pms/expenses', icon: DollarSign },
-              { label: 'Payments', href: '/operations/trading/pms/payments', icon: Banknote },
+              { label: 'Customer Payments', href: '/operations/trading/pms/payments', icon: Banknote },
             ],
           },
           // LPG has no trading business (Kuchikau → the peddler's truck → dealers / Garki)
@@ -422,6 +427,13 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         label: 'Receipt Verification',
         href: '/finance/cash-bank/receipt-verification',
         icon: WalletCards,
+        color: 'from-teal-600 to-teal-700',
+        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+      },
+      {
+        label: 'Confirm Customer Payments',
+        href: '/finance/cash-bank/customer-payments',
+        icon: Wallet,
         color: 'from-teal-600 to-teal-700',
         roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
       },
@@ -797,7 +809,12 @@ const filterNavigationSections = (
           children: item.children ? filterNavigation(item.children, userRole) : undefined,
         }))
         // a menu whose every entry is hidden goes too (e.g. Reports for the fleet manager)
-        .filter((item: NavItem) => !item.children || item.children.length > 0),
+        .filter((item: NavItem) => !item.children || item.children.length > 0)
+        // a menu left with one sub-menu opens straight onto its pages (Peddling → AGO Peddling's pages)
+        .map((item: NavItem) => {
+          const only = item.children?.length === 1 ? item.children[0] : null
+          return only?.children?.length ? { ...item, label: only.label, href: only.href, children: only.children } : item
+        }),
     }))
     .filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
 }

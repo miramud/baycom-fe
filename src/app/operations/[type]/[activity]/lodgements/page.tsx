@@ -129,8 +129,22 @@ export default function LodgementsPage() {
   const [dayRef, setDayRef] = useState('')
   const [dayTellerDate, setDayTellerDate] = useState('')
 
+  // What the day's deposit should be: the cash taken at that day's sales (credit is
+  // settled later, on its own), and the bank used last time
+  const [dayExpected, setDayExpected] = useState<{ sales: string; cash_taken: string; credit: string; already_lodged: string; to_lodge: string; last_bank: string } | null>(null)
+  const loadDayExpected = async (salesDate: string, fillAmount: boolean) => {
+    if (!businessUnit || !salesDate) return
+    try {
+      const r = await api.get<any>('sales/lodgements/day-expected/', { business_unit: businessUnit.id, sales_date: salesDate }) as any
+      setDayExpected(r)
+      if (fillAmount && Number(r.to_lodge) > 0) setDayAmount(String(Number(r.to_lodge)))
+      if (r.last_bank) setDayBank(b => b || r.last_bank)
+    } catch { setDayExpected(null) }
+  }
   const openDayDialog = (salesDate = todayISO(), amount = '') => {
     setDaySalesDate(salesDate); setDayAmount(amount); setDayRef(''); setDayTellerDate('')
+    setDayExpected(null)
+    loadDayExpected(salesDate, !amount)
     setDayOpen(true)
   }
 
@@ -182,7 +196,7 @@ export default function LodgementsPage() {
         sales_date: paySale.date,
         reference: payRef.trim(),
       })
-      addToast({ type: 'success', title: 'Payment recorded', message: `${formatCurrency(Number(payAmount))} from ${paySale.customer_name} applied to the ${formatDate(paySale.date)} sale first.` })
+      addToast({ type: 'success', title: 'Payment recorded', message: `${formatCurrency(Number(payAmount))} from ${paySale.customer_name} applied to the ${formatDate(paySale.date)} sale first. Accounts will confirm it against the bank.` })
       setPaySale(null)
       refresh()
     } catch (e: any) {
@@ -491,15 +505,15 @@ export default function LodgementsPage() {
           <div className="px-7 pt-7 pb-5 border-b border-gray-100">
             <h2 className="text-lg font-semibold text-gray-900">Record Day Deposit</h2>
             <p className="text-sm text-gray-400">
-              One bank deposit for a whole day&apos;s cash sales. It is reconciled against all sales
-              that day: company-truck fuel is not expected at the bank.
+              One bank deposit for the cash taken at the day&apos;s sales. Credit sales are not
+              expected at the bank that day: record them when the customer pays.
             </p>
           </div>
           <div className="px-7 py-5 space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="day-sales-date" className="block text-sm font-medium text-gray-700 mb-1">Sales date <span className="text-red-400">*</span></label>
-                <Input id="day-sales-date" type="date" value={daySalesDate} max={todayISO()} onChange={e => setDaySalesDate(e.target.value)} />
+                <Input id="day-sales-date" type="date" value={daySalesDate} max={todayISO()} onChange={e => { setDaySalesDate(e.target.value); loadDayExpected(e.target.value, true) }} />
               </div>
               <div>
                 <label htmlFor="day-teller-date" className="block text-sm font-medium text-gray-700 mb-1">Teller date</label>
@@ -507,6 +521,25 @@ export default function LodgementsPage() {
                 <p className="text-[11px] text-gray-400 mt-1">Blank = same as sales date</p>
               </div>
             </div>
+            {dayExpected && (
+              <div className="rounded-xl bg-gray-50 p-3 text-sm space-y-1">
+                <div className="flex justify-between"><span className="text-gray-500">Sales that day</span><span className="tabular-nums">{formatCurrency(Number(dayExpected.sales))}</span></div>
+                {Number(dayExpected.credit) > 0 && (
+                  <div className="flex justify-between"><span className="text-gray-500">On credit (not banked today)</span><span className="tabular-nums text-gray-500">−{formatCurrency(Number(dayExpected.credit))}</span></div>
+                )}
+                {Number(dayExpected.already_lodged) > 0 && (
+                  <div className="flex justify-between"><span className="text-gray-500">Already lodged</span><span className="tabular-nums text-gray-500">−{formatCurrency(Number(dayExpected.already_lodged))}</span></div>
+                )}
+                <div className="flex justify-between border-t border-gray-200 pt-1 font-semibold"><span>To lodge</span><span className="tabular-nums">{formatCurrency(Number(dayExpected.to_lodge))}</span></div>
+                {Number(dayExpected.already_lodged) > Number(dayExpected.cash_taken) + 0.5 && (
+                  <p className="pt-1 text-xs text-amber-800">
+                    {formatCurrency(Number(dayExpected.already_lodged) - Number(dayExpected.cash_taken))} more than the cash taken is already lodged
+                    for this day. If credit customers paid, record each under{' '}
+                    <Link href={`/operations/${type}/${activity}/payments`} className="font-semibold underline">Customer Payments</Link> so their debt comes down.
+                  </p>
+                )}
+              </div>
+            )}
             <div>
               <label htmlFor="day-amount" className="block text-sm font-medium text-gray-700 mb-1">Amount deposited <span className="text-red-400">*</span></label>
               <Input id="day-amount" type="number" value={dayAmount} onChange={e => setDayAmount(e.target.value)} placeholder="0.00" />

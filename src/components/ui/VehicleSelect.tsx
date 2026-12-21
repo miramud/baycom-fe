@@ -36,6 +36,7 @@ export function VehicleSelect({
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
+  const [active, setActive] = useState(0)     // the highlighted truck: Enter or Tab picks it
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -60,11 +61,23 @@ export function VehicleSelect({
     (v.default_driver_name && v.default_driver_name.toLowerCase().includes(searchLower))
   )
   const exactMatch = vehicles.some(v => v.plate_number.toLowerCase() === searchLower)
+  const shown = filtered.slice(0, 50)
+  useEffect(() => { setActive(0) }, [search])
 
   const handleSelect = (v: VehicleOption) => {
     onChange(v.plate_number, v.id)
     setSearch('')
     setIsOpen(false)
+  }
+
+  // Keyboard: ↑/↓ move, Enter or Tab picks the highlighted truck, Esc closes
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!isOpen) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(i + 1, Math.max(shown.length - 1, 0))) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(i - 1, 0)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (search.trim() && shown[active]) handleSelect(shown[active]) }
+    else if (e.key === 'Tab') { if (search.trim() && shown[active]) handleSelect(shown[active]); else setIsOpen(false) }
+    else if (e.key === 'Escape') setIsOpen(false)
   }
 
   const handleClear = (e: React.MouseEvent) => {
@@ -113,12 +126,15 @@ export function VehicleSelect({
           value={isOpen ? search : value}
           onChange={(e) => handleInputChange(e.target.value)}
           onFocus={() => { setIsOpen(true); setSearch(value || '') }}
+          onKeyDown={handleKeyDown}
           disabled={disabled}
         />
         {loading && <Loader2 className="w-4 h-4 text-gray-300 animate-spin mr-2 shrink-0" />}
         {value && !disabled && (
           <button
             type="button"
+            tabIndex={-1}
+            aria-label="Clear truck"
             onClick={handleClear}
             className="p-1 mr-1 text-gray-300 hover:text-gray-500 cursor-pointer"
           >
@@ -144,13 +160,16 @@ export function VehicleSelect({
                 No trucks match &quot;{search}&quot;
               </div>
             ) : (
-              filtered.slice(0, 50).map(v => (
+              shown.map((v, i) => (
                 <button
                   key={v.id}
                   type="button"
+                  tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActive(i)}
                   onClick={() => handleSelect(v)}
-                  className={`w-full px-4 py-2.5 text-left hover:bg-gray-50 transition-colors cursor-pointer ${
-                    v.plate_number === value ? 'bg-[#780E20]/[0.03]' : ''
+                  className={`w-full px-4 py-2.5 text-left transition-colors cursor-pointer ${
+                    i === active && search.trim() ? 'bg-[#780E20]/[0.06]' : v.plate_number === value ? 'bg-[#780E20]/[0.03]' : 'hover:bg-gray-50'
                   }`}
                 >
                   <div className="flex items-center justify-between">

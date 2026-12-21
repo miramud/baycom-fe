@@ -2,7 +2,7 @@
 
 import { useOperationParams } from '@/hooks/useOperationParams'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -19,6 +19,7 @@ import { BatchSelect, type BatchOption } from '@/components/ui/BatchSelect'
 import { VehicleSelect, type VehicleOption } from '@/components/ui/VehicleSelect'
 import { ImportDialog } from '@/components/ui/ImportDialog'
 import { useApiList } from '@/hooks/useApiQuery'
+import { useAuthStore } from '@/store/authStore'
 import api from '@/lib/api-client'
 import { fetchAllAsPage } from '@/lib/fetchAllPages'
 import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
@@ -114,6 +115,10 @@ interface DailyActivityRecord {
   vehicles_used: number
   physical_closing_stock: number | null
   shortage: number
+  /** That day's own loss (+) or gain (−) since the previous count (the STOCK sheet's DAILY OVERAGE) */
+  day_shortage?: string | null
+  /** Book against count since the month opened from last month's count (the sheet's DIFF) */
+  month_shortage?: string | null
   customers_served: number
   sale_entries: SaleEntryItem[]
 }
@@ -122,6 +127,7 @@ interface OpeningStockResponse {
   available_stock: string
   yesterday_closing: number | null
   yesterday_date: string | null
+  last_count?: { date: string; counted: number; book: number; gap: number } | null
   today_receipts: number
   opening_stock: number
   today_waybill: string
@@ -155,6 +161,12 @@ export default function OperationsActivityPage() {
   const [entryQuantity, setEntryQuantity] = useState('')
   const [entryPrice, setEntryPrice] = useState('')
   const [entryAmountPaid, setEntryAmountPaid] = useState('')
+  // Most peddling sales are paid on the spot (the PAYMENT RECORD's PAID): a sale is paid
+  // in full unless marked credit, or part-paid with the amount received
+  const [payMode, setPayMode] = useState<'paid' | 'credit' | 'part'>('paid')
+  const qtyRef = useRef<HTMLInputElement>(null)
+  const { user } = useAuthStore()
+  const managesStock = ['admin', 'coo', 'managing_director', 'accountant'].includes((user as any)?.role) || !!(user as any)?.is_superuser
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null)
   // LPG Trading: a price below FIFO cost needs a reason (dealer price list, Phase 5)
   const [belowCostReason, setBelowCostReason] = useState('')
@@ -249,12 +261,17 @@ export default function OperationsActivityPage() {
       : (!v.activity || v.activity === activityType || v.activity === 'general'),
   )
   const onlyTruck = isPeddlingSale && vehicles.length === 1 ? vehicles[0] : null
+  // The unit's only truck, else the truck used last time on this device
+  const truckKey = `last-truck:${activityType}`
   useEffect(() => {
-    if (onlyTruck && !selectedVehicleId) {
-      setEntryVehicle(onlyTruck.plate_number)
-      setSelectedVehicleId(onlyTruck.id)
+    if (selectedVehicleId) return
+    const remembered = Number(typeof window !== 'undefined' ? localStorage.getItem(truckKey) : 0)
+    const pick = onlyTruck ?? vehicles.find(v => v.id === remembered)
+    if (pick) {
+      setEntryVehicle(pick.plate_number)
+      setSelectedVehicleId(pick.id)
     }
-  }, [onlyTruck, selectedVehicleId])
+  }, [onlyTruck, selectedVehicleId, vehicles.length])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreateVehicle = async (plate: string): Promise<VehicleOption | null> => {
     try {
@@ -371,6 +388,20 @@ export default function OperationsActivityPage() {
 
   // ── Add sale entry ─────────────────────────────────────────────────────────
 
+  const saleTotal = (Number(entryQuantity) || 0) * (Number(entryPrice) || 0)
+  const amountPaidFor = () =>
+    payMode === 'paid' ? saleTotal.toFixed(2) : payMode === 'credit' ? '0' : (entryAmountPaid || '0')
+
+  // A customer's usual price: what they paid last time in this unit
+  const fillLastPrice = async (customerId: number) => {
+    try {
+      const r = await api.get<{ unit_price: string | null }>('sales/daily-activities/last-price/', {
+        activity_type: activityType, customer_id: customerId,
+      }) as any
+      if (r?.unit_price) setEntryPrice(String(Number(r.unit_price)))
+    } catch { /* the price is typed instead */ }
+  }
+
   const handleAddEntry = async () => {
     if (!entryCustomer.trim()) {
       addToast({ type: 'error', title: 'Required', message: 'Enter customer name.' })
@@ -388,6 +419,10 @@ export default function OperationsActivityPage() {
       addToast({ type: 'error', title: 'Required', message: 'Pick the truck that made the sale.' })
       return
     }
+    if (payMode === 'part' && !(Number(entryAmountPaid) > 0 && Number(entryAmountPaid) < saleTotal)) {
+      addToast({ type: 'error', title: 'Amount paid', message: 'Enter what the customer paid: more than 0 and less than the sale.' })
+      return
+    }
 
     setAddingEntry(true)
     try {
@@ -397,7 +432,7 @@ export default function OperationsActivityPage() {
         customer_id: selectedCustomerId,
         quantity: entryQuantity,
         unit_price: entryPrice,
-        amount_paid: entryAmountPaid || '0',
+        amount_paid: amountPaidFor(),
       }
       if (isTrading) {
         if (selectedDepotId) payload.depot_id = selectedDepotId
@@ -410,9 +445,11 @@ export default function OperationsActivityPage() {
       const res = await api.post<DailyActivityRecord>('sales/daily-activities/add-entry/', payload)
       // A back-dated entry returns that past day's record — keep today's panel as is
       if (!isBackdated) setTodayActivity(res as any)
+      if (selectedVehicleId) localStorage.setItem(truckKey, String(selectedVehicleId))
       setEntryCustomer('')
       setEntryQuantity('')
       setEntryAmountPaid('')
+      setPayMode('paid')
       setEntryWaybill('')
       setSelectedCustomerId(null)
       setBelowCostReason('')
@@ -421,7 +458,7 @@ export default function OperationsActivityPage() {
       addToast({
         type: 'success',
         title: 'Sale Recorded',
-        message: `${entryCustomer.trim()}: ${entryQuantity} ${unit}${isBackdated ? ` on ${formatDate(entryDate)}` : ''}`,
+        message: `${entryCustomer.trim()}: ${entryQuantity} ${unit}${payMode === 'credit' ? ', on credit' : payMode === 'part' ? ', part paid' : ', paid'}${isBackdated ? ` on ${formatDate(entryDate)}` : ''}`,
       })
       refetchHistory()
       // Refresh available stock
@@ -589,7 +626,12 @@ Reason:`)?.trim()
   }
 
   const computedClosing = todayActivity ? todayActivity.closing_stock : availableStock
-  const shortageVal = physicalStock ? computedClosing - Number(physicalStock) : 0
+  // Today's own loss: the gap now less the gap the last count already left (as the STOCK
+  // sheet's DAILY OVERAGE), so an old shortage is not reported again every day
+  const carriedGap = Number(openingData?.last_count?.gap || 0)
+  const shortageVal = physicalStock ? computedClosing - Number(physicalStock) - carriedGap : 0
+  const dayGap = (d: { day_shortage?: string | null; shortage: number }) =>
+    d.day_shortage !== undefined && d.day_shortage !== null ? Number(d.day_shortage) : Number(d.shortage)
 
   return (
     <AppLayout>
@@ -612,13 +654,13 @@ Reason:`)?.trim()
                 Products
               </Button>
             </Link>
-            {!pumpSales && (
+            {!pumpSales && managesStock && (
               <Button variant="outline" onClick={() => setShowImport(true)}>
                 <Package className="w-4 h-4 mr-2" />
                 Import Sales
               </Button>
             )}
-            <Button variant="outline" onClick={() => {
+            {managesStock && <Button variant="outline" onClick={() => {
               setShowOpeningStock(true)
               // Default to first day of current month
               // Local YYYY-MM-01 — toISOString() would shift local midnight
@@ -627,11 +669,11 @@ Reason:`)?.trim()
             }}>
               <Warehouse className="w-4 h-4 mr-2" />
               Set Opening Stock
-            </Button>
-            {todayActivity && todayActivity.physical_closing_stock === null && todayEntries.length > 0 && (
+            </Button>}
+            {todayActivity && todayEntries.length > 0 && (
               <Button variant="outline" onClick={() => setShowCloseDay(true)}>
                 <ClipboardCheck className="w-4 h-4 mr-2" />
-                Close Day
+                {todayActivity.physical_closing_stock === null ? 'Close Day' : 'Count again'}
               </Button>
             )}
           </div>
@@ -671,12 +713,15 @@ Reason:`)?.trim()
                 </CardContent>
               </Card>
               {todayActivity?.physical_closing_stock !== null && todayActivity?.physical_closing_stock !== undefined && (
-                <Card className={`border-0 shadow-sm ring-1 ${Number(todayActivity.shortage) > 0 ? 'ring-red-200 bg-red-50/50' : 'ring-green-200 bg-green-50/50'}`}>
+                <Card className={`border-0 shadow-sm ring-1 ${dayGap(todayActivity) > 0.5 ? 'ring-red-200 bg-red-50/50' : 'ring-green-200 bg-green-50/50'}`}>
                   <CardContent className="p-4">
-                    <p className="text-xs font-medium text-gray-500 mb-1">Shortage</p>
-                    <p className={`text-xl font-bold ${Number(todayActivity.shortage) > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                      {Number(todayActivity.shortage) > 0 ? '-' : ''}{formatNum(Math.abs(Number(todayActivity.shortage)))} <span className="text-xs font-normal text-gray-400">{unit}</span>
+                    <p className="text-xs font-medium text-gray-500 mb-1">{dayGap(todayActivity) > 0.5 ? 'Short today' : dayGap(todayActivity) < -0.5 ? 'Over today' : 'Count today'}</p>
+                    <p className={`text-xl font-bold ${dayGap(todayActivity) > 0.5 ? 'text-red-600' : 'text-green-600'}`}>
+                      {Math.abs(dayGap(todayActivity)) < 0.5 ? 'Agrees' : <>{dayGap(todayActivity) > 0 ? '−' : '+'}{formatNum(Math.abs(dayGap(todayActivity)))} <span className="text-xs font-normal text-gray-400">{unit}</span></>}
                     </p>
+                    {todayActivity.month_shortage != null && Math.abs(Number(todayActivity.month_shortage)) >= 0.5 && (
+                      <p className="text-[11px] text-gray-400 mt-0.5">This month: {Number(todayActivity.month_shortage) > 0 ? '−' : '+'}{formatNum(Math.abs(Number(todayActivity.month_shortage)))} {unit}</p>
+                    )}
                   </CardContent>
                 </Card>
               )}
@@ -709,7 +754,7 @@ Reason:`)?.trim()
                   </CardTitle>
                   {todayActivity && (
                     <Badge variant="outline" className="text-xs" style={{ borderColor: `${accent}40`, color: accent }}>
-                      {todayEntries.length} entries today
+                      {todayEntries.length} {todayEntries.length === 1 ? 'sale' : 'sales'} today
                     </Badge>
                   )}
                 </div>
@@ -730,11 +775,17 @@ Reason:`)?.trim()
                         if (c) setSelectedCustomerId(c.id)
                         return c
                       }}
+                      onSelected={(c) => {
+                        setSelectedCustomerId(c.id)
+                        fillLastPrice(c.id)
+                        setTimeout(() => qtyRef.current?.focus(), 0)
+                      }}
                       placeholder="Search customer..."
                     />
                   </div>
                   <div className="w-full sm:w-36">
                     <Input
+                      ref={qtyRef}
                       type="number"
                       value={entryQuantity}
                       onChange={(e) => setEntryQuantity(e.target.value)}
@@ -751,14 +802,28 @@ Reason:`)?.trim()
                       onKeyDown={(e) => e.key === 'Enter' && handleAddEntry()}
                     />
                   </div>
-                  <div className="w-full sm:w-36">
-                    <Input
-                      type="number"
-                      value={entryAmountPaid}
-                      onChange={(e) => setEntryAmountPaid(e.target.value)}
-                      placeholder="Amt paid"
-                      onKeyDown={(e) => e.key === 'Enter' && handleAddEntry()}
-                    />
+                  <div className="flex w-full sm:w-auto items-center gap-2">
+                    <div role="radiogroup" aria-label="Payment" className="flex h-10 shrink-0 rounded-lg border border-gray-200 p-0.5 text-xs font-medium">
+                      {(['paid', 'credit', 'part'] as const).map(m => (
+                        <button key={m} type="button" role="radio" aria-checked={payMode === m} tabIndex={-1}
+                          onClick={() => setPayMode(m)}
+                          className={`rounded-md px-2.5 ${payMode === m
+                            ? (m === 'credit' ? 'bg-red-50 text-red-700' : m === 'part' ? 'bg-amber-50 text-amber-800' : 'bg-green-50 text-green-800')
+                            : 'text-gray-500 hover:text-gray-800'}`}>
+                          {m === 'paid' ? 'Paid' : m === 'credit' ? 'Credit' : 'Part'}
+                        </button>
+                      ))}
+                    </div>
+                    {payMode === 'part' && (
+                      <Input
+                        type="number"
+                        className="w-32"
+                        value={entryAmountPaid}
+                        onChange={(e) => setEntryAmountPaid(e.target.value)}
+                        placeholder="Amount paid"
+                        onKeyDown={(e) => e.key === 'Enter' && handleAddEntry()}
+                      />
+                    )}
                   </div>
                   <Button
                     onClick={handleAddEntry}
@@ -834,6 +899,15 @@ Reason:`)?.trim()
                     />
                   </div>
                 </div>
+                {!isBackdated && todayActivity?.physical_closing_stock != null && (
+                  <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-amber-800 bg-amber-50 rounded-md px-3 py-2">
+                    <span>
+                      Today&apos;s stock was counted ({formatNum(Number(todayActivity.physical_closing_stock))} {unit}). A sale added now
+                      makes that count out of date: count again once the day&apos;s sales are in.
+                    </span>
+                    <button type="button" className="font-semibold underline" onClick={() => setShowCloseDay(true)}>Count again</button>
+                  </div>
+                )}
                 {isBackdated && entryDate && (
                   <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-amber-700 bg-amber-50 rounded-md px-3 py-2">
                     <span>
@@ -1161,17 +1235,20 @@ Reason:`)?.trim()
                             </TableCell>
                             <TableCell className="text-right text-sm">
                               {entry.physical_closing_stock !== null ? (
-                                Number(entry.shortage) > 0 ? (
-                                  <span className="text-red-600 font-semibold flex items-center justify-end gap-1">
-                                    <AlertTriangle className="w-3 h-3" />
-                                    -{formatNum(Number(entry.shortage))}
-                                  </span>
-                                ) : (
-                                  <span className="text-green-600 font-medium flex items-center justify-end gap-1">
-                                    <CheckCircle className="w-3 h-3" />
-                                    OK
-                                  </span>
-                                )
+                                <span className="flex flex-col items-end leading-tight"
+                                  title="That day's own difference, and the month's so far (book against count since the month opened from last month's count)">
+                                  {Math.abs(dayGap(entry)) < 0.5 ? (
+                                    <span className="text-green-600 font-medium flex items-center gap-1"><CheckCircle className="w-3 h-3" />OK</span>
+                                  ) : (
+                                    <span className={`font-semibold flex items-center gap-1 ${dayGap(entry) > 0 ? 'text-red-600' : 'text-green-700'}`}>
+                                      {dayGap(entry) > 0 && <AlertTriangle className="w-3 h-3" />}
+                                      {dayGap(entry) > 0 ? '−' : '+'}{formatNum(Math.abs(dayGap(entry)))}
+                                    </span>
+                                  )}
+                                  {entry.month_shortage != null && Math.abs(Number(entry.month_shortage)) >= 0.5 && (
+                                    <span className="text-[10px] text-gray-400">month {Number(entry.month_shortage) > 0 ? '−' : '+'}{formatNum(Math.abs(Number(entry.month_shortage)))}</span>
+                                  )}
+                                </span>
                               ) : (
                                 <span className="text-gray-300">—</span>
                               )}
@@ -1244,7 +1321,12 @@ Reason:`)?.trim()
                 }`}>
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-medium text-gray-700">
-                      {shortageVal > 0.5 ? 'Shortage' : 'Status'}
+                      {shortageVal > 0.5 ? 'Short today' : 'Status'}
+                      {carriedGap !== 0 && (
+                        <span className="block text-[11px] font-normal text-gray-400">
+                          the last count, {openingData?.last_count && formatDate(openingData.last_count.date)}, was already {formatNum(Math.abs(carriedGap))} {unit} {carriedGap > 0 ? 'below' : 'above'} the book
+                        </span>
+                      )}
                     </span>
                     {shortageVal > 0.5 ? (
                       <span className="font-bold text-red-600 flex items-center gap-1.5">
@@ -1254,7 +1336,7 @@ Reason:`)?.trim()
                     ) : (
                       <span className="font-bold text-green-600 flex items-center gap-1.5">
                         <CheckCircle className="w-4 h-4" />
-                        No shortage
+                        {shortageVal < -0.5 ? `${formatNum(Math.abs(shortageVal))} ${unit} over` : 'No shortage'}
                       </span>
                     )}
                   </div>
@@ -1378,7 +1460,12 @@ Reason:`)?.trim()
                           <p className="text-[11px] text-gray-400 mt-0.5">{formatDate(openingData.yesterday_date)}</p>
                         )}
                       </div>
-                      <span className="font-bold text-lg text-gray-900">{formatNum(openingData.yesterday_closing)} <span className="text-xs font-normal text-gray-400">{unit}</span></span>
+                      <div className="text-right">
+                        <span className="font-bold text-lg text-gray-900">{formatNum(openingData.yesterday_closing)} <span className="text-xs font-normal text-gray-400">{unit}</span></span>
+                        {openingData.last_count && Math.abs(openingData.last_count.gap) >= 0.5 && (
+                          <p className="text-[11px] text-gray-400">counted {formatNum(openingData.last_count.counted)} on {formatDate(openingData.last_count.date)}</p>
+                        )}
+                      </div>
                     </div>
                   )}
 
