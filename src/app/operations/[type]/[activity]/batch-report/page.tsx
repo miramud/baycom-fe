@@ -3,17 +3,21 @@
 import { useOperationParams } from '@/hooks/useOperationParams'
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
+import { Button } from '@/components/ui/Button'
+import { Dialog, DialogContent } from '@/components/ui/Dialog'
+import { useToast } from '@/components/ui/Toast'
+import { useAuthStore } from '@/store/authStore'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Pagination } from '@/components/ui/Pagination'
 import api from '@/lib/api-client'
 import { formatCurrency, formatDate, formatNumber, todayISO } from '@/lib/utils'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { ACTIVITY_LABELS } from '@/constants/activities'
-import { Layers, Loader2 } from 'lucide-react'
+import { Layers, Loader2, Plus } from 'lucide-react'
 
 interface Payment { date: string; amount: number; reference: string }
 interface SaleRow {
@@ -28,7 +32,7 @@ interface TransferRow {
 interface Totals { quantity: number; amount: number; paid: number; owed_by_customers: number; owed_by_other_units: number; balance: number }
 interface BatchBlock {
   batch: number; batch_number: string; received_date: string; trucks_engaged: number | null; cost_per_unit: number
-  quantity_received: number; remaining: number; supplier: string; sales: SaleRow[]; transfers: TransferRow[]; totals: Totals
+  quantity_received: number; remaining: number; transit_loss?: number; supplier: string; sales: SaleRow[]; transfers: TransferRow[]; totals: Totals
 }
 /** One page of batches (``results``); ``count`` and ``totals`` cover every batch in the period. */
 interface Report {
@@ -66,6 +70,49 @@ export default function BatchReportPage() {
     enabled: !!from && !!to,
     placeholderData: (prev) => prev,
   })
+  // ── Receive a batch: the trading report's batch header (trucks engaged @ cost) ──
+  // Posted through the direct-receipt service so the stock books, FIFO and this report all see it.
+  const { user } = useAuthStore()
+  // The unit's officer receives the trucks it buys (the API keeps it to their own units)
+  const canReceive = ['admin', 'coo', 'warehouse_officer', 'sales_officer'].includes((user as any)?.role) || !!(user as any)?.is_superuser
+  const qc = useQueryClient()
+  const { addToast } = useToast()
+  const { data: info } = useQuery<{ business_unit_id: number | null; product_id: number | null }>({
+    queryKey: ['opening-info', activityType],
+    queryFn: () => api.get('sales/daily-activities/opening-stock/', { activity_type: activityType }),
+    enabled: canReceive,
+  })
+  const year = todayISO().slice(0, 4)
+  const { data: yearBatches } = useQuery<{ results: { batch_number: string }[] }>({
+    queryKey: ['batches-numbers', info?.business_unit_id, year],
+    queryFn: () => api.get('inventory/batches/', { business_unit: info?.business_unit_id, search: `-${year}-`, page_size: 200 }),
+    enabled: canReceive && !!info?.business_unit_id,
+  })
+  const nextNumber = () => {
+    const nums = (yearBatches?.results ?? []).map(b => b.batch_number.match(new RegExp(`-${year}-(\\d+)$`))?.[1]).filter(Boolean).map(Number)
+    return String((nums.length ? Math.max(...nums) : 0) + 1)
+  }
+  const [recvOpen, setRecvOpen] = useState(false)
+  const [rv, setRv] = useState({ date: todayISO(), number: '', trucks: '', waybill: '', qty: '', cost: '', supplier: 'Open market' })
+  const [saving, setSaving] = useState(false)
+  const openReceive = () => { setRv({ date: todayISO(), number: nextNumber(), trucks: '', waybill: '', qty: '', cost: '', supplier: 'Open market' }); setRecvOpen(true) }
+  const submitReceive = async () => {
+    if (!info?.business_unit_id || !info?.product_id) return
+    setSaving(true)
+    try {
+      const b = await api.post<{ batch_number: string }>('inventory/batches/direct-receipt/', {
+        product: info.product_id, business_unit: info.business_unit_id, received_date: rv.date,
+        batch_label: `BATCH ${rv.number}`, trucks_engaged: rv.trucks ? Number(rv.trucks) : null,
+        waybill_quantity: rv.waybill || null, quantity_received: rv.qty, unit_cost: rv.cost, supplier_name: rv.supplier,
+      })
+      addToast({ type: 'success', title: 'Batch received', message: `${(b as any).batch_number}: ${formatNumber(Number(rv.qty))}${unit} @ ${formatCurrency(Number(rv.cost))}` })
+      setRecvOpen(false)
+      qc.invalidateQueries({ queryKey: ['trading-batches'] }); qc.invalidateQueries({ queryKey: ['batches-numbers'] })
+    } catch (e) {
+      addToast({ type: 'error', title: 'Not saved', message: extractErrorMessage(e, 'Could not receive the batch.') })
+    } finally { setSaving(false) }
+  }
+
   const g = data?.totals ?? {}
   const batches = data?.results ?? []
   const totalCount = data?.count ?? 0
@@ -86,6 +133,11 @@ export default function BatchReportPage() {
             <Input id="br-from" type="date" value={from} max={to} onChange={e => { setFrom(e.target.value); setPage(1) }} className="w-40" />
             <label htmlFor="br-to" className="text-sm text-gray-500">to</label>
             <Input id="br-to" type="date" value={to} max={todayISO()} onChange={e => { setTo(e.target.value); setPage(1) }} className="w-40" />
+            {canReceive && (
+              <Button onClick={openReceive} disabled={!info?.business_unit_id} className="ml-2">
+                <Plus className="w-4 h-4 mr-1" />Receive Batch
+              </Button>
+            )}
           </div>
         </div>
 
@@ -122,6 +174,7 @@ export default function BatchReportPage() {
                   {b.trucks_engaged ? ` · ${b.trucks_engaged} trucks` : ''}
                   {` · ${formatNumber(b.quantity_received)}${unit} @ ${formatCurrency(b.cost_per_unit)}`}
                   {` · ${formatNumber(b.remaining)}${unit} left`}
+                  {Number(b.transit_loss) > 0 && <span className="text-[#D6892E]">{` · transit loss ${formatNumber(Number(b.transit_loss))}${unit}`}</span>}
                 </span>
               </CardTitle>
             </CardHeader>
@@ -200,6 +253,62 @@ export default function BatchReportPage() {
           <Pagination currentPage={page} totalPages={Math.ceil(totalCount / PAGE_SIZE)} totalCount={totalCount}
                       pageSize={PAGE_SIZE} onPageChange={setPage} />
         )}
+
+        <Dialog open={recvOpen} onOpenChange={setRecvOpen}>
+          <DialogContent className="max-w-md !p-0 overflow-hidden">
+            <div className="px-7 pt-7 pb-4 border-b border-gray-100">
+              <h2 className="text-lg font-semibold text-gray-900">Receive a batch</h2>
+              <p className="text-sm text-gray-400">As the trading report heads it: the trucks engaged and the cost per litre.</p>
+            </div>
+            <div className="px-7 py-5 grid grid-cols-2 gap-3">
+              <label className="text-sm font-medium text-gray-700">Date loaded
+                <Input type="date" value={rv.date} max={todayISO()} onChange={e => setRv({ ...rv, date: e.target.value })} className="mt-1" />
+              </label>
+              <label className="text-sm font-medium text-gray-700">Batch no.
+                <Input value={rv.number} onChange={e => setRv({ ...rv, number: e.target.value })} className="mt-1" />
+              </label>
+              <label className="text-sm font-medium text-gray-700">Trucks engaged
+                <Input type="number" min="1" value={rv.trucks} onChange={e => setRv({ ...rv, trucks: e.target.value })} className="mt-1" />
+              </label>
+              <label className="text-sm font-medium text-gray-700">Waybill qty ({unit.trim()})
+                <Input type="number" value={rv.waybill} onChange={e => setRv({ ...rv, waybill: e.target.value })} className="mt-1" placeholder="e.g. 225000" />
+              </label>
+              <label className="text-sm font-medium text-gray-700">Received qty ({unit.trim()}) *
+                <Input type="number" value={rv.qty} onChange={e => setRv({ ...rv, qty: e.target.value })} className="mt-1" placeholder={rv.waybill || 'What arrived'} />
+              </label>
+              {Number(rv.waybill) > 0 && Number(rv.qty) > 0 && (
+                <p className={`col-span-2 text-sm ${Number(rv.waybill) < Number(rv.qty) ? 'text-red-600' : Number(rv.waybill) > Number(rv.qty) ? 'text-[#D6892E]' : 'text-gray-500'}`}>
+                  {Number(rv.waybill) < Number(rv.qty)
+                    ? 'Received is more than the waybill: check the figures.'
+                    : Number(rv.waybill) > Number(rv.qty)
+                      ? `Transit loss ${formatNumber(Number(rv.waybill) - Number(rv.qty))}${unit} (${((Number(rv.waybill) - Number(rv.qty)) / Number(rv.waybill) * 100).toFixed(2)}%)`
+                        + (Number(rv.cost) > 0
+                          ? `, worth ${formatCurrency((Number(rv.waybill) - Number(rv.qty)) * Number(rv.cost))}. Stock carries what arrived; the loss shows as its own line in the month's P&L.`
+                          : '')
+                      : 'No transit loss.'}
+                </p>
+              )}
+              <label className="text-sm font-medium text-gray-700">Cost per {unit.trim() === 'kg' ? 'kg' : 'litre'} *
+                <Input type="number" value={rv.cost} onChange={e => setRv({ ...rv, cost: e.target.value })} className="mt-1" placeholder="e.g. 1700" />
+              </label>
+              <label className="text-sm font-medium text-gray-700">Bought from
+                <Input value={rv.supplier} onChange={e => setRv({ ...rv, supplier: e.target.value })} className="mt-1" />
+              </label>
+              {Number(rv.qty) > 0 && Number(rv.cost) > 0 && (
+                <div className="col-span-2 text-sm text-gray-600 space-y-0.5">
+                  {Number(rv.waybill) > Number(rv.qty) && (
+                    <p>Paid on the waybill <span className="font-semibold text-gray-900">{formatCurrency(Number(rv.waybill) * Number(rv.cost))}</span></p>
+                  )}
+                  <p>Stock value (what arrived) <span className="font-semibold text-gray-900">{formatCurrency(Number(rv.qty) * Number(rv.cost))}</span></p>
+                </div>
+              )}
+            </div>
+            <div className="px-7 py-4 bg-gray-50/80 flex justify-end gap-3 border-t border-gray-100">
+              <Button variant="outline" onClick={() => setRecvOpen(false)} disabled={saving}>Cancel</Button>
+              <Button onClick={submitReceive} loading={saving} disabled={!(Number(rv.qty) > 0) || !(Number(rv.cost) > 0) || !rv.number.trim() || (Number(rv.waybill) > 0 && Number(rv.waybill) < Number(rv.qty))}>Receive batch</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </AppLayout>
   )

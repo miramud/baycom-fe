@@ -46,6 +46,9 @@ interface Pack {
     revenue: number; cost_of_sales: number; gross_margin: number; shortage_value: number
     expenses: { key: string; label: string; amount: number }[]; total_expenses: number; net_profit: number
     uncosted_volume: number
+    transfers_out?: { quantity: number; revenue: number; cost: number; margin: number; units: { to: string; quantity: number; revenue: number; cost: number; margin: number }[] }
+    total_gross_margin?: number
+    batch_losses?: { quantity: number; value: number; on_loads: number; on_receipt: number }
   }
   close: Close | null
 }
@@ -89,6 +92,9 @@ export default function MonthlyReportPage() {
   const pumpStation = activityType.endsWith('_retail')
   // Kuchikau moves stock at cost and keeps no expenses: its month is the stock and the sign-off
   const depot = activityType === 'lpg_mega'
+  // A trading unit has no tank (loads go from the depot onto the customer's truck) and its
+  // customers pay later by transfer: no physical counts and no day's cash to lodge
+  const trading = activityType.endsWith('_trading')
 
   const { data, isLoading, refetch, error } = useQuery<Pack>({
     queryKey: ['month-pack', activityType, period],
@@ -119,7 +125,7 @@ export default function MonthlyReportPage() {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{title}</span>Monthly Report</h1>
-              <p className="text-gray-500 text-sm mt-0.5">{depot ? 'Stock reconciliation and month-end sign-off.' : <>Stock reconciliation, {pumpStation ? 'gas' : 'dealer'} margin, P&amp;L and month-end sign-off.</>}</p>
+              <p className="text-gray-500 text-sm mt-0.5">{depot ? 'Stock reconciliation and month-end sign-off.' : <>Stock {trading ? 'in and out' : 'reconciliation'}, {pumpStation ? 'gas' : trading ? 'sales' : 'dealer'} margin, P&amp;L and month-end sign-off.</>}</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -140,7 +146,8 @@ export default function MonthlyReportPage() {
 
         <div className="flex gap-1 border-b border-gray-200" role="tablist">
           {TABS.filter(([key]) => !(depot && (key === 'margin' || key === 'pnl')))
-            .map(([key, label]) => [key, key === 'margin' && pumpStation ? 'Gas margin' : label] as const).map(([key, label]) => (
+            .map(([key, label]) => [key, key === 'margin' && pumpStation ? 'Gas margin' : key === 'margin' && trading ? 'Sales margin'
+              : key === 'stock' && trading ? 'Stock in and out' : label] as const).map(([key, label]) => (
             <button
               key={key}
               role="tab"
@@ -161,8 +168,8 @@ export default function MonthlyReportPage() {
           <p className="text-sm text-red-600">{extractErrorMessage(error, 'Could not load the report.')}</p>
         ) : (
           <>
-            {tab === 'stock' && <StockTab pack={data} unit={unit} noSales={depot} />}
-            {tab === 'margin' && <MarginTab pack={data} unit={unit} />}
+            {tab === 'stock' && <StockTab pack={data} unit={unit} noSales={depot} noCounts={trading} />}
+            {tab === 'margin' && <MarginTab pack={data} unit={unit} trading={trading} />}
             {tab === 'pnl' && <PnlTab pack={data} monthLabel={monthLabel} />}
             {tab === 'close' && (
               <Card className="border-0 shadow-sm ring-1 ring-gray-100">
@@ -245,14 +252,14 @@ function Row({ label, value, strong, tone }: { label: string; value: string; str
   )
 }
 
-function StockTab({ pack, unit, noSales = false }: { pack: Pack; unit: string; noSales?: boolean }) {
+function StockTab({ pack, unit, noSales = false, noCounts = false }: { pack: Pack; unit: string; noSales?: boolean; noCounts?: boolean }) {
   const s = pack.stock.summary
   const basis = s.opening_basis === 'physical' ? `physical count on ${s.opening_date ? formatDate(s.opening_date) : ''}`
     : s.opening_basis === 'book' ? `book closing on ${s.opening_date ? formatDate(s.opening_date) : ''}` : 'first day of records'
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <Card className="border-0 shadow-sm ring-1 ring-gray-100">
-        <CardHeader className="pb-1"><CardTitle className="text-base">Inventory reconciliation</CardTitle></CardHeader>
+        <CardHeader className="pb-1"><CardTitle className="text-base">{noCounts ? 'Stock in and out' : 'Inventory reconciliation'}</CardTitle></CardHeader>
         <CardContent>
           <Row label="Opening stock" value={`${formatNumber(s.opening)}${unit}`} />
           <p className="text-[11px] text-gray-400 -mt-1 mb-1">From the {basis}</p>
@@ -261,7 +268,10 @@ function StockTab({ pack, unit, noSales = false }: { pack: Pack; unit: string; n
           {(s.sold > 0 || !s.transfer_out) && <Row label="− Sales" value={`${formatNumber(s.sold)}${unit}`} />}
           {s.internal_use > 0 && <Row label="   of which company use" value={`${formatNumber(s.internal_use)}${unit}`} />}
           {s.transfer_out > 0 && <Row label="− Loaded onto trucks (to other units)" value={`${formatNumber(s.transfer_out)}${unit}`} />}
-          <Row label="= Closing stock (book)" value={`${formatNumber(s.book_closing)}${unit}`} strong />
+          <Row label={noCounts ? '= Closing stock' : '= Closing stock (book)'} value={`${formatNumber(s.book_closing)}${unit}`} strong />
+          {noCounts ? (
+            <p className="text-[11px] text-gray-400 mt-2">Loads go from the depot straight onto the trucks, so there is no tank to count.</p>
+          ) : <>
           <Row label={`Closing stock (physical${s.physical_date ? `, ${formatDate(s.physical_date)}` : ''})`}
                value={s.physical_closing === null ? 'Not counted' : `${formatNumber(s.physical_closing)}${unit}`} />
           <Row label="Overage / (shortage)" value={signed(s.overage, unit)}
@@ -271,6 +281,7 @@ function StockTab({ pack, unit, noSales = false }: { pack: Pack; unit: string; n
                  tone={s.overage_value >= 0 ? 'good' : 'bad'} />
           )}
           <p className="text-[11px] text-gray-400 mt-2">{s.days_counted} of {s.days} days counted.</p>
+          </>}
         </CardContent>
       </Card>
       <Card className="border-0 shadow-sm ring-1 ring-gray-100 lg:col-span-2">
@@ -285,9 +296,9 @@ function StockTab({ pack, unit, noSales = false }: { pack: Pack; unit: string; n
                 {!noSales && <TableHead className="text-right">Sales</TableHead>}
                 <TableHead className="text-right">Sent out</TableHead>
                 <TableHead className="text-right">Book</TableHead>
-                <TableHead className="text-right">Physical</TableHead>
-                <TableHead className="text-right">Diff</TableHead>
-                <TableHead className="text-right">Day&apos;s change</TableHead>
+                {!noCounts && <TableHead className="text-right">Physical</TableHead>}
+                {!noCounts && <TableHead className="text-right">Diff</TableHead>}
+                {!noCounts && <TableHead className="text-right">Day&apos;s change</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -299,9 +310,11 @@ function StockTab({ pack, unit, noSales = false }: { pack: Pack; unit: string; n
                   {!noSales && <TableCell className="text-right text-sm tabular-nums">{d.sold ? formatNumber(d.sold) : '—'}</TableCell>}
                   <TableCell className="text-right text-sm tabular-nums">{d.transfer_out ? formatNumber(d.transfer_out) : '—'}</TableCell>
                   <TableCell className="text-right text-sm tabular-nums font-medium">{formatNumber(d.book_closing)}</TableCell>
+                  {!noCounts && <>
                   <TableCell className="text-right text-sm tabular-nums">{d.physical === null ? '—' : formatNumber(d.physical)}</TableCell>
                   <TableCell className={`text-right text-sm tabular-nums ${d.diff !== null && d.diff < 0 ? 'text-red-600' : ''}`}>{signed(d.diff)}</TableCell>
                   <TableCell className={`text-right text-sm tabular-nums ${d.change !== null && d.change < 0 ? 'text-red-600' : ''}`}>{signed(d.change)}</TableCell>
+                  </>}
                 </TableRow>
               ))}
             </TableBody>
@@ -312,8 +325,13 @@ function StockTab({ pack, unit, noSales = false }: { pack: Pack; unit: string; n
   )
 }
 
-function MarginTab({ pack, unit }: { pack: Pack; unit: string }) {
+function MarginTab({ pack, unit, trading = false }: { pack: Pack; unit: string; trading?: boolean }) {
   const m = pack.margin
+  const p = pack.pnl
+  const loads = trading && p.transfers_out && Number(p.transfers_out.quantity) > 0 ? p.transfers_out : null
+  const lost = trading ? Number(p.batch_losses?.value ?? 0) : 0
+  // Trading's customers pay later by transfer: what came in against the month's sales, and what is still owed
+  const paid = m.cash.customer_sales - m.cash.still_owed_by_customers
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <Card className="border-0 shadow-sm ring-1 ring-gray-100 lg:col-span-2">
@@ -362,13 +380,35 @@ function MarginTab({ pack, unit }: { pack: Pack; unit: string }) {
       </Card>
       <div className="space-y-5">
         <Card className="border-0 shadow-sm ring-1 ring-gray-100">
-          <CardHeader className="pb-1"><CardTitle className="text-base">Dealer margin</CardTitle></CardHeader>
+          <CardHeader className="pb-1"><CardTitle className="text-base">{trading ? 'Sales margin' : 'Dealer margin'}</CardTitle></CardHeader>
           <CardContent>
-            <Row label="Gross margin" value={formatCurrency(m.totals.gross_margin)} />
+            <Row label={trading ? 'Margin on sales to customers' : 'Gross margin'} value={formatCurrency(m.totals.gross_margin)} />
+            {loads?.units.map(u => (
+              <Row key={u.to} label={`+ Margin on loads to ${u.to} (${formatNumber(u.quantity)}${unit})`} value={formatCurrency(u.margin)} />
+            ))}
             <Row label="− Stock shortages" value={formatCurrency(m.totals.shortage_value)} />
-            <Row label="= Net margin" value={formatCurrency(m.totals.net_margin)} strong />
+            {lost > 0 && <Row label={`− Batch losses (transit, ${formatNumber(Number(p.batch_losses?.quantity ?? 0))}${unit})`} value={formatCurrency(lost)} />}
+            <Row label="= Net margin" value={formatCurrency(m.totals.net_margin + (loads ? Number(loads.margin) : 0) - lost)} strong />
+            {trading && <p className="text-[11px] text-gray-400 mt-2">The same figures as the Profit &amp; loss tab, before expenses.</p>}
           </CardContent>
         </Card>
+        {trading ? (
+        <Card className="border-0 shadow-sm ring-1 ring-gray-100">
+          <CardHeader className="pb-1"><CardTitle className="text-base">Customers paying</CardTitle></CardHeader>
+          <CardContent>
+            <Row label="Customer sales" value={formatCurrency(m.cash.customer_sales)} />
+            <Row label="− Paid so far" value={formatCurrency(paid)} />
+            <Row label="= Still owed for these sales" value={formatCurrency(m.cash.still_owed_by_customers)} strong
+                 tone={m.cash.still_owed_by_customers > 0 ? 'bad' : 'good'} />
+            {m.cash.inter_unit_sales > 0 && (
+              <Row label="Loads to other units, not yet settled" value={formatCurrency(m.cash.inter_unit_unsettled)} />
+            )}
+            <p className="text-[11px] text-gray-400 mt-2">
+              Trading customers pay later by transfer, recorded under Customer Payments, so nothing is lodged on the day.
+            </p>
+          </CardContent>
+        </Card>
+        ) : (
         <Card className="border-0 shadow-sm ring-1 ring-gray-100">
           <CardHeader className="pb-1"><CardTitle className="text-base">Cash to bank</CardTitle></CardHeader>
           <CardContent>
@@ -390,6 +430,7 @@ function MarginTab({ pack, unit }: { pack: Pack; unit: string }) {
             )}
           </CardContent>
         </Card>
+        )}
       </div>
     </div>
   )
@@ -397,14 +438,38 @@ function MarginTab({ pack, unit }: { pack: Pack; unit: string }) {
 
 function PnlTab({ pack, monthLabel }: { pack: Pack; monthLabel: string }) {
   const p = pack.pnl
+  // A trading unit's loads to the peddling unit: a stock transfer, not a sale, so shown on its own
+  const loads = p.transfers_out && p.transfers_out.quantity > 0 ? p.transfers_out : null
   return (
     <Card className="border-0 shadow-sm ring-1 ring-gray-100 max-w-xl">
       <CardHeader className="pb-1"><CardTitle className="text-base">Profit and loss, {monthLabel}</CardTitle></CardHeader>
       <CardContent>
         <Row label="Sales" value={formatCurrency(p.revenue)} />
         <Row label="− Cost of sales (FIFO)" value={formatCurrency(p.cost_of_sales)} />
-        <Row label="Dealer gross margin" value={formatCurrency(p.gross_margin)} strong />
+        <Row label={loads ? 'Margin on sales to customers' : 'Dealer gross margin'} value={formatCurrency(p.gross_margin)} strong />
+        {loads && <>
+          {loads.units.map(u => (
+            <div key={u.to}>
+              <p className="text-xs font-medium text-gray-500 uppercase mt-3 mb-1">Loads to {u.to} ({formatNumber(u.quantity)} L)</p>
+              <Row label="Transfer value" value={formatCurrency(u.revenue)} />
+              <Row label="− Cost of the loads (FIFO)" value={formatCurrency(u.cost)} />
+              <Row label={`Margin on loads to ${u.to}`} value={formatCurrency(u.margin)} strong />
+            </div>
+          ))}
+          <Row label="Total gross margin" value={formatCurrency(p.total_gross_margin ?? p.gross_margin)} strong />
+        </>}
         <Row label="− Stock shortages" value={formatCurrency(p.shortage_value)} />
+        {p.batch_losses && Number(p.batch_losses.quantity) > 0 && (
+          <>
+            <Row label={`− Batch losses (transit, ${formatNumber(Number(p.batch_losses.quantity))} L)`} value={formatCurrency(Number(p.batch_losses.value))} />
+            {Number(p.batch_losses.on_receipt) > 0 && Number(p.batch_losses.on_loads) > 0 && (
+              <div className="pl-4 text-xs text-gray-500">
+                <div className="flex justify-between py-0.5"><span>Short on arrival from the supplier</span><span className="tabular-nums">{formatCurrency(Number(p.batch_losses.on_receipt))}</span></div>
+                <div className="flex justify-between py-0.5"><span>Short on loads to customers</span><span className="tabular-nums">{formatCurrency(Number(p.batch_losses.on_loads))}</span></div>
+              </div>
+            )}
+          </>
+        )}
         <p className="text-xs font-medium text-gray-500 uppercase mt-3 mb-1">Expenses</p>
         {p.expenses.map(e => <Row key={e.key + e.label} label={e.label} value={formatCurrency(e.amount)} />)}
         <Row label="Total expenses" value={formatCurrency(p.total_expenses)} strong />

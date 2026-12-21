@@ -291,31 +291,39 @@ export default function TransfersPage() {
               <Repeat className="w-5 h-5 text-[#D6892E]" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>{accountView ? 'Supplier Account' : type === 'trading' ? 'Transfers & Receipts' : 'Receive Stock'}</h1>
+              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>{accountView ? 'Supplier Account' : type === 'trading' ? `Loads to ${activity.toUpperCase()} Peddling` : 'Receive Stock'}</h1>
               <p className="text-gray-500 text-sm mt-0.5">
-                Product moved between units, internal settlements, and stock bought outside procurement.
+                {type === 'trading'
+                  ? 'Loads sent to the peddling unit at the transfer price, and what it still owes for them.'
+                  : 'Product moved between units, internal settlements, and stock bought outside procurement.'}
               </p>
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={openBuy} disabled={!buId}>
-              <ShoppingBag className="w-4 h-4 mr-2" />Record Market Purchase
-            </Button>
+            {/* A trading unit receives its batches on the Batch Report */}
+            {type !== 'trading' && (
+              <Button variant="outline" onClick={openBuy} disabled={!buId}>
+                <ShoppingBag className="w-4 h-4 mr-2" />Record Market Purchase
+              </Button>
+            )}
             <Button onClick={openTransfer} disabled={!buId || counterparts.length === 0}>
-              <Repeat className="w-4 h-4 mr-2" />Record Transfer
+              <Repeat className="w-4 h-4 mr-2" />{type === 'trading' ? 'Record a load' : 'Record Transfer'}
             </Button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className={`grid grid-cols-2 gap-4 ${type === 'trading' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
           <Card className="border-0 shadow-sm ring-1 ring-gray-100"><CardContent className="p-4">
             <p className="text-xs font-medium text-gray-500 mb-1">Sent out (this page)</p>
             <p className="text-xl font-bold text-gray-900">{formatNumber(sentOut.reduce((s, t) => s + Number(t.waybill_quantity), 0))} <span className="text-xs font-normal text-gray-400">{unit}</span></p>
           </CardContent></Card>
+          {/* A trading unit receives its batches on the Batch Report, never from another unit */}
+          {type !== 'trading' && (
           <Card className="border-0 shadow-sm ring-1 ring-gray-100"><CardContent className="p-4">
             <p className="text-xs font-medium text-gray-500 mb-1">Received (this page)</p>
             <p className="text-xl font-bold text-gray-900">{formatNumber(receivedIn.reduce((s, t) => s + Number(t.quantity), 0))} <span className="text-xs font-normal text-gray-400">{unit}</span></p>
           </CardContent></Card>
+          )}
           <Card className="border-0 shadow-sm ring-1 ring-green-100"><CardContent className="p-4">
             <p className="text-xs font-medium text-gray-500 mb-1">Owed to this unit</p>
             <p className="text-xl font-bold text-[#164E20]">{formatCurrency(owedToUs)}</p>
@@ -371,7 +379,7 @@ export default function TransfersPage() {
                                 {out ? `To ${t.to_bu_name}` : `From ${t.from_bu_name}`}
                               </span>
                             </TableCell>
-                            <TableCell className="text-xs font-mono text-gray-600">
+                            <TableCell className="text-xs font-mono text-gray-600 whitespace-nowrap">
                               {(out ? t.from_batch_number : t.to_batch_number) ?? '—'}
                             </TableCell>
                             <TableCell className="text-xs font-mono">{t.truck_plate || '—'}</TableCell>
@@ -425,7 +433,7 @@ export default function TransfersPage() {
       <Dialog open={xferOpen} onOpenChange={setXferOpen}>
         <DialogContent className="max-w-lg !p-0 overflow-hidden">
           <div className="px-7 pt-7 pb-4 border-b border-gray-100">
-            <h2 className="text-lg font-semibold text-gray-900">Record Transfer</h2>
+            <h2 className="text-lg font-semibold text-gray-900">{type === 'trading' ? 'Record a load' : 'Record Transfer'}</h2>
             <p className="text-sm text-gray-400">{info?.product_name ?? activity.toUpperCase()} moving between units. Stock moves on the date you enter.</p>
           </div>
           <div className="px-7 py-5 space-y-4 max-h-[65vh] overflow-y-auto">

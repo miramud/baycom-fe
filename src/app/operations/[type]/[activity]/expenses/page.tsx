@@ -72,6 +72,10 @@ const STATUS_STYLE: Record<Expense['status'], string> = {
 // Local dates (Lagos is UTC+1: toISOString would give yesterday just after midnight)
 const today = () => todayISO()
 const monthStart = () => `${todayISO().slice(0, 7)}-01`
+const monthEnd = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number)
+  return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
+}
 const emptyForm = () => ({ date: today(), category: '', amount: '', description: '', vendor_name: '', payment_method: 'cash' })
 
 export default function ExpensesPage() {
@@ -82,8 +86,20 @@ export default function ExpensesPage() {
   const user = useAuthStore((s) => s.user) as any
   const canApprove = !!user && (user.is_superuser || ['admin', 'coo'].includes(user.role))
 
-  const [dateFrom, setDateFrom] = useState(monthStart())
-  const [dateTo, setDateTo] = useState(today())
+  // Open on the unit's latest recorded month, as the Dashboard and Monthly Report do,
+  // not on an empty current month
+  const { data: opening, isFetched: openingKnown } = useQuery<{ yesterday_date?: string | null }>({
+    queryKey: ['opening-info', activityType],
+    queryFn: () => api.get('sales/daily-activities/opening-stock/', { activity_type: activityType }),
+    enabled: !!activityType,
+  })
+  const latest = opening?.yesterday_date?.slice(0, 7)
+  const defaultFrom = latest && latest < todayISO().slice(0, 7) ? `${latest}-01` : monthStart()
+  const defaultTo = latest && latest < todayISO().slice(0, 7) ? monthEnd(latest) : today()
+  const [pickedFrom, setDateFrom] = useState<string | null>(null)
+  const [pickedTo, setDateTo] = useState<string | null>(null)
+  const dateFrom = pickedFrom ?? defaultFrom
+  const dateTo = pickedTo ?? defaultTo
   const [search, setSearch] = useState('')
   const [filterCategory, setFilterCategory] = useState('all')
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -104,7 +120,7 @@ export default function ExpensesPage() {
     queryFn: () => fetchAllAsPage<Expense>('expenses/', {
       activity: activityType, operating: 1, date_from: dateFrom, date_to: dateTo,
     }),
-    enabled: !!activityType,
+    enabled: !!activityType && openingKnown,
   })
   const expenses = data?.results ?? []
 

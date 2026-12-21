@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import Link from 'next/link'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -149,10 +150,10 @@ export default function AgoTradingBatchTrackingPage() {
               </div>
             </div>
           </div>
-          <Button onClick={openCreate} disabled={!agoTradingBU}>
-            <Plus className="w-4 h-4 mr-2" />
-            Receive Batch
-          </Button>
+          {/* Batches are received on the Batch Report, through the receipt service that posts the stock */}
+          <Link href="/operations/trading/ago/batch-report" className="text-sm font-medium text-[#780E20] hover:underline">
+            Receive a batch on the Batch Report →
+          </Link>
         </div>
 
         <Card className="border-0 shadow-sm ring-1 ring-gray-100">

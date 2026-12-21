@@ -238,6 +238,33 @@ const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavIt
   }
 }
 
+// A trading unit works batch by batch, as the trading report does: each batch's loads, who
+// bought them and what is still owed. Its customers pay later by transfer, so there is no
+// day's cash to lodge; the stock books are for finance and the managers.
+const tradingMenu = (label: string, code: string, icon: NavItem['icon']): NavItem => {
+  const base = `/operations/trading/${code}`
+  return {
+    label: `${label} Trading`,
+    activity: `${code}_trading`,
+    href: base,
+    icon,
+    children: [
+      { label: 'Batch Report', href: `${base}/batch-report`, icon: Layers },
+      { label: 'Record Sale', href: base, icon: ShoppingCart },
+      { label: 'Customers', href: `${base}/customer-sales`, icon: Users },
+      { label: 'Customer Payments', href: `${base}/payments`, icon: Banknote },
+      { label: `Loads to ${label} Peddling`, href: `${base}/transfers`, icon: Repeat },
+      { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
+      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Batch Tracking', href: `/${code}-trading/batch-tracking`, icon: Package, roles: OVERSIGHT },
+      { label: 'Stock Management', href: `/${code}-trading/stock-management`, icon: Warehouse, roles: OVERSIGHT },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
+      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList, roles: OVERSIGHT },
+      { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard, roles: OVERSIGHT },
+    ],
+  }
+}
+
 const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   {
     title: 'OPERATIONS',
@@ -259,46 +286,8 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: ShoppingCart,
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
-          {
-            label: 'AGO Trading',
-            activity: 'ago_trading',
-            href: '/operations/trading/ago',
-            icon: Fuel,
-            children: [
-              { label: 'Daily Sales', href: '/operations/trading/ago', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/trading/ago/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/trading/ago/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/trading/ago/transfers', icon: Repeat },
-              { label: 'Stock Management', href: '/ago-trading/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/trading/ago/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/ago-trading/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/trading/ago/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/trading/ago/monthly', icon: CalendarRange },
-              { label: 'Batch Report', href: '/operations/trading/ago/batch-report', icon: Layers },
-              { label: 'Expenses', href: '/operations/trading/ago/expenses', icon: DollarSign },
-              { label: 'Customer Payments', href: '/operations/trading/ago/payments', icon: Banknote },
-            ],
-          },
-          {
-            label: 'PMS Trading',
-            activity: 'pms_trading',
-            href: '/operations/trading/pms',
-            icon: Flame,
-            children: [
-              { label: 'Daily Sales', href: '/operations/trading/pms', icon: ShoppingCart },
-              { label: 'Customer Sales', href: '/operations/trading/pms/customer-sales', icon: Users },
-              { label: 'Lodgements', href: '/operations/trading/pms/lodgements', icon: CreditCard },
-              { label: 'Transfers & Receipts', href: '/operations/trading/pms/transfers', icon: Repeat },
-              { label: 'Stock Management', href: '/pms-trading/stock-management', icon: Warehouse },
-              { label: 'Stock Ledger', href: '/operations/trading/pms/stock-ledger', icon: BookOpen },
-              { label: 'Batch Tracking', href: '/pms-trading/batch-tracking', icon: Package },
-              { label: 'Daily Stock Control', href: '/operations/trading/pms/daily-stock', icon: ClipboardList },
-              { label: 'Monthly Report', href: '/operations/trading/pms/monthly', icon: CalendarRange },
-              { label: 'Batch Report', href: '/operations/trading/pms/batch-report', icon: Layers },
-              { label: 'Expenses', href: '/operations/trading/pms/expenses', icon: DollarSign },
-              { label: 'Customer Payments', href: '/operations/trading/pms/payments', icon: Banknote },
-            ],
-          },
+          tradingMenu('AGO', 'ago', Fuel),
+          tradingMenu('PMS', 'pms', Flame),
           // LPG has no trading business (Kuchikau → the peddler's truck → dealers / Garki)
         ],
       },
@@ -819,6 +808,17 @@ const filterNavigationSections = (
     .filter((section: { title: string; items: NavItem[] }) => section.items.length > 0)
 }
 
+// An officer whose own unit menu already has its Customers page (peddling, trading) is not
+// shown the company-wide Customers list as well: the same word twice in one menu.
+const withoutRepeatedCustomers = (sections: NavSection[]): NavSection[] => {
+  const hrefs = (items: NavItem[]): string[] => items.flatMap(i => [i.href ?? '', ...hrefs(i.children ?? [])])
+  const unitHasCustomers = sections.some(sec => hrefs(sec.items).some(h => h.endsWith('/customer-sales')))
+  if (!unitHasCustomers) return sections
+  return sections
+    .map(sec => sec.title !== 'CUSTOMERS' ? sec : { ...sec, items: sec.items.filter(i => i.href !== '/customers') })
+    .filter(sec => sec.items.length > 0)
+}
+
 interface SidebarProps {
   collapsed: boolean
 }
@@ -893,10 +893,10 @@ export function Sidebar({ collapsed }: SidebarProps) {
   const sections = useMemo<NavSection[]>(() => {
     const userBusinessUnits = user?.accessible_business_units_details
     const hasAllAccess = user?.has_all_unit_access
-    return [
-      MAIN_MENU,
-      ...filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess),
-    ]
+    const visible = filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess)
+    // Company-wide roles keep the full Customers list beside every unit's own page
+    const ownUnitsOnly = !hasAllAccess && !COMPANY_WIDE_ROLES.includes(userRole as string)
+    return [MAIN_MENU, ...(ownUnitsOnly ? withoutRepeatedCustomers(visible) : visible)]
   }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])
