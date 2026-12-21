@@ -17,14 +17,17 @@ import { Textarea } from '@/components/ui/Textarea'
 import { useToast } from '@/components/ui/Toast'
 import { Plus, Receipt, Loader2, Search, Pencil, Trash2 } from 'lucide-react'
 import { format } from 'date-fns'
+import { FleetPeriodBar, useFleetPeriod } from '@/components/logistics/FleetPeriodBar'
 
+// What a trip costs, as the fleet records it. Repairs belong to the truck (Maintenance) and the
+// drivers' salary / bonus to Salaries & other expenses, not to a trip.
 const EXPENSE_TYPES = [
-  { value: 'fuel', label: 'Fuel' },
-  { value: 'driver_allowance', label: 'Driver Allowance' },
-  { value: 'maintenance', label: 'Maintenance' },
-  { value: 'tolls_levies', label: 'Tolls & Levies' },
+  { value: 'fuel', label: 'Fuelling' },
+  { value: 'feeding', label: 'Feeding' },
+  { value: 'admin_charges', label: 'Admin charges' },
   { value: 'other', label: 'Other' },
 ]
+
 
 export default function TripExpensesPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -43,16 +46,17 @@ export default function TripExpensesPage() {
   const { addToast } = useToast()
 
   // Trips an expense can belong to (newest first; cancelled ones left out)
+  const fp = useFleetPeriod()
   const { data: tripsData } = useQuery({
-    queryKey: ['trips', 'for-expenses'],
-    queryFn: () => fetchAllPages<Trip>('logistics/trips/', { ordering: '-trip_date' }),
+    queryKey: ['trips', 'for-expenses', fp.params],
+    queryFn: () => fetchAllPages<Trip>('logistics/trips/', { ...fp.params, ordering: '-trip_date' }),
   })
   const tripsList = (tripsData || []).filter(t => t.status !== 'cancelled')
 
   // Fetch expenses
   const { data: expensesData, isLoading } = useQuery({
-    queryKey: ['trip-expenses', searchTerm],
-    queryFn: () => logisticsApi.getTripExpenses({ search: searchTerm }),
+    queryKey: ['trip-expenses', searchTerm, fp.params],
+    queryFn: () => logisticsApi.getTripExpenses({ ...fp.params, search: searchTerm, page_size: 1000, ordering: '-date' }),
   })
 
   // Create mutation
@@ -165,8 +169,9 @@ export default function TripExpensesPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Trip Expenses</h1>
-            <p className="text-sm text-slate-600 mt-1">Record and manage trip-related expenses</p>
+            <p className="text-sm text-slate-600 mt-1">Fuelling, feeding, admin charges and other costs of each trip: {fp.label}</p>
           </div>
+          <div className="ml-auto mr-2"><FleetPeriodBar fp={fp} /></div>
           <Button
             className="bg-[#780E20] hover:bg-[#9a1a30]"
             onClick={() => {
@@ -277,6 +282,20 @@ export default function TripExpensesPage() {
               </div>
             </DialogContent>
           </Dialog>
+
+        {/* Totals by kind */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[...EXPENSE_TYPES.map(t => [t.label, expenses.filter(e => e.expense_type === t.value)] as const),
+            ['Older kinds', expenses.filter(e => !EXPENSE_TYPES.some(t => t.value === e.expense_type))] as const]
+            .filter(([, rows], i) => i < 4 || rows.length > 0)
+            .map(([label, rows]) => (
+              <div key={label} className="rounded-xl bg-white p-4 ring-1 ring-slate-200/70">
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums">{formatCurrency(rows.reduce((s, e) => s + Number(e.amount), 0))}</p>
+                <p className="text-xs text-slate-400">{rows.length} {rows.length === 1 ? 'line' : 'lines'}</p>
+              </div>
+            ))}
+        </div>
 
         {/* Search */}
         <Card>

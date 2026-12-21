@@ -36,11 +36,10 @@ import {
 import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
 const EXPENSE_TYPES: { value: TripExpense['expense_type']; label: string }[] = [
-  { value: 'fuel', label: 'Fuel' },
-  { value: 'driver_allowance', label: 'Driver Allowance' },
-  { value: 'tolls_levies', label: 'Tolls & Levies' },
-  { value: 'maintenance', label: 'Maintenance' },
-  { value: 'other', label: 'Other' },
+  { value: 'fuel', label: 'Fuelling' },
+  { value: 'feeding', label: 'Feeding' },
+  { value: 'admin_charges', label: 'Admin charges' },
+  { value: 'other', label: 'Other trip cost' },
 ]
 
 const STATUS_STYLE: Record<string, string> = {

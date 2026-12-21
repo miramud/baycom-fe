@@ -43,6 +43,7 @@ interface MemoItem {
   item_name: string | null
   product: number | null
   product_name: string | null
+  description?: string
   quantity: number
   unit_price: number
   total: number
@@ -94,7 +95,12 @@ interface MemoDetail {
   updated_at: string
   items: MemoItem[]
   // expense and activity memos carry their own details instead of supplier items
-  memo_type?: 'procurement' | 'expense' | 'activity'
+  memo_type?: 'procurement' | 'expense' | 'activity' | 'imprest'
+  imprest?: {
+    advanced: string; retired: string; awaiting_approval: string; left: string
+    retirements: { id: number; number: string; period: string; status: string; status_display: string; total_amount: string; replenishment_number: string | null }[]
+    replenishes: { id: number; number: string } | null
+  } | null
   justification?: string
   related_trip?: string
   expense_lines?: { id: number; expense_type_name?: string; amount: string | number; description?: string; receipt_number?: string }[]
@@ -458,7 +464,7 @@ export default function MemoDetailPage() {
                       <div>
                         <p className="text-sm text-gray-500">Memo type</p>
                         <p className="font-medium text-gray-900 mt-0.5">
-                          {memoType === 'expense' ? 'Expense approval' : 'Activity approval'}
+                          {memoType === 'expense' ? 'Expense approval' : memoType === 'imprest' ? 'Imprest request' : 'Activity approval'}
                         </p>
                       </div>
                     )}
@@ -595,7 +601,7 @@ export default function MemoDetailPage() {
                           <TableBody>
                             {memo.items.map((item, index) => {
                               const isProduct = !!item.product
-                              const name = item.item_name || item.product_name || '-'
+                              const name = item.item_name || item.product_name || item.description || '-'
                               return (
                                 <TableRow key={item.id || index}>
                                   <TableCell className="text-gray-500">{index + 1}</TableCell>
@@ -637,6 +643,66 @@ export default function MemoDetailPage() {
               )}
 
               <MemoInvoicesCard attachments={memo.attachments} />
+              {memoType === 'imprest' && memo.imprest && (
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center justify-between gap-3">
+                      <CardTitle>Imprest</CardTitle>
+                      {memo.status === 'approved' && (
+                        <Button size="sm" className="bg-[#780E20] hover:bg-[#5f0b19]"
+                          onClick={() => router.push(`/procurement/imprest/retire?imprest=${memo.id}`)}>
+                          Retire expenses
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {memo.imprest.replenishes && (
+                      <p className="text-sm text-gray-600">
+                        Replenishes what was spent in retirement{' '}
+                        <Link className="font-medium text-[#780E20] hover:underline" href={`/procurement/imprest/${memo.imprest.replenishes.id}`}>
+                          {memo.imprest.replenishes.number}
+                        </Link>.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-3 gap-3 text-center">
+                      {[['Advanced', memo.imprest.advanced, 'text-gray-900'], ['Retired', memo.imprest.retired, 'text-gray-900'],
+                        ['Left to retire', memo.imprest.left, Number(memo.imprest.left) < 0 ? 'text-red-600' : 'text-emerald-700']].map(([k, v, c]) => (
+                        <div key={k} className="rounded-lg bg-gray-50 p-3">
+                          <p className="text-xs text-gray-500">{k}</p>
+                          <p className={`mt-1 font-semibold tabular-nums ${c}`}>{formatCurrency(Number(v))}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {Number(memo.imprest.awaiting_approval) > 0 && (
+                      <p className="text-xs text-amber-700">{formatCurrency(Number(memo.imprest.awaiting_approval))} retired and awaiting approval.</p>
+                    )}
+                    {memo.imprest.retirements.length === 0 ? (
+                      <p className="text-sm text-gray-500">
+                        {memo.status === 'approved' ? 'Nothing retired yet. Once the money is spent, retire it with the list of expenses.' : 'Retire it once it is approved and paid.'}
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-gray-100 rounded-lg border border-gray-100">
+                        {memo.imprest.retirements.map(r => (
+                          <li key={r.id}>
+                            <Link href={`/procurement/imprest/${r.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm hover:bg-gray-50">
+                              <span>
+                                <span className="font-medium text-gray-900">{r.number}</span>
+                                <span className="ml-2 text-gray-500">{new Date(`${r.period}T12:00:00`).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })}</span>
+                                {r.replenishment_number && <span className="ml-2 text-xs text-gray-400">replenished by {r.replenishment_number}</span>}
+                              </span>
+                              <span className="flex items-center gap-3">
+                                <Badge variant={r.status === 'approved' ? 'default' : r.status === 'rejected' ? 'destructive' : 'secondary'}>{r.status_display}</Badge>
+                                <span className="tabular-nums font-medium">{formatCurrency(Number(r.total_amount))}</span>
+                              </span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
             {/* Right column */}

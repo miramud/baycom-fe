@@ -108,7 +108,7 @@ export interface TripExpense {
   id: number
   trip: number
   trip_number: string
-  expense_type: 'fuel' | 'driver_allowance' | 'maintenance' | 'tolls_levies' | 'other'
+  expense_type: 'fuel' | 'feeding' | 'admin_charges' | 'other' | 'driver_allowance' | 'maintenance' | 'tolls_levies'
   expense_type_display: string
   amount: string
   description: string
@@ -123,6 +123,23 @@ export interface TripExpense {
 export interface MonthlyPL {
   month: string
   total_trips: number
+  bayscom_trips: number
+  shafa_trips: number
+  bayscom_revenue: string
+  shafa_revenue: string
+  month_total_income: string
+  month_total_expense: string
+  /** the fleet's groups */
+  fuel: string
+  feeding: string
+  admin_charges: string
+  other_trip: string
+  trip_expenses: string
+  maintenance: string
+  salary: string
+  bonus: string
+  general_expenses: string
+  totals_only: boolean
   total_revenue: string
   fuel_expenses: string
   driver_allowances: string
@@ -132,6 +149,20 @@ export interface MonthlyPL {
   total_expenses: string
   net_profit: string
   profit_margin: number
+}
+
+export interface FleetExpense {
+  id: number
+  fleet: 'main' | 'chinese'
+  fleet_display: string
+  vehicle: number | null
+  vehicle_registration: string | null
+  category: 'salary' | 'bonus' | 'other'
+  category_display: string
+  date: string
+  amount: string
+  description: string
+  receipt_number: string
 }
 
 export interface ProductBreakdown {
@@ -148,6 +179,7 @@ export interface TruckPerformance {
   vehicle_id: number
   registration_number: string
   truck_type: string
+  fleet?: string
   trips: number
   revenue: string
   expenses: string
@@ -221,6 +253,17 @@ export const logisticsApi = {
   // Drivers
   getDrivers: async (params?: Record<string, any>): Promise<PaginatedResponse<LogisticsDriver>> => {
     return apiClient.get('/logistics/drivers/', { params })
+  },
+
+  // Salaries, bonuses and other fleet expenses (not tied to a trip)
+  getFleetExpenses: async (params?: Record<string, any>): Promise<PaginatedResponse<FleetExpense>> => {
+    return apiClient.get('/logistics/fleet-expenses/', { params })
+  },
+  createFleetExpense: async (data: Partial<FleetExpense>): Promise<FleetExpense> => {
+    return apiClient.post('/logistics/fleet-expenses/', data)
+  },
+  deleteFleetExpense: async (id: number): Promise<void> => {
+    return apiClient.delete(`/logistics/fleet-expenses/${id}/`)
   },
 
   // Vehicles (Fleet Management)

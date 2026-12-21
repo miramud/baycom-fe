@@ -31,7 +31,7 @@ export interface MyDashboard {
   }
   fleet?: {
     trips: { total: number; completed: number; aym_shafa: number; bayscom: number }
-    haulage_income: number
+    haulage_income: number; income?: number; net?: number; salaries_and_other?: number
     trip_costs: number
     maintenance: { count: number; amount: number }
     aym_shafa_owes: number
@@ -174,14 +174,15 @@ function UnitDashboard({ d, mine }: { d: NonNullable<MyDashboard['unit']>; mine:
 }
 
 function FleetDashboard({ d, mine }: { d: NonNullable<MyDashboard['fleet']>; mine: MyDashboard['mine'] }) {
-  const net = d.haulage_income - d.trip_costs - d.maintenance.amount
+  // Same sum as the Logistics P&L: all trip income less trip costs, repairs, salaries and other expenses
+  const net = d.net ?? d.haulage_income - d.trip_costs - d.maintenance.amount
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Tile label="Trips this month" value={d.trips.total} icon={Route} href="/logistics/trips"
               sub={`${d.trips.completed} delivered · AYM-SHAFA ${d.trips.aym_shafa} · Bayscom ${d.trips.bayscom}`} />
-        <Tile label="Haulage income (AYM-SHAFA)" value={formatCurrency(d.haulage_income)} icon={Banknote}
-              sub={`Trip costs ${formatCurrency(d.trip_costs)} · Maintenance ${formatCurrency(d.maintenance.amount)}`} />
+        <Tile label="Haulage income" value={formatCurrency(d.income ?? d.haulage_income)} icon={Banknote}
+              sub={`AYM-SHAFA ${formatCurrency(d.haulage_income)} · Trip costs ${formatCurrency(d.trip_costs)} · Repairs ${formatCurrency(d.maintenance.amount)} · Salaries & other ${formatCurrency(d.salaries_and_other ?? 0)}`} />
         <Tile label="Net after costs" value={formatCurrency(net)} icon={Wallet}
               tone={net >= 0 ? 'text-green-700' : 'text-red-600'} href="/logistics/reports" />
         <Tile label="AYM-SHAFA owes" value={formatCurrency(d.aym_shafa_owes)} icon={AlertTriangle}
