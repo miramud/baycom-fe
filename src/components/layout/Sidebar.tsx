@@ -108,13 +108,16 @@ const generateDepotMenu = (station: FillingStation): NavItem => {
     // The bulk store's day first, then what comes in and goes out, then its accounts and records.
     // No customers, sales or expenses of its own.
     children: [
+      // The officer's three: trucks are received and loaded on Depot Day itself
       { label: 'Depot Day', href: base, icon: LayoutDashboard },
       { label: 'Supplier Trucks', href: `${base}/supplier-trucks`, icon: Package },
-      { label: 'Load Trucks', href: '/depot-supply', icon: Truck },
-      { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText },
-      { label: 'Month Report', href: `${base}/monthly`, icon: CalendarRange },
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
-      { label: 'Tank', href: `${base}/tanks`, icon: Droplets },
+      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
+      // Records and set-up for finance and the managers. The order flow (Load Trucks) is kept
+      // for them but the officer loads a truck from Depot Day, as the workbooks were kept.
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
+      { label: 'Tank', href: `${base}/tanks`, icon: Droplets, roles: OVERSIGHT },
+      { label: 'Load Trucks (orders)', href: '/depot-supply', icon: Truck, roles: OVERSIGHT },
+      { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText, roles: OVERSIGHT },
     ],
   }
 }
@@ -145,7 +148,7 @@ const generateStationMenu = (station: FillingStation): NavItem => {
     }
     items.push(
       { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
-      { label: 'Month Report', href: `${base}/monthly`, icon: CalendarRange },
+      { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
       { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
       { label: 'Pumps & Tanks', href: `${base}/pumps`, icon: Settings },
     )
@@ -819,6 +822,9 @@ const withoutRepeatedCustomers = (sections: NavSection[]): NavSection[] => {
     .filter(sec => sec.items.length > 0)
 }
 
+const withoutCustomers = (sections: NavSection[]): NavSection[] =>
+  sections.filter(sec => sec.title !== 'CUSTOMERS')
+
 interface SidebarProps {
   collapsed: boolean
 }
@@ -896,7 +902,11 @@ export function Sidebar({ collapsed }: SidebarProps) {
     const visible = filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess)
     // Company-wide roles keep the full Customers list beside every unit's own page
     const ownUnitsOnly = !hasAllAccess && !COMPANY_WIDE_ROLES.includes(userRole as string)
-    return [MAIN_MENU, ...(ownUnitsOnly ? withoutRepeatedCustomers(visible) : visible)]
+    // An officer of the depot alone (Kuchikau) has no customers: it moves gas to the units at cost
+    const depotOnly = ownUnitsOnly && !!userBusinessUnits?.length
+      && userBusinessUnits.every((bu: any) => bu.activity_type === 'lpg_mega')
+    const trimmed = ownUnitsOnly ? withoutRepeatedCustomers(visible) : visible
+    return [MAIN_MENU, ...(depotOnly ? withoutCustomers(trimmed) : trimmed)]
   }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])
 
   const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])

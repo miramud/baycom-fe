@@ -2,6 +2,7 @@
 
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { formatCurrency } from '@/lib/utils'
+import { amountInWords } from '@/lib/amountInWords'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -47,51 +48,11 @@ const fmtDate = (iso?: string | null) => {
   })
 }
 
-const convertToWords = (amount: number): string => {
-  // Simple implementation - you might want to use a library for this
-  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
-  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
-  const teens = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
-
-  if (amount === 0) return 'Zero Naira Only'
-
-  const num = Math.floor(amount)
-  let words = ''
-
-  if (num >= 1000000) {
-    const millions = Math.floor(num / 1000000)
-    words += convertToWords(millions) + ' Million '
-    return words + convertToWords(num % 1000000)
-  }
-
-  if (num >= 1000) {
-    const thousands = Math.floor(num / 1000)
-    words += convertToWords(thousands) + ' Thousand '
-    return words + convertToWords(num % 1000)
-  }
-
-  if (num >= 100) {
-    words += ones[Math.floor(num / 100)] + ' Hundred '
-    return words + convertToWords(num % 100)
-  }
-
-  if (num >= 20) {
-    words += tens[Math.floor(num / 10)] + ' '
-    return words + ones[num % 10] + ' Naira Only'
-  }
-
-  if (num >= 10) {
-    return teens[num - 10] + ' Naira Only'
-  }
-
-  return ones[num] + ' Naira Only'
-}
-
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function PaymentVoucherPrintView({ voucher }: Props) {
   const totalAmount = Number(voucher.amount || 0)
-  const amountInWords = convertToWords(totalAmount)
+  const inWords = amountInWords(totalAmount)
   const items = voucher.items || []
 
   return (
@@ -104,8 +65,8 @@ export function PaymentVoucherPrintView({ voucher }: Props) {
           </div>
 
           <div className="text-center flex-1">
-            <div className="inline-block border-4 border-amber-600 rounded-2xl px-8 py-2 bg-amber-50">
-              <span className="text-4xl font-bold text-amber-600 tracking-wider">CASH</span>
+            <div className="inline-block border-4 border-amber-600 rounded-2xl px-6 py-2 bg-amber-50">
+              <span className="text-2xl sm:text-3xl font-bold text-amber-600 tracking-wider whitespace-nowrap">PAYMENT VOUCHER</span>
             </div>
           </div>
 
@@ -143,7 +104,7 @@ export function PaymentVoucherPrintView({ voucher }: Props) {
           <div className="flex items-start gap-2 mb-2">
             <span className="font-bold italic whitespace-nowrap">Please pay the sum of N</span>
             <span className="border-b border-gray-400 flex-1 min-h-[24px] font-semibold">
-              {amountInWords}
+              {inWords}
             </span>
           </div>
           <div className="flex items-center gap-2">

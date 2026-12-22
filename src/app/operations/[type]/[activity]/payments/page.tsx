@@ -1,4 +1,5 @@
 'use client'
+import { ReceiptButton } from '@/components/finance/ReceiptButton'
 
 import { useOperationParams } from '@/hooks/useOperationParams'
 import { useEffect, useMemo, useState } from 'react'
@@ -213,6 +214,7 @@ export default function CustomerPaymentsPage() {
                         <Badge variant="outline" className={`text-[10px] px-2 py-0.5 ${st.cls}`}><st.Icon className="w-3 h-3 mr-1" />{st.label}</Badge>
                         {r.status === 'bounced' && r.confirmation_notes && <p className="text-[11px] text-red-600 mt-1">{r.confirmation_notes}</p>}
                         {r.status === 'cleared' && r.confirmed_by && <p className="text-[11px] text-gray-400 mt-1">by {r.confirmed_by}</p>}
+                        {r.status === 'cleared' && <div className="mt-1.5"><ReceiptButton payment={r.id} /></div>}
                       </TableCell>
                     </TableRow>
                   )

@@ -29,6 +29,13 @@ export interface MyDashboard {
     month: { sales: number; quantity: number }
     customers_owing: { count: number; amount: number; top: { name: string; current_balance: number | string }[] }
     stock: { product: string; unit: string; available: number }[]
+    depot?: {
+      name: string; code: string; latest_month: string | null; capacity_kg: number | null
+      tank: { kg: number; as_of: string | null }
+      month: { received_kg?: number; trucks?: number; loaded_kg?: number; off_sheet_kg?: number; transit_loss_kg?: number }
+      trucks: { unit: string; on_board_kg: number; as_of: string | null; capacity_kg: number | null; plates: string[] }[]
+      on_order?: { kg: number; orders: { po: string; supplier: string | null; kg: number }[] }
+    } | null
   }
   fleet?: {
     trips: { total: number; completed: number; aym_shafa: number; bayscom: number }
@@ -111,6 +118,74 @@ export function AccountsStrip({ a }: { a: NonNullable<MyDashboard['accounts']> }
       <Tile label="Expenses awaiting approval" value={a.expenses_to_approve} icon={Wallet} sub="Approved by management" />
       <Tile label="Payroll to pay" value={formatCurrency(a.payroll_to_pay.amount)} icon={Users}
             sub={`${a.payroll_to_pay.count} approved payroll${a.payroll_to_pay.count === 1 ? '' : 's'}`} href="/hr/payroll" />
+    </div>
+  )
+}
+
+const kg = (n: number | undefined) => `${Math.round(n ?? 0).toLocaleString()} kg`
+const day = (iso: string | null) => iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+
+/** The bulk depot (Kuchikau): it buys, holds and loads the peddling truck at cost. No sales, cash or customers. */
+function DepotDashboard({ dep, mine }: { dep: NonNullable<NonNullable<MyDashboard['unit']>['depot']>; mine: MyDashboard['mine'] }) {
+  const base = `/station/${dep.code}/lpg`
+  const m = dep.month
+  const fill = dep.capacity_kg ? Math.round(dep.tank.kg / dep.capacity_kg * 100) : null
+  const secondary = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm hover:border-[#780E20] hover:text-[#780E20]'
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={base} className="inline-flex items-center gap-2 rounded-lg bg-[#780E20] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5f0b19]">
+          <Truck className="w-4 h-4" /> Depot Day: receive or load a truck
+        </Link>
+        <Link href={`${base}/supplier-trucks`} className={secondary}>Supplier trucks</Link>
+        <Link href={`${base}/monthly`} className={secondary}>Monthly report</Link>
+      </div>
+      {(dep.on_order?.orders.length ?? 0) > 0 && (
+        <Link href={`${base}/supplier-trucks`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[#164E20]/5 ring-1 ring-[#164E20]/20 px-4 py-3 text-sm hover:ring-[#164E20]/40">
+          <Package className="w-4 h-4 text-[#164E20]" />
+          <span className="font-semibold text-[#164E20]">On order: {kg(dep.on_order!.kg)} to receive</span>
+          <span className="text-gray-600">
+            {dep.on_order!.orders.map(o => `${o.po}${o.supplier ? ` (${o.supplier})` : ''} ${kg(o.kg)}`).join(' · ')}
+          </span>
+          <span className="ml-auto inline-flex items-center gap-1 font-medium text-[#164E20]">Receive the truck <ArrowRight className="w-3.5 h-3.5" /></span>
+        </Link>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Tile label="Gas in the tank" value={kg(dep.tank.kg)} icon={Fuel} href={base}
+              sub={`${fill !== null ? `${fill}% of ${kg(dep.capacity_kg ?? 0)}` : ''}${dep.tank.as_of ? ` · ${day(dep.tank.as_of)}` : ''}`} />
+        <Tile label="Supplier trucks in" value={kg(m.received_kg)} icon={Package} href={`${base}/supplier-trucks`}
+              sub={`${m.trucks ?? 0} truck${m.trucks === 1 ? '' : 's'}${m.transit_loss_kg ? ` · ${kg(m.transit_loss_kg)} lost on the road` : ''}`} />
+        <Tile label="Loaded out" value={kg(m.loaded_kg)} icon={Truck} href={`${base}/monthly`} sub="Onto the peddling truck, at cost" />
+        <Tile label="Not on the sheet" value={kg(m.off_sheet_kg)} icon={AlertTriangle} href={base}
+              sub="Left on the truck with no pickup recorded" tone={(m.off_sheet_kg ?? 0) > 0 ? 'text-[#D6892E]' : 'text-green-700'} />
+      </div>
+      <Card>
+        <CardHeader><CardTitle className="text-base flex items-center gap-2"><Truck className="w-4 h-4" /> Trucks this depot fills</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          {dep.trucks.map(t => {
+            const pct = t.capacity_kg ? Math.min(100, Math.round(t.on_board_kg / t.capacity_kg * 100)) : null
+            return (
+              <div key={t.unit}>
+                <div className="flex justify-between text-sm">
+                  <span className="font-medium">{t.unit}{t.plates.length ? <span className="text-gray-400 font-normal"> · {t.plates.join(', ')}</span> : null}</span>
+                  <span className="font-semibold">{kg(t.on_board_kg)} on board{t.capacity_kg ? ` of ${kg(t.capacity_kg)}` : ''}</span>
+                </div>
+                {pct !== null && (
+                  <div className="mt-1.5 h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <div className={`h-full ${pct < 25 ? 'bg-[#D6892E]' : 'bg-[#780E20]'}`} style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+                <p className="text-xs text-gray-500 mt-1">
+                  {t.as_of ? `As at the close of ${day(t.as_of)}. ` : ''}
+                  {pct === null ? 'Set the truck’s capacity in the asset register to see how full it is.'
+                    : pct < 25 ? 'Running low: due back to load.' : 'The truck comes back to load when this runs low.'}
+                </p>
+              </div>
+            )
+          })}
+        </CardContent>
+      </Card>
+      <MyItems mine={mine} />
     </div>
   )
 }
@@ -302,6 +377,9 @@ function HRDashboard({ d, mine }: { d: NonNullable<MyDashboard['hr']>; mine: MyD
 }
 
 export function RoleDashboard({ data }: { data: MyDashboard }) {
+  // An officer of the depot alone gets the depot's own dashboard
+  if (data.kind === 'unit' && data.unit?.depot && data.unit.units.every(u => u.activity_type === 'lpg_mega'))
+    return <DepotDashboard dep={data.unit.depot} mine={data.mine} />
   if (data.kind === 'unit' && data.unit) return <UnitDashboard d={data.unit} mine={data.mine} />
   if (data.kind === 'fleet' && data.fleet) return <FleetDashboard d={data.fleet} mine={data.mine} />
   if (data.kind === 'hr' && data.hr) return <HRDashboard d={data.hr} mine={data.mine} />

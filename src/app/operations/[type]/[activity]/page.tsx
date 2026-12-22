@@ -1,4 +1,5 @@
 'use client'
+import { ReceiptButton } from '@/components/finance/ReceiptButton'
 
 import { useOperationParams } from '@/hooks/useOperationParams'
 
@@ -1066,6 +1067,10 @@ Reason:`)?.trim()
                               })()}
                             </TableCell>
                             <TableCell>
+                              <div className="flex items-center gap-0.5">
+                              {!isEditing && Number(entry.amount_paid) > 0 && !entry.customer_name?.startsWith('PUMP SALES') && (
+                                <ReceiptButton saleEntry={entry.id} compact />
+                              )}
                               {dayClosed ? null : isEditing ? (
                                 <div className="flex items-center gap-1">
                                   <button type="button" onClick={() => saveEdit()} disabled={updatingEntry}
@@ -1091,6 +1096,7 @@ Reason:`)?.trim()
                                   </button>
                                 </div>
                               )}
+                              </div>
                             </TableCell>
                           </TableRow>
                           )

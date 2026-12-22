@@ -137,25 +137,9 @@ const TRADING_ACTIVITIES = [
   { value: 'lpg_trading', label: 'LPG Trading' },
 ]
 
-const TARGET_OPERATIONS = [
-  { value: 'logistics', label: 'Logistics' },
-  { value: 'ago_peddling', label: 'AGO Peddling' },
-  { value: 'ago_trading', label: 'AGO Trading' },
-  { value: 'ago_station', label: 'AGO Station' },
-  { value: 'pms_peddling', label: 'PMS Peddling' },
-  { value: 'pms_trading', label: 'PMS Trading' },
-  { value: 'pms_station', label: 'PMS Station' },
-  { value: 'dpk_peddling', label: 'DPK Peddling' },
-  { value: 'dpk_trading', label: 'DPK Trading' },
-  { value: 'dpk_station', label: 'DPK Station' },
-  { value: 'lpg_peddling', label: 'LPG Peddling' },
-  { value: 'lpg_trading', label: 'LPG Trading' },
-  { value: 'lpg_station', label: 'LPG Station' },
-  { value: 'lubricant_peddling', label: 'Lubricant Peddling' },
-  { value: 'lubricant_trading', label: 'Lubricant Trading' },
-  { value: 'lubricant_station', label: 'Lubricant Station' },
-  { value: 'administration', label: 'Administration' },
-]
+// The operations a memo can buy for are the business units that exist (Kuchikau, Garki, AGO
+// Trading…), named as the menus name them, plus the head office's own running costs.
+const HEAD_OFFICE = { value: 'administration', label: 'Administration (head office)' }
 
 
 const PRODUCT_TYPES = [
@@ -224,6 +208,15 @@ function CreateMemoForm() {
   const [supplierType, setSupplierType] = useState<'external' | 'trading_unit'>('external')
   const [tradingActivity, setTradingActivity] = useState('')
   const [targetActivity, setTargetActivity] = useState('')
+  const { data: unitList } = useQuery<{ results?: { activity_type: string | null; name: string }[] } | { activity_type: string | null; name: string }[]>({
+    queryKey: ['business-units-for-memo'],
+    queryFn: () => api.get('business-units/', { page_size: 100 }),
+  })
+  const TARGET_OPERATIONS = useMemo(() => {
+    const rows = Array.isArray(unitList) ? unitList : unitList?.results ?? []
+    const units = rows.filter(u => u.activity_type).map(u => ({ value: u.activity_type as string, label: u.name }))
+    return [...units.sort((a, b) => a.label.localeCompare(b.label)), HEAD_OFFICE]
+  }, [unitList])
   const [selectedSupplier, setSelectedSupplier] = useState('')
   const [supplierSearch, setSupplierSearch] = useState('')
   const [supplierDropdownOpen, setSupplierDropdownOpen] = useState(false)
@@ -606,7 +599,7 @@ function CreateMemoForm() {
         trading_activity: supplierType === 'trading_unit' ? tradingActivity : null,
         target_activity: targetActivity || null,
         supplier: supplierType === 'external' ? Number(selectedSupplier) : null,
-        delivery_location: deliveryLocation.trim() || null,
+        delivery_location: deliveryLocation.trim(),
         expected_delivery_date: expectedDeliveryDate || null,
         items: validItems.map((i) => ({
           item: i.ref_type === 'item' && i.item ? Number(i.item) : null,

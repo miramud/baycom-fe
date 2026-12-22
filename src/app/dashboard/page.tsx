@@ -161,6 +161,13 @@ export default function DashboardPage() {
     }
   }, [stats, picked, month, thisMonth])
 
+  // The depot has no sales: open on the last month its records reach, as Depot Day does
+  const depotLatest = my?.unit?.depot && my.unit.units.every(u => u.activity_type === 'lpg_mega') ? my.unit.depot.latest_month : null
+  useEffect(() => {
+    if (picked || !depotLatest || month !== thisMonth || depotLatest >= thisMonth) return
+    setMonth(depotLatest)
+  }, [depotLatest, picked, month, thisMonth])
+
   const go = (m: string) => { setPicked(true); setJumpedFrom(null); setMonth(m) }
 
   const exportCsv = () => {
