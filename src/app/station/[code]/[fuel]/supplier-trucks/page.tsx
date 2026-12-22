@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/Input'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog'
 import { ArrowDownToLine, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -16,7 +16,7 @@ import { StationActivityGate } from '@/components/station/StationActivityGate'
 import { useStation } from '@/contexts/StationContext'
 import apiClient from '@/lib/apiClient'
 import stationApi from '@/lib/station-api'
-import { formatNumber } from '@/lib/utils'
+import { formatNumber, todayISO } from '@/lib/utils'
 
 const kg = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${formatNumber(Math.round(v))} kg`)
 const naira = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `₦${formatNumber(Math.round(v))}`)
@@ -138,7 +138,7 @@ function SupplierTrucks() {
 function ReceiveTruck({ order, onClose }: { order: Order | null; onClose: () => void }) {
   const qc = useQueryClient()
   const line = order?.lines[0]
-  const [form, setForm] = useState({ day: new Date().toISOString().slice(0, 10), truck: '', waybill: '', received: '' })
+  const [form, setForm] = useState({ day: todayISO(), truck: '', waybill: '', received: '' })   // Lagos date, not UTC
   const [saving, setSaving] = useState(false)
   const loss = Number(form.waybill || 0) - Number(form.received || 0)
   const save = async () => {
@@ -162,22 +162,45 @@ function ReceiveTruck({ order, onClose }: { order: Order | null; onClose: () => 
   return (
     <Dialog open={!!order} onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Receive a truck: {order?.po_number}</DialogTitle></DialogHeader>
-        {line && <p className="text-sm text-gray-600">{order?.supplier} · {line.product} · {kg(line.remaining)} still to come at ₦{formatNumber(line.unit_cost)}/kg</p>}
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className="block text-sm font-medium text-gray-700 mb-1">Arrived on</label>
-            <Input type="date" value={form.day} onChange={e => setForm({ ...form, day: e.target.value })} /></div>
-          <div><label className="block text-sm font-medium text-gray-700 mb-1">Truck plate</label>
-            <Input value={form.truck} onChange={e => setForm({ ...form, truck: e.target.value.toUpperCase() })} placeholder="e.g. KTG 123 XA" /></div>
-          <div><label className="block text-sm font-medium text-gray-700 mb-1">Waybill (kg)</label>
-            <Input type="number" value={form.waybill} onChange={e => setForm({ ...form, waybill: e.target.value, received: form.received || e.target.value })} /></div>
-          <div><label className="block text-sm font-medium text-gray-700 mb-1">Reached the tank (kg)</label>
-            <Input type="number" value={form.received} onChange={e => setForm({ ...form, received: e.target.value })} /></div>
+        <DialogHeader>
+          <DialogTitle>Receive a truck: {order?.po_number}</DialogTitle>
+          {line && (
+            <DialogDescription>
+              {order?.supplier} · {line.product} · {kg(line.remaining)} still to come at ₦{formatNumber(line.unit_cost)}/kg
+            </DialogDescription>
+          )}
+        </DialogHeader>
+        <div className="px-7 pb-6 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Arrived on</label>
+              <Input type="date" value={form.day} onChange={e => setForm({ ...form, day: e.target.value })} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Truck plate</label>
+              <Input value={form.truck} onChange={e => setForm({ ...form, truck: e.target.value.toUpperCase() })} placeholder="e.g. KTG 123 XA" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Waybill (kg)</label>
+              <Input type="number" value={form.waybill} onChange={e => setForm({ ...form, waybill: e.target.value, received: form.received || e.target.value })} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Reached the tank (kg)</label>
+              <Input type="number" value={form.received} onChange={e => setForm({ ...form, received: e.target.value })} /></div>
+          </div>
+          {loss > 0 && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              {formatNumber(loss)} kg lost on the road ({(loss / Number(form.waybill) * 100).toFixed(2)}%){line ? `, worth ₦${formatNumber(Math.round(loss * line.unit_cost))}` : ''}.
+              It is recorded on the delivery and not taken into stock.
+            </p>
+          )}
+          {loss < 0 && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">More reached the tank than the waybill says: check the figures.</p>}
+          {line && Number(form.received) > 0 && (
+            <div className="rounded-lg border border-gray-100 px-3 py-2 text-sm space-y-1">
+              {loss > 0 && (
+                <div className="flex justify-between"><span className="text-gray-500">Paid on the waybill</span>
+                  <span className="font-semibold tabular-nums">₦{formatNumber(Math.round(Number(form.waybill) * line.unit_cost))}</span></div>
+              )}
+              <div className="flex justify-between"><span className="text-gray-500">Into stock (what reached the tank)</span>
+                <span className="font-semibold tabular-nums">₦{formatNumber(Math.round(Number(form.received) * line.unit_cost))}</span></div>
+            </div>
+          )}
         </div>
-        {loss > 0 && <p className="text-sm text-amber-700">{formatNumber(loss)} kg lost on the road: recorded on the delivery, not taken into stock.</p>}
-        {loss < 0 && <p className="text-sm text-red-600">More reached the tank than the waybill says.</p>}
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button loading={saving} disabled={!form.waybill || !form.received || loss < 0} onClick={save}>Receive</Button></DialogFooter>
+          <Button loading={saving} disabled={!form.waybill || !form.received || loss < 0} onClick={save}>Receive truck</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

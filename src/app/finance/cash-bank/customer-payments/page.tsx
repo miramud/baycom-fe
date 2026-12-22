@@ -1,4 +1,5 @@
 'use client'
+import { ReceiptButton } from '@/components/finance/ReceiptButton'
 
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -131,7 +132,10 @@ export default function ConfirmCustomerPaymentsPage() {
                           </Button>
                         </div>
                       ) : r.status === 'cleared' ? (
-                        <Badge variant="outline" className="text-[10px] border-green-300 text-green-700 bg-green-50"><CheckCircle className="w-3 h-3 mr-1" />Confirmed{r.confirmed_by ? ` by ${r.confirmed_by}` : ''}</Badge>
+                        <span className="inline-flex items-center gap-2">
+                          <Badge variant="outline" className="text-[10px] border-green-300 text-green-700 bg-green-50"><CheckCircle className="w-3 h-3 mr-1" />Confirmed{r.confirmed_by ? ` by ${r.confirmed_by}` : ''}</Badge>
+                          <ReceiptButton payment={r.id} />
+                        </span>
                       ) : r.status === 'bounced' ? (
                         <span className="text-right">
                           <Badge variant="outline" className="text-[10px] border-red-300 text-red-700 bg-red-50"><XCircle className="w-3 h-3 mr-1" />Rejected</Badge>
