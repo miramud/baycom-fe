@@ -283,8 +283,8 @@ export default function CustomersPage() {
       addToast({ type: 'error', title: 'Validation Error', message: 'Please select a customer type.' })
       return
     }
-    if (!form.name || (!form.phone && !form.is_internal)) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Name and phone are required.' })
+    if (!form.name) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'The name is required.' })
       return
     }
     if (form.is_internal && form.internal_kind === 'vehicle' && !form.internal_vehicle) {
@@ -630,7 +630,7 @@ export default function CustomersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Phone {!form.is_internal && <span className="text-red-500">*</span>}
+                    Phone
                   </label>
                   <Input
                     value={form.phone}

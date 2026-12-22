@@ -3,6 +3,7 @@
 /** A client invoice laid out as Bayscom's own invoices are (the Wave layout accounts already send). */
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { amountInWords } from '@/lib/amountInWords'
+import { NrsBlock, type TaxDoc } from '@/components/finance/TaxInvoicePrintView'
 
 export interface InvoiceLineData {
   id: number; trip_number: string | null; date: string | null; description: string
@@ -35,9 +36,8 @@ function itemText(l: InvoiceLineData, kind: string) {
   }
 }
 
-export interface EInvoiceMark { irn: string; qr_svg: string; status: string; status_label: string }
-
-export function InvoicePrintView({ invoice, einvoice }: { invoice: InvoiceData; einvoice?: EInvoiceMark | null }) {
+/** ``tax``: the invoice's NRS e-invoice view (TINs, VAT, IRN and QR), when e-invoicing is set up. */
+export function InvoicePrintView({ invoice, tax }: { invoice: InvoiceData; tax?: TaxDoc | null }) {
   const total = Number(invoice.total), paid = Number(invoice.paid), balance = Number(invoice.balance)
   return (
     <div className="bg-white max-w-[210mm] mx-auto text-gray-900 relative shadow-sm print:shadow-none">
@@ -54,7 +54,7 @@ export function InvoicePrintView({ invoice, einvoice }: { invoice: InvoiceData; 
             <span className="text-[8px] text-gray-600 mb-1">Ltd. RC:1053500</span>
           </div>
           <div className="text-right text-[13px] leading-snug">
-            <p className="text-4xl font-light tracking-wide mb-4">INVOICE</p>
+            <p className="text-4xl font-light tracking-wide mb-4">{tax ? 'TAX INVOICE' : 'INVOICE'}</p>
             <p className="font-bold">BAYSCOM ENERGY LIMITED</p>
             <p>45 T.O.S. Benson Crescent</p>
             <p>Abuja, Federal Capital Territory 900108</p>
@@ -62,6 +62,7 @@ export function InvoicePrintView({ invoice, einvoice }: { invoice: InvoiceData; 
             <p className="mt-3">Phone: +2348059966424</p>
             <p>Mobile: +2348033973966</p>
             <p>WWW.BAYSCOMENERGY.COM</p>
+            {tax?.seller.tin && <p className="mt-1"><span className="font-semibold">TIN:</span> {tax.seller.tin}</p>}
           </div>
         </header>
 
@@ -71,6 +72,8 @@ export function InvoicePrintView({ invoice, einvoice }: { invoice: InvoiceData; 
             <p className="text-gray-500">BILL TO</p>
             <p className="font-bold uppercase">{invoice.customer_name}</p>
             {invoice.bill_to_address && <p className="whitespace-pre-line uppercase">{invoice.bill_to_address}</p>}
+            {tax && <p className="mt-1"><span className="font-semibold">TIN:</span> {tax.buyer.tin || '—'}</p>}
+            {tax && <div className="mt-4 max-w-sm"><NrsBlock irn={tax.irn} qr={tax.qr_svg} clearedAt={tax.cleared_at} status={tax.status} compact /></div>}
           </div>
           <table className="text-[13px] self-start">
             <tbody>
@@ -116,7 +119,13 @@ export function InvoicePrintView({ invoice, einvoice }: { invoice: InvoiceData; 
         <div className="flex justify-end px-10 pt-5 text-[13px]">
           <table className="min-w-[300px]">
             <tbody>
-              <tr><td className="font-bold text-right pr-8 py-1">Total:</td><td className="text-right tabular-nums">{naira(total)}</td></tr>
+              {tax && <>
+                <tr><td className="text-right pr-8 py-1">Subtotal (excluding VAT):</td><td className="text-right tabular-nums">{naira(tax.subtotal)}</td></tr>
+                {tax.vat_summary.map(v => (
+                  <tr key={v.label}><td className="text-right pr-8 py-1">{v.label}:</td><td className="text-right tabular-nums">{naira(v.vat)}</td></tr>
+                ))}
+              </>}
+              <tr><td className="font-bold text-right pr-8 py-1">Total{tax ? ' (including VAT)' : ''}:</td><td className="text-right tabular-nums">{naira(total)}</td></tr>
               {paid > 0 && <tr><td className="text-right pr-8 py-1">Paid:</td><td className="text-right tabular-nums">−{naira(paid)}</td></tr>}
               <tr className="border-t-2 border-gray-200"><td className="font-bold text-right pr-8 pt-3">Amount Due (NGN):</td>
                 <td className="font-bold text-right pt-3 tabular-nums">{naira(balance)}</td></tr>
@@ -135,17 +144,6 @@ export function InvoicePrintView({ invoice, einvoice }: { invoice: InvoiceData; 
               <p className="text-gray-700 whitespace-pre-line">{invoice.pay_to}</p>
             </>}
             <p className="text-gray-700 mt-2">Please quote invoice number {invoice.invoice_number} with your payment.</p>
-          </div>
-        )}
-        {/* NRS e-invoice: the IRN and QR code the buyer needs to claim its VAT */}
-        {einvoice?.irn && (
-          <div className="mx-10 mt-8 flex items-center gap-4 border-t border-gray-200 pt-4 text-[11px] text-gray-600">
-            {einvoice.qr_svg && <img src={einvoice.qr_svg} alt="NRS e-invoice QR code" className="h-24 w-24" />}
-            <div>
-              <p className="font-bold text-gray-800">NRS e-invoice</p>
-              <p className="font-mono break-all">IRN: {einvoice.irn}</p>
-              <p>Cleared with the Nigeria Revenue Service. Scan to verify.</p>
-            </div>
           </div>
         )}
         {invoice.is_void && <p className="px-10 mt-6 text-sm text-red-700 font-semibold">Voided: {invoice.void_reason}</p>}

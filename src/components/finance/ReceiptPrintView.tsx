@@ -3,12 +3,15 @@
 /** A customer receipt, laid out as Bayscom's own invoices are (the Wave layout), so the two read as a set. */
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { amountInWords } from '@/lib/amountInWords'
+import { NrsBlock } from '@/components/finance/TaxInvoicePrintView'
 
 export interface ReceiptData {
   id: number; receipt_number: string; customer_name: string; business_unit_name: string | null
   paid_on: string; amount: number | string; method: string; reference: string; being: string
   balance_after: number | string | null; is_void: boolean; void_reason: string
   issued_at: string; issued_by_name: string | null
+  sale_entry?: number | null
+  nrs?: { number: string; status: string; irn: string; qr_svg: string; vat: number | string | null } | null
 }
 
 const longDate = (iso?: string | null) =>
@@ -57,6 +60,12 @@ export function ReceiptPrintView({ receipt }: { receipt: ReceiptData }) {
           <div>
             <p className="text-gray-500">RECEIVED FROM</p>
             <p className="font-bold uppercase">{receipt.customer_name}</p>
+            {receipt.nrs?.irn && (
+              <div className="mt-4 max-w-sm">
+                <p className="text-[11px] text-gray-500 mb-1">For tax invoice {receipt.nrs.number}</p>
+                <NrsBlock irn={receipt.nrs.irn} qr={receipt.nrs.qr_svg} status={receipt.nrs.status} compact />
+              </div>
+            )}
           </div>
           <table className="text-[13px] self-start">
             <tbody>
@@ -95,6 +104,10 @@ export function ReceiptPrintView({ receipt }: { receipt: ReceiptData }) {
         <div className="flex justify-end px-10 pt-5 text-[13px]">
           <table className="min-w-[320px]">
             <tbody>
+              {receipt.nrs?.irn && Number(receipt.nrs.vat || 0) > 0 && (
+                <tr><td className="text-right pr-8 pb-1 text-gray-600">VAT included in the sale:</td>
+                  <td className="text-right pb-1 tabular-nums text-gray-600">{naira(receipt.nrs.vat as number)}</td></tr>
+              )}
               <tr className="border-b-2 border-gray-200"><td className="font-bold text-right pr-8 pb-3">Amount Received (NGN):</td>
                 <td className="font-bold text-right pb-3 tabular-nums">{naira(amount)}</td></tr>
               {receipt.balance_after !== null && (

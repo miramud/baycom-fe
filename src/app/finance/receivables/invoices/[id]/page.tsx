@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog'
 import { useToast } from '@/components/ui/Toast'
-import { InvoicePrintView, type InvoiceData, type EInvoiceMark } from '@/components/finance/InvoicePrintView'
+import { InvoicePrintView, type InvoiceData } from '@/components/finance/InvoicePrintView'
+import type { TaxDoc } from '@/components/finance/TaxInvoicePrintView'
 import api from '@/lib/api-client'
 import { extractErrorMessage } from '@/lib/errorUtils'
 import { ArrowLeft, Ban, Loader2, Printer } from 'lucide-react'
@@ -19,9 +20,10 @@ export default function InvoicePage() {
   const qc = useQueryClient()
   const { addToast } = useToast()
   const { data, isLoading } = useQuery<InvoiceData>({ queryKey: ['invoice', id], queryFn: () => api.get(`invoices/${id}/`) })
-  const { data: einv } = useQuery<{ einvoice: EInvoiceMark | null }>({
-    queryKey: ['invoice-einvoice', id],
-    queryFn: () => api.get('einvoicing/for-source/', { source_type: 'haulage_invoice', source_id: id }),
+  const { data: tax } = useQuery<TaxDoc>({
+    queryKey: ['invoice-tax', id],
+    queryFn: () => api.get('einvoicing/document/', { source_type: 'haulage_invoice', source_id: id }),
+    retry: false,
   })
   const [voiding, setVoiding] = useState(false)
   const [reason, setReason] = useState('')
@@ -52,12 +54,7 @@ export default function InvoicePage() {
         </div>
         {isLoading || !data ? <div className="py-24 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-400" /></div>
           : <>
-            {einv?.einvoice && einv.einvoice.status !== 'cleared' && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 print:hidden">
-                NRS e-invoice: {einv.einvoice.status_label}. The IRN and QR code print here once NRS clears it (Finance → E-invoicing).
-              </p>
-            )}
-            <InvoicePrintView invoice={data} einvoice={einv?.einvoice} />
+<InvoicePrintView invoice={data} tax={tax?.seller.tin ? tax : null} />
           </>}
       </div>
       <Dialog open={voiding} onOpenChange={o => !o && setVoiding(false)}>

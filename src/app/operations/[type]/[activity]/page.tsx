@@ -1,5 +1,6 @@
 'use client'
 import { ReceiptButton } from '@/components/finance/ReceiptButton'
+import { InvoiceButton } from '@/components/finance/InvoiceButton'
 
 import { useOperationParams } from '@/hooks/useOperationParams'
 
@@ -1068,6 +1069,9 @@ Reason:`)?.trim()
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-0.5">
+                              {!isEditing && (entry.sale_type ?? 'customer') === 'customer' && !entry.customer_name?.startsWith('PUMP SALES') && (
+                                <InvoiceButton saleEntry={entry.id} compact />
+                              )}
                               {!isEditing && Number(entry.amount_paid) > 0 && !entry.customer_name?.startsWith('PUMP SALES') && (
                                 <ReceiptButton saleEntry={entry.id} compact />
                               )}
