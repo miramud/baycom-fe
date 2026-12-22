@@ -36,6 +36,7 @@ interface Supplier {
   bank_name: string
   bank_account_number: string
   bank_account_name: string
+  tin: string
   balance: number
   is_active: boolean
 }
@@ -51,6 +52,7 @@ const emptyForm = {
   bank_name: '',
   bank_account_number: '',
   bank_account_name: '',
+  tin: '',
 }
 
 export default function SuppliersPage() {
@@ -95,6 +97,7 @@ export default function SuppliersPage() {
       bank_name: supplier.bank_name || '',
       bank_account_number: supplier.bank_account_number || '',
       bank_account_name: supplier.bank_account_name || '',
+      tin: supplier.tin || '',
     })
     setDialogOpen(true)
   }
@@ -107,7 +110,7 @@ export default function SuppliersPage() {
 
     if (editing) {
       updateMutation.mutate(
-        { id: editing.id, data: form },
+        { id: editing.id, data: { ...form, tin: form.tin.trim() } },
         {
           onSuccess: () => {
             addToast({ type: 'success', title: 'Supplier Updated', message: `${form.name} has been updated.` })
@@ -119,7 +122,7 @@ export default function SuppliersPage() {
         }
       )
     } else {
-      createMutation.mutate(form, {
+      createMutation.mutate({ ...form, tin: form.tin.trim() }, {
         onSuccess: () => {
           addToast({ type: 'success', title: 'Supplier Added', message: `${form.name} has been added.` })
           setDialogOpen(false)
@@ -208,6 +211,7 @@ export default function SuppliersPage() {
                       <TableHead>Phone</TableHead>
                       <TableHead>Email</TableHead>
                       <TableHead>Contact Person</TableHead>
+                      <TableHead>TIN</TableHead>
                       <TableHead className="text-right">Balance</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
@@ -221,6 +225,7 @@ export default function SuppliersPage() {
                         <TableCell>{supplier.phone}</TableCell>
                         <TableCell>{supplier.email || '-'}</TableCell>
                         <TableCell>{supplier.contact_person || '-'}</TableCell>
+                        <TableCell className="font-mono text-xs">{supplier.tin || '-'}</TableCell>
                         <TableCell className="text-right font-semibold">{formatCurrency(supplier.balance)}</TableCell>
                         <TableCell>
                           <Badge
@@ -302,6 +307,15 @@ export default function SuppliersPage() {
                     placeholder="supplier@email.com"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">TIN</label>
+                <Input
+                  value={form.tin}
+                  onChange={(e) => setForm({ ...form, tin: e.target.value })}
+                  placeholder="e.g. 12345678-0001 (leave blank if not known)"
+                />
+                <p className="mt-1 text-xs text-gray-500">On the supplier&apos;s NRS e-invoices to Bayscom.</p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Contact Person</label>

@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 import Link from 'next/link'
+import { useCan } from '@/lib/permissions'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -96,6 +97,11 @@ interface PurchaseOrderDetail {
   items: PurchaseOrderItem[]
   grns?: GRN[]
   supplier_rating?: number | null
+  supplier_tin?: string
+  supplier_invoice_number?: string
+  supplier_invoice_date?: string | null
+  supplier_irn?: string
+  supplier_vat?: string | null
   created_at: string
   updated_at: string
 }
@@ -686,6 +692,8 @@ export default function PurchaseOrderDetailPage() {
           </div>
         </div>
 
+        <SupplierInvoiceCard po={po} onSaved={refreshPO} />
+
         {/* Items Table */}
         <Card>
           <CardHeader>
@@ -1078,5 +1086,70 @@ export default function PurchaseOrderDetailPage() {
         </Dialog>
       </div>
     </AppLayout>
+  )
+}
+
+/** The supplier's own invoice for this order, as NRS cleared it. Its IRN is what lets Bayscom claim the VAT it paid. */
+function SupplierInvoiceCard({ po, onSaved }: { po: PurchaseOrderDetail; onSaved: () => void }) {
+  const { addToast } = useToast()
+  const canEdit = useCan()('finance.view')
+  const blank = () => ({ supplier_invoice_number: po.supplier_invoice_number || '', supplier_invoice_date: po.supplier_invoice_date || '',
+    supplier_irn: po.supplier_irn || '', supplier_vat: po.supplier_vat ?? '' })
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState(blank)
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    setSaving(true)
+    try {
+      await api.post(`purchase-orders/${po.id}/supplier-invoice/`, {
+        supplier_invoice_number: form.supplier_invoice_number.trim(), supplier_invoice_date: form.supplier_invoice_date || null,
+        supplier_irn: form.supplier_irn.trim(), supplier_vat: form.supplier_vat === '' ? null : form.supplier_vat })
+      addToast({ type: 'success', title: 'Saved', message: "Supplier's invoice recorded" })
+      setEditing(false); onSaved()
+    } catch (e) {
+      addToast({ type: 'error', title: 'Not saved', message: extractErrorMessage(e) })
+    } finally { setSaving(false) }
+  }
+  const field = (label: string, value: React.ReactNode) => (
+    <div><p className="text-xs text-gray-500">{label}</p><p className="font-medium text-gray-900 break-all">{value || '—'}</p></div>)
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle className="flex items-center gap-2 text-gray-800 text-base">Supplier&apos;s invoice (NRS)
+          {po.supplier_irn
+            ? <Badge className="bg-green-50 text-green-700 border-green-200">IRN recorded</Badge>
+            : <Badge className="bg-amber-50 text-amber-700 border-amber-200">No IRN yet</Badge>}</CardTitle>
+        {canEdit && !editing && <Button variant="outline" size="sm" onClick={() => { setForm(blank()); setEditing(true) }}>{po.supplier_irn || po.supplier_invoice_number ? 'Edit' : 'Record invoice'}</Button>}
+      </CardHeader>
+      <CardContent>
+        {!editing ? (
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+            {field('Supplier TIN', po.supplier_tin)}
+            {field('Invoice number', po.supplier_invoice_number)}
+            {field('Invoice date', po.supplier_invoice_date ? formatDate(po.supplier_invoice_date) : '')}
+            {field('IRN', po.supplier_irn && <span className="font-mono text-xs">{po.supplier_irn}</span>)}
+            {field('VAT on the invoice', po.supplier_vat != null && po.supplier_vat !== '' ? formatCurrency(Number(po.supplier_vat)) : '')}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div><label className="block text-xs text-gray-600 mb-1">Invoice number</label>
+                <Input value={form.supplier_invoice_number} onChange={e => setForm({ ...form, supplier_invoice_number: e.target.value })} /></div>
+              <div><label className="block text-xs text-gray-600 mb-1">Invoice date</label>
+                <Input type="date" value={form.supplier_invoice_date} onChange={e => setForm({ ...form, supplier_invoice_date: e.target.value })} /></div>
+              <div><label className="block text-xs text-gray-600 mb-1">IRN</label>
+                <Input value={form.supplier_irn} onChange={e => setForm({ ...form, supplier_irn: e.target.value })} placeholder="e.g. INV001-94ND90NR-20270104" /></div>
+              <div><label className="block text-xs text-gray-600 mb-1">VAT on the invoice (₦)</label>
+                <Input type="number" step="0.01" min="0" value={form.supplier_vat} onChange={e => setForm({ ...form, supplier_vat: e.target.value })} /></div>
+            </div>
+            <p className="text-xs text-gray-500">Copy these from the supplier&apos;s e-invoice. The IRN is printed under its QR code.</p>
+            <div className="flex gap-2">
+              <Button onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+              <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
