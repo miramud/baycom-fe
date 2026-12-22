@@ -152,7 +152,7 @@ export default function EInvoicingPage() {
           </div>
         )}
 
-        {tab === 'settings' && <SettingsTab canKeep={canKeep} onSaved={refresh} />}
+        {tab === 'settings' && <><ConnectionCard canKeep={canKeep} onSaved={refresh} /><SettingsTab canKeep={canKeep} onSaved={refresh} /></>}
         {tab === 'items' && <ItemsTab canKeep={canKeep} onSaved={refresh} />}
       </div>
 
@@ -193,6 +193,7 @@ export default function EInvoicingPage() {
             <DialogFooter>
               {canKeep && open.status !== 'cleared' && <Button variant="outline" onClick={() => resend(open.id)}><RefreshCw className="w-4 h-4 mr-2" />Check and send again</Button>}
               {canKeep && open.status === 'cleared' && open.kind === 'invoice' && <Button variant="outline" disabled={!crediting.trim()} onClick={creditNote}>Issue credit note</Button>}
+              <a href={`/tax-invoice?einvoice=${open.id}`} target="_blank" rel="noreferrer"><Button variant="outline">Print {open.kind === 'credit_note' ? 'credit note' : 'invoice'}</Button></a>
               <Button onClick={() => setOpen(null)}>Close</Button>
             </DialogFooter>
           </>)}
@@ -272,6 +273,63 @@ function ItemsTab({ canKeep, onSaved }: { canKeep: boolean; onSaved: () => void 
         ))}</tbody>
       </table>
       {canKeep && <Button onClick={save}>Save</Button>}
+    </div>
+  )
+}
+
+
+/** The link to NRS: crypto keys from the MBS portal, the server's API keys (status only), the test, the schedule. */
+function ConnectionCard({ canKeep, onSaved }: { canKeep: boolean; onSaved: () => void }) {
+  const qc = useQueryClient()
+  const { addToast } = useToast()
+  const { data } = useQuery<any>({ queryKey: ['einv-profile'], queryFn: () => api.get('einvoicing/profile/') })
+  const [busy, setBusy] = useState('')
+  if (!data) return null
+  const after = () => { qc.invalidateQueries({ queryKey: ['einv-profile'] }); onSaved() }
+  const upload = async (file: File) => {
+    setBusy('keys')
+    try {
+      const fd = new FormData(); fd.append('file', file)
+      await api.post('einvoicing/crypto-keys/', fd)
+      addToast({ type: 'success', title: 'Crypto keys uploaded', message: 'QR stamps will be made with them.' }); after()
+    } catch (e) { addToast({ type: 'error', title: 'Not uploaded', message: extractErrorMessage(e) }) } finally { setBusy('') }
+  }
+  const test = async () => {
+    setBusy('test')
+    try {
+      const r = await api.post<any>('einvoicing/test-connection/')
+      addToast({ type: r.connection.ok ? 'success' : 'error', title: r.connection.ok ? 'Connected' : 'Not connected', message: r.connection.message }); after()
+    } catch (e) { addToast({ type: 'error', title: 'Test failed', message: extractErrorMessage(e) }) } finally { setBusy('') }
+  }
+  const Row = ({ ok, label, children }: { ok: boolean; label: string; children?: React.ReactNode }) => (
+    <div className="flex items-start gap-2 py-2 border-t border-gray-100 first:border-t-0">
+      {ok ? <CheckCircle2 className="w-4 h-4 text-green-600 mt-0.5 shrink-0" /> : <Circle className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" />}
+      <div className="flex-1 text-sm"><p className="font-medium text-gray-800">{label}</p><div className="text-xs text-gray-500">{children}</div></div>
+    </div>
+  )
+  return (
+    <div className="bg-white rounded-xl ring-1 ring-gray-200 p-5 mb-4 max-w-3xl">
+      <p className="font-semibold mb-1">Connection to NRS</p>
+      <p className="text-xs text-gray-500 mb-3">From the MBS portal (einvoice.nrs.gov.ng): the API keys go on the server (EINVOICE_API_URL, EINVOICE_API_KEY, EINVOICE_API_SECRET); the crypto keys file is uploaded here.</p>
+      <Row ok={data.crypto_keys} label="Crypto keys (for the QR stamp)">
+        {data.crypto_keys ? `Uploaded ${new Date(data.crypto_keys_uploaded_at).toLocaleString('en-GB')}.` : 'Download them in the MBS portal (Developer settings → crypto keys) and upload the file here.'}
+        {canKeep && (
+          <label className="ml-2 inline-flex cursor-pointer items-center rounded border border-gray-300 px-2 py-0.5 text-xs text-gray-700 hover:bg-gray-50">
+            {busy === 'keys' ? 'Uploading…' : data.crypto_keys ? 'Replace' : 'Upload keys file'}
+            <input type="file" accept=".json,.txt" className="hidden" onChange={e => e.target.files?.[0] && upload(e.target.files[0])} />
+          </label>
+        )}
+      </Row>
+      <Row ok={data.credentials_configured} label="API keys on the server">
+        {data.credentials_configured ? `Access point: ${data.access_point_host}` : 'Not set yet: the server needs the access point URL and the API key and secret from the MBS portal.'}
+      </Row>
+      <Row ok={data.connection.ok} label="Connection test">
+        {data.connection.checked_at ? `${data.connection.message} (${new Date(data.connection.checked_at).toLocaleString('en-GB')})` : 'Not tested yet.'}
+        {canKeep && <button onClick={test} disabled={busy === 'test'} className="ml-2 rounded border border-gray-300 px-2 py-0.5 text-xs text-gray-700 hover:bg-gray-50">{busy === 'test' ? 'Testing…' : 'Test connection'}</button>}
+      </Row>
+      <Row ok={data.schedule_minutes > 0} label="Automatic sending">
+        {data.schedule_minutes > 0 ? `Every ${data.schedule_minutes} minutes, from the go-live date, while the mode is sandbox or live.` : 'Off on this server; use Run now.'}
+      </Row>
     </div>
   )
 }
