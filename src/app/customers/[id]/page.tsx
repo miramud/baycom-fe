@@ -58,6 +58,8 @@ interface Customer {
   phone: string
   email: string
   tin?: string
+  supplier?: number | null
+  supplier_account?: { id: number; name: string; code: string; tin: string; balance: number | string; net: number | string } | null
   address: string
   categories: CustomerCategory[]
   credit_limit: number
@@ -433,6 +435,8 @@ export default function CustomerDetailPage() {
           </Card>
         </div>
 
+        <SupplierLink customerId={customerId} customer={customer} />
+
         {/* Transaction Summary Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card className="border-l-4 border-l-[#780E20]">
@@ -741,5 +745,69 @@ function TinField({ customerId, tin }: { customerId: string; tin: string }) {
       <button onClick={save} disabled={saving} className="text-xs font-medium text-[#780E20] hover:underline disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
       <button onClick={() => setEditing(false)} className="text-xs text-gray-500 hover:underline">Cancel</button>
     </span>
+  )
+}
+
+/**
+ * A company we both sell to and buy from (SHAFA Holdings: our haulage client and LPG supplier).
+ * Linked, the two records share one TIN, and this shows what each side owes and the net.
+ */
+function SupplierLink({ customerId, customer }: { customerId: string; customer: Customer }) {
+  const qc = useQueryClient()
+  const { addToast } = useToast()
+  const [picking, setPicking] = useState(false)
+  const [choice, setChoice] = useState('')
+  const { data: suppliers } = useQuery<{ results: { id: number; name: string; code: string; customer_account: { id: number } | null }[] }>({
+    queryKey: ['suppliers-for-link'], queryFn: () => api.get('suppliers/', { page_size: 500 }), enabled: picking })
+  const link = async (supplier: number | null) => {
+    try {
+      await api.patch(`customers/${customerId}/`, { supplier })
+      await qc.invalidateQueries({ queryKey: ['customer-detail', customerId] })
+      addToast({ type: 'success', title: supplier ? 'Linked' : 'Unlinked', message: supplier ? 'Customer and supplier are one company' : 'Supplier link removed' })
+      setPicking(false)
+    } catch (e) {
+      addToast({ type: 'error', title: 'Not saved', message: extractErrorMessage(e) })
+    }
+  }
+  const sup = customer.supplier_account
+  if (!sup && !picking) {
+    return (
+      <p className="text-sm text-gray-500">Do we also buy from {customer.name}?{' '}
+        <button onClick={() => setPicking(true)} className="font-medium text-[#780E20] hover:underline">Link its supplier record</button></p>
+    )
+  }
+  if (!sup) {
+    const free = (suppliers?.results ?? []).filter(x => !x.customer_account)
+    return (
+      <Card><CardContent className="pt-6 flex flex-wrap items-center gap-3 text-sm">
+        <span className="text-gray-700">Same company as supplier:</span>
+        <select value={choice} onChange={e => setChoice(e.target.value)} className="h-9 rounded border border-gray-300 px-2 text-sm min-w-64">
+          <option value="">Choose a supplier…</option>
+          {free.map(x => <option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}
+        </select>
+        <Button size="sm" disabled={!choice} onClick={() => link(Number(choice))}>Link</Button>
+        <Button size="sm" variant="outline" onClick={() => setPicking(false)}>Cancel</Button>
+        <span className="basis-full text-xs text-gray-500">Linked records share one TIN. If both already have a TIN, they must match.</span>
+      </CardContent></Card>
+    )
+  }
+  const net = Number(sup.net)
+  return (
+    <Card className="overflow-hidden">
+      <div className="h-1.5 bg-gradient-to-r from-[#164E20] to-[#780E20]" />
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle className="text-gray-800 text-base">Also our supplier: {sup.name}</CardTitle>
+        <button onClick={() => link(null)} className="text-xs text-gray-500 hover:underline">Unlink</button>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+          <div><p className="text-gray-500">They owe us</p><p className="text-lg font-semibold text-gray-900">{formatCurrency(customer.current_balance)}</p></div>
+          <div><p className="text-gray-500">We owe them <span className="text-xs">(supplier {sup.code})</span></p><p className="text-lg font-semibold text-gray-900">{formatCurrency(Number(sup.balance))}</p></div>
+          <div><p className="text-gray-500">Net</p><p className={`text-lg font-bold ${net >= 0 ? 'text-[#164E20]' : 'text-[#780E20]'}`}>
+            {formatCurrency(Math.abs(net))} <span className="text-xs font-normal text-gray-500">{net > 0 ? 'in our favour' : net < 0 ? 'in their favour' : ''}</span></p></div>
+        </div>
+        <p className="mt-3 text-xs text-gray-500">Each side is invoiced and paid separately; this is only the overall position. The TIN is shared with the supplier record.</p>
+      </CardContent>
+    </Card>
   )
 }

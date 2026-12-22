@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useMemo } from 'react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -37,6 +38,7 @@ interface Supplier {
   bank_account_number: string
   bank_account_name: string
   tin: string
+  customer_account?: { id: number; name: string } | null
   balance: number
   is_active: boolean
 }
@@ -220,7 +222,10 @@ export default function SuppliersPage() {
                   <TableBody>
                     {suppliers.map((supplier) => (
                       <TableRow key={supplier.id}>
-                        <TableCell className="font-medium">{supplier.name}</TableCell>
+                        <TableCell className="font-medium">{supplier.name}
+                          {supplier.customer_account && (
+                            <Link href={`/customers/${supplier.customer_account.id}`} className="ml-2 rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-medium text-green-700 hover:underline">Also a customer</Link>
+                          )}</TableCell>
                         <TableCell className="font-mono text-xs text-gray-500">{supplier.code}</TableCell>
                         <TableCell>{supplier.phone}</TableCell>
                         <TableCell>{supplier.email || '-'}</TableCell>
