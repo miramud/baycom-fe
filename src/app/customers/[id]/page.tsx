@@ -16,6 +16,7 @@ import {
   Users,
   Phone,
   Mail,
+  FileText,
   MapPin,
   CreditCard,
   Calendar,
@@ -54,6 +55,7 @@ interface Customer {
   code: string
   phone: string
   email: string
+  tin?: string
   address: string
   categories: CustomerCategory[]
   credit_limit: number
@@ -330,6 +332,11 @@ export default function CustomerDetailPage() {
                       <Mail className="w-4 h-4 text-gray-400 flex-shrink-0" />
                       <span className="text-gray-500">Email:</span>
                       <span className="font-medium text-gray-900">{customer.email || 'Not provided'}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <FileText className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-gray-500">TIN:</span>
+                      <span className="font-medium text-gray-900">{customer.tin || 'Not provided'}</span>
                     </div>
                     <div className="flex items-center gap-2.5">
                       <Phone className="w-4 h-4 text-gray-400 flex-shrink-0" />
