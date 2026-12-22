@@ -35,7 +35,9 @@ function itemText(l: InvoiceLineData, kind: string) {
   }
 }
 
-export function InvoicePrintView({ invoice }: { invoice: InvoiceData }) {
+export interface EInvoiceMark { irn: string; qr_svg: string; status: string; status_label: string }
+
+export function InvoicePrintView({ invoice, einvoice }: { invoice: InvoiceData; einvoice?: EInvoiceMark | null }) {
   const total = Number(invoice.total), paid = Number(invoice.paid), balance = Number(invoice.balance)
   return (
     <div className="bg-white max-w-[210mm] mx-auto text-gray-900 relative shadow-sm print:shadow-none">
@@ -133,6 +135,17 @@ export function InvoicePrintView({ invoice }: { invoice: InvoiceData }) {
               <p className="text-gray-700 whitespace-pre-line">{invoice.pay_to}</p>
             </>}
             <p className="text-gray-700 mt-2">Please quote invoice number {invoice.invoice_number} with your payment.</p>
+          </div>
+        )}
+        {/* NRS e-invoice: the IRN and QR code the buyer needs to claim its VAT */}
+        {einvoice?.irn && (
+          <div className="mx-10 mt-8 flex items-center gap-4 border-t border-gray-200 pt-4 text-[11px] text-gray-600">
+            {einvoice.qr_svg && <img src={einvoice.qr_svg} alt="NRS e-invoice QR code" className="h-24 w-24" />}
+            <div>
+              <p className="font-bold text-gray-800">NRS e-invoice</p>
+              <p className="font-mono break-all">IRN: {einvoice.irn}</p>
+              <p>Cleared with the Nigeria Revenue Service. Scan to verify.</p>
+            </div>
           </div>
         )}
         {invoice.is_void && <p className="px-10 mt-6 text-sm text-red-700 font-semibold">Voided: {invoice.void_reason}</p>}

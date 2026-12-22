@@ -401,6 +401,13 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         color: 'from-red-600 to-red-700',
         perm: 'finance.view',
       },
+      {
+        label: 'E-invoicing (NRS)',
+        href: '/finance/e-invoicing',
+        icon: Receipt,
+        color: 'from-emerald-600 to-emerald-700',
+        perm: 'finance.view',
+      },
       // The books (IFRS): statements per unit or consolidated, and keeping the ledger
       {
         label: 'Financial Statements',

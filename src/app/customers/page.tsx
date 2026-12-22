@@ -52,6 +52,7 @@ interface Customer {
   code: string
   phone: string
   email: string
+  tin?: string
   address: string
   categories: number[] | CustomerCategory[]
   credit_limit: number
@@ -148,6 +149,7 @@ const emptyForm = {
   name: '',
   phone: '',
   email: '',
+  tin: '',
   address: '',
   credit_limit: '',
   categories: [] as number[],
@@ -255,6 +257,7 @@ export default function CustomersPage() {
       name: customer.name,
       phone: customer.phone,
       email: customer.email || '',
+      tin: customer.tin || '',
       address: customer.address || '',
       credit_limit: String(customer.credit_limit || ''),
       categories: catIds,
@@ -298,6 +301,7 @@ export default function CustomersPage() {
       name: form.name,
       phone: form.phone,
       email: form.email,
+      tin: form.tin.trim(),
       address: form.address,
       credit_limit: form.credit_limit || '0',
       categories: form.categories,
@@ -643,6 +647,15 @@ export default function CustomersPage() {
                     placeholder="customer@email.com"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Tax ID (TIN)</label>
+                <Input
+                  value={form.tin}
+                  onChange={(e) => setForm({ ...form, tin: e.target.value })}
+                  placeholder="e.g. 12345678-0001"
+                />
+                <p className="text-xs text-gray-400 mt-1">A business customer&apos;s TIN: their invoices are cleared with NRS (e-invoicing). Leave blank for individuals.</p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
