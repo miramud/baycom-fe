@@ -7,18 +7,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import Link from 'next/link'
 import api from '@/lib/api-client'
 import { formatCurrency } from '@/lib/utils'
+import { useCan } from '@/lib/permissions'
 import {
   Calculator,
   TrendingUp,
   TrendingDown,
   Users,
-  Truck,
   Receipt,
-  Building,
   AlertTriangle,
   CheckCircle,
   Clock,
-  ArrowRight,
   PieChart,
   BarChart3,
   ChevronLeft, ChevronRight,
@@ -36,8 +34,9 @@ interface FinancialSummary {
   accounts_receivable: number
   accounts_payable: number
   cash_balance: number
-  pending_invoices_count: number
   overdue_invoices_count: number
+  receivables?: { customers: number; haulage: number; between_units: number; debtors: number }
+  to_do?: Record<string, number>
   pending_payments_count: number
   ledger_in_use: boolean
   gross_profit: number
@@ -93,7 +92,7 @@ export default function FinanceDashboard() {
       color: (summary?.net_profit || 0) >= 0 ? 'from-emerald-600 to-emerald-700' : 'from-red-600 to-red-700',
       textColor: (summary?.net_profit || 0) >= 0 ? 'text-emerald-600' : 'text-red-600',
       bgColor: (summary?.net_profit || 0) >= 0 ? 'bg-emerald-100' : 'bg-red-100',
-      href: '/finance/reports/pnl',
+      href: '/dashboard',
     },
     {
       label: 'Customers Owe Us',
@@ -106,86 +105,29 @@ export default function FinanceDashboard() {
     },
   ], [summary])
 
-  const balanceSheetData = useMemo(() => !summary?.ledger_in_use ? [
-    { label: 'Customers owe us', value: summary?.accounts_receivable || 0, icon: Users, color: 'text-blue-700' },
-    { label: 'We owe (vouchers not yet paid)', value: summary?.accounts_payable || 0, icon: Receipt, color: 'text-orange-700' },
-    { label: 'Gross profit this month', value: summary?.gross_profit || 0, icon: PieChart, color: 'text-purple-700' },
-  ] : [
-    {
-      label: 'Total Assets',
-      value: summary?.total_assets || 0,
-      icon: Building,
-      color: 'text-blue-700',
-    },
-    {
-      label: 'Total Liabilities',
-      value: summary?.total_liabilities || 0,
-      icon: Receipt,
-      color: 'text-orange-700',
-    },
-    {
-      label: 'Total Equity',
-      value: summary?.total_equity || 0,
-      icon: PieChart,
-      color: 'text-purple-700',
-    },
-  ], [summary])
-
-  const pendingItems = useMemo(() => [
-    {
-      label: 'Pending Invoices',
-      count: summary?.pending_invoices_count || 0,
-      icon: Clock,
-      href: '/finance/receivables/invoices',
-    },
-    {
-      label: 'Overdue Invoices',
-      count: summary?.overdue_invoices_count || 0,
-      icon: AlertTriangle,
-      href: '/finance/receivables/aging',
-    },
-    {
-      label: 'Pending Payments',
-      count: summary?.pending_payments_count || 0,
-      icon: CheckCircle,
-      href: '/procurement/payment-vouchers',
-    },
-  ], [summary])
-
-  const quickLinks = [
-    {
-      section: 'Accounting',
-      links: [
-        { label: 'Chart of Accounts', href: '/finance/accounting/chart-of-accounts', icon: BarChart3 },
-        { label: 'General Ledger', href: '/finance/accounting/general-ledger', icon: Receipt },
-        { label: 'Journal Entries', href: '/finance/accounting/journal-entries', icon: Receipt },
-      ],
-    },
-    {
-      section: 'Receivables',
-      links: [
-        { label: 'Customer Sales', href: '/finance/receivables/sales', icon: Users },
-        { label: 'Invoices', href: '/finance/receivables/invoices', icon: Receipt },
-        { label: 'Aging Analysis', href: '/finance/receivables/aging', icon: AlertTriangle },
-      ],
-    },
-    {
-      section: 'Payables',
-      links: [
-        { label: 'Supplier Invoices', href: '/finance/payables/invoices', icon: Truck },
-        { label: 'Payment Vouchers', href: '/procurement/payment-vouchers', icon: Receipt },
-        { label: 'Supplier Aging', href: '/finance/payables/aging', icon: AlertTriangle },
-      ],
-    },
-    {
-      section: 'Reports',
-      links: [
-        { label: 'Profit & Loss', href: '/finance/reports/pnl', icon: TrendingUp },
-        { label: 'Balance Sheet', href: '/finance/reports/balance-sheet', icon: BarChart3 },
-        { label: 'Cash Flow', href: '/finance/reports/cash-flow', icon: DollarSign },
-      ],
-    },
+  const can = useCan()
+  const r = summary?.receivables
+  const balances = [
+    { label: 'Customers owe us', value: summary?.accounts_receivable || 0, icon: Users, color: 'text-blue-700', href: '/finance/receivables/debtors',
+      sub: r ? [
+        ['Outside customers (unpaid sales)', r.customers],
+        ['Haulage clients (unpaid trips)', r.haulage],
+      ] as [string, number][] : [] },
+    { label: 'We owe (vouchers not yet paid)', value: summary?.accounts_payable || 0, icon: Receipt, color: 'text-orange-700', href: '/procurement/payment-vouchers', sub: [] },
+    { label: 'Gross profit this month', value: summary?.gross_profit || 0, icon: PieChart, color: 'text-purple-700', href: '/dashboard', sub: [] },
   ]
+
+  // The work waiting, for the people whose role can do it
+  const t = summary?.to_do || {}
+  const toDo = [
+    { label: 'Lodgements to verify', count: t.lodgements_to_verify, href: '/finance/cash-bank/receipt-verification', perm: 'finance.verify_lodgements' },
+    { label: 'Customer payments to confirm', count: t.customer_payments_to_confirm, href: '/finance/cash-bank/customer-payments', perm: 'finance.confirm_customer_payments' },
+    { label: 'Approved memos needing a voucher', count: t.memos_without_voucher, href: '/finance/payables/approved-memos', perm: 'finance.create_payment_vouchers' },
+    { label: 'Vouchers to approve', count: t.vouchers_to_approve, href: '/finance/payables/pv-approval', perm: 'finance.approve_payment_vouchers' },
+    { label: 'Vouchers to pay', count: t.vouchers_to_pay, href: '/finance/payables/confirm-payments', perm: 'finance.pay_vouchers' },
+    { label: 'Expenses to approve', count: t.expenses_to_approve, href: '/finance/expenses', perm: 'finance.approve_expenses' },
+    { label: 'Invoices overdue', count: t.invoices_overdue, href: '/finance/receivables/invoices', perm: 'finance.manage_invoices', warn: true },
+  ].filter(x => can(x.perm as any))
 
   return (
     <AppLayout>
@@ -245,108 +187,77 @@ export default function FinanceDashboard() {
 
         {/* Balance Sheet Overview + Pending Items */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Balance Sheet */}
+          {/* Balances */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BarChart3 className="w-5 h-5 text-purple-600" />
-                {summary && !summary.ledger_in_use ? 'Balances' : 'Balance Sheet Summary'}
+                Balances
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {summary && !summary.ledger_in_use && (
-                  <p className="text-xs text-gray-500 bg-amber-50 border border-amber-100 rounded-lg p-3">
-                    Nothing has been posted to the general ledger yet, so the balance sheet has no figures.
-                    These balances come from customer accounts and payment vouchers.
-                  </p>
-                )}
-                {balanceSheetData.map((item) => {
+              <div className="space-y-3">
+                {balances.map((item) => {
                   const Icon = item.icon
                   return (
-                    <div key={item.label} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                      <div className="flex items-center gap-3">
-                        <Icon className={`w-5 h-5 ${item.color}`} />
-                        <span className="font-medium text-gray-700">{item.label}</span>
+                    <Link key={item.label} href={item.href} className="block rounded-lg bg-gray-50 p-3 hover:bg-gray-100 transition-colors">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <Icon className={`w-5 h-5 ${item.color}`} />
+                          <span className="font-medium text-gray-700">{item.label}</span>
+                        </div>
+                        <span className={`font-bold ${item.color}`}>{formatCurrency(item.value)}</span>
                       </div>
-                      <span className={`font-bold ${item.color}`}>{formatCurrency(item.value)}</span>
-                    </div>
+                      {item.sub.length > 0 && (
+                        <div className="mt-2 ml-8 space-y-1 text-xs text-gray-500">
+                          {item.sub.map(([k, v]) => (
+                            <div key={k} className="flex justify-between"><span>{k}</span><span className="tabular-nums">{formatCurrency(v)}</span></div>
+                          ))}
+                        </div>
+                      )}
+                    </Link>
                   )
                 })}
-                <Link href="/finance/reports/balance-sheet" className="block mt-4">
-                  <button className="w-full py-2 px-4 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium text-sm flex items-center justify-center gap-2 transition-colors">
-                    View Full Balance Sheet
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </Link>
+                {r && r.between_units > 0 && (
+                  <p className="text-xs text-gray-500 px-1">
+                    Not counted: {formatCurrency(r.between_units)} one of our units owes another (e.g. the LPG truck&apos;s diesel).
+                    It cancels out for the company as a whole.
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>
 
-          {/* Pending Items */}
+          {/* Waiting for you */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Clock className="w-5 h-5 text-amber-600" />
-                Pending Items
+                Waiting for you
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {pendingItems.map((item) => {
-                  const Icon = item.icon
-                  const isWarning = item.label.includes('Overdue')
+              <div className="space-y-2">
+                {toDo.map((item) => {
+                  const n = item.count || 0
+                  const urgent = n > 0 && item.warn
                   return (
-                    <Link key={item.label} href={item.href}>
-                      <div className={`flex items-center justify-between p-3 ${isWarning ? 'bg-red-50' : 'bg-gray-50'} rounded-lg hover:${isWarning ? 'bg-red-100' : 'bg-gray-100'} transition-colors cursor-pointer`}>
-                        <div className="flex items-center gap-3">
-                          <Icon className={`w-5 h-5 ${isWarning ? 'text-red-600' : 'text-amber-600'}`} />
-                          <span className="font-medium text-gray-700">{item.label}</span>
-                        </div>
-                        <span className={`font-bold ${isWarning ? 'text-red-600' : 'text-amber-600'} text-xl`}>
-                          {item.count}
-                        </span>
+                    <Link key={item.label} href={item.href}
+                      className={`flex items-center justify-between rounded-lg p-3 transition-colors ${urgent ? 'bg-red-50 hover:bg-red-100' : 'bg-gray-50 hover:bg-gray-100'}`}>
+                      <div className="flex items-center gap-3">
+                        {n > 0 ? <AlertTriangle className={`w-5 h-5 ${urgent ? 'text-red-600' : 'text-amber-600'}`} />
+                          : <CheckCircle className="w-5 h-5 text-green-600" />}
+                        <span className="font-medium text-gray-700">{item.label}</span>
                       </div>
+                      <span className={`text-xl font-bold ${n === 0 ? 'text-gray-300' : urgent ? 'text-red-600' : 'text-amber-600'}`}>{n.toLocaleString()}</span>
                     </Link>
                   )
                 })}
+                {toDo.length === 0 && <p className="text-sm text-gray-500">Nothing here for your role.</p>}
               </div>
             </CardContent>
           </Card>
         </div>
-
-        {/* Quick Links */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Quick Access</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {quickLinks.map((section) => (
-                <div key={section.section}>
-                  <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">
-                    {section.section}
-                  </h3>
-                  <div className="space-y-2">
-                    {section.links.map((link) => {
-                      const Icon = link.icon
-                      return (
-                        <Link key={link.label} href={link.href}>
-                          <div className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded-lg transition-colors cursor-pointer group">
-                            <Icon className="w-4 h-4 text-gray-400 group-hover:text-[#780E20]" />
-                            <span className="text-sm text-gray-700 group-hover:text-[#780E20] font-medium">
-                              {link.label}
-                            </span>
-                          </div>
-                        </Link>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </AppLayout>
   )

@@ -35,6 +35,8 @@ interface SalesSummary {
   total_lodged_against_sales: number
   total_settled: number
   total_remaining: number
+  customers_owe?: number
+  cash_not_lodged?: number
 }
 
 const PAGE_SIZE = 20
@@ -108,8 +110,13 @@ export default function CustomerSalesPage() {
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <div className="text-sm font-medium text-gray-500">Outstanding</div>
-              <div className="text-2xl font-bold text-red-600 mt-2">{formatCurrency(totalOutstanding)}</div>
+              <div className="text-sm font-medium text-gray-500">Customers owe</div>
+              <div className="text-2xl font-bold text-red-600 mt-2">{formatCurrency(Number(summary?.customers_owe ?? totalOutstanding))}</div>
+              {Number(summary?.cash_not_lodged || 0) > 0 && (
+                <div className="text-xs text-gray-500 mt-1">
+                  Also {formatCurrency(Number(summary?.cash_not_lodged))} cash taken but not yet banked
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>

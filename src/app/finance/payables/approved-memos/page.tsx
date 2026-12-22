@@ -390,7 +390,7 @@ export default function ApprovedMemosPage() {
                 <div>
                   <p className="text-xs text-slate-600">Total Value</p>
                   <p className="text-xl font-bold text-slate-900">
-                    {formatCurrency(memos.reduce((sum, m) => sum + m.total_amount, 0))}
+                    {formatCurrency(memos.reduce((sum, m) => sum + (Number(m.total_amount) || 0), 0))}
                   </p>
                 </div>
               </div>

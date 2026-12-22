@@ -41,7 +41,7 @@ interface Debtor extends Record<BucketKey, number> {
 interface DebtorsReport {
   count: number; next: string | null; previous: string | null
   as_of: string
-  totals: { debtors: number; outstanding: number } & Record<BucketKey, number>
+  totals: { debtors: number; outstanding: number; external?: number; inter_unit?: number } & Record<BucketKey, number>
   results: Debtor[]
   by_month: { year: number; month: number; credit_given: number; settled: number; outstanding: number; debtors: number }[]
 }
@@ -116,10 +116,9 @@ export default function DebtorsPage() {
                 <p className="text-xs font-medium text-gray-500 uppercase">Total owed</p>
                 <p className="text-2xl font-bold text-red-600 mt-1 tabular-nums">{formatCurrency(data.totals.outstanding)}</p>
                 <p className="text-xs text-gray-400 mt-0.5">{data.totals.debtors} debtor{data.totals.debtors === 1 ? '' : 's'}
-                  {(() => {
-                    const own = rows.filter(r => r.inter_unit).reduce((t, r) => t + Number((r as any).outstanding || 0), 0)
-                    return own > 0 ? <> · incl. {formatCurrency(own)} our own units owe (e.g. the LPG truck)</> : null
-                  })()}</p>
+                  {Number(data.totals.inter_unit || 0) > 0 && (
+                    <> · incl. {formatCurrency(Number(data.totals.inter_unit))} our own units owe (e.g. the LPG truck), which the company-wide figure leaves out</>
+                  )}</p>
               </div>
               {BUCKETS.map(([key, label, color]) => (
                 <div key={key} className="p-4 bg-white rounded-xl ring-1 ring-gray-100 shadow-sm">
