@@ -31,6 +31,13 @@ interface Permission {
   is_active: boolean
 }
 
+// The kind of job a role is (the server's base access while its checks move to permissions)
+const ACCESS_OPTIONS: [string, string][] = [
+  ['sales_officer', 'Unit officer (peddling, trading, station)'], ['warehouse_officer', 'Depot officer'],
+  ['fleet_manager', 'Fleet manager'], ['accountant', 'Accounts'], ['hr_officer', 'HR'],
+  ['coo', 'Operations management (COO)'], ['managing_director', 'Managing Director'], ['admin', 'Administrator'],
+]
+
 interface Role {
   id: number
   name: string
@@ -42,6 +49,7 @@ interface Role {
   is_system: boolean
   is_active: boolean
   created_at: string
+  access?: string
 }
 
 const MODULE_COLORS: Record<string, string> = {
@@ -68,7 +76,7 @@ export default function RolesPage() {
   const [showEditDialog, setShowEditDialog] = useState(false)
   const [showPermissionsDialog, setShowPermissionsDialog] = useState(false)
   const [selectedRole, setSelectedRole] = useState<Role | null>(null)
-  const [formData, setFormData] = useState({ name: '', slug: '', description: '' })
+  const [formData, setFormData] = useState({ name: '', slug: '', description: '', access: 'sales_officer' })
   const [selectedPermissions, setSelectedPermissions] = useState<number[]>([])
   const [permSearch, setPermSearch] = useState('')
   const [rolesPage, setRolesPage] = useState(1)
@@ -112,13 +120,13 @@ export default function RolesPage() {
   })
 
   const handleCreate = () => {
-    setFormData({ name: '', slug: '', description: '' })
+    setFormData({ name: '', slug: '', description: '', access: 'sales_officer' })
     setShowCreateDialog(true)
   }
 
   const handleEdit = (role: Role) => {
     setSelectedRole(role)
-    setFormData({ name: role.name, slug: role.slug, description: role.description })
+    setFormData({ name: role.name, slug: role.slug, description: role.description, access: role.access || 'sales_officer' })
     setShowEditDialog(true)
   }
 
@@ -336,6 +344,15 @@ export default function RolesPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                 <Textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} placeholder="What this role is responsible for..." rows={3} />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Based on</label>
+                <select value={formData.access} onChange={e => setFormData({ ...formData, access: e.target.value })}
+                        disabled={false}
+                        className="block w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm disabled:bg-gray-50">
+                  {ACCESS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+                <p className="text-xs text-gray-400 mt-1">The kind of job this role is. Its permissions decide what its people can do.</p>
+              </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowCreateDialog(false)}>Cancel</Button>
@@ -360,6 +377,15 @@ export default function RolesPage() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                 <Textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} rows={3} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Based on</label>
+                <select value={formData.access} onChange={e => setFormData({ ...formData, access: e.target.value })}
+                        disabled={!!selectedRole?.is_system}
+                        className="block w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm disabled:bg-gray-50">
+                  {ACCESS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+                <p className="text-xs text-gray-400 mt-1">The kind of job this role is. Its permissions decide what its people can do.</p>
               </div>
             </div>
             <DialogFooter>

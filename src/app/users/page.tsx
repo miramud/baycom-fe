@@ -51,6 +51,7 @@ interface Role {
   id: number
   name: string
   slug: string
+  description?: string
   is_active: boolean
 }
 
@@ -179,8 +180,8 @@ export default function UsersPage() {
   }
 
   const handleSubmit = () => {
-    if (!form.first_name || !form.last_name || !form.email) {
-      addToast({ type: 'error', title: 'Validation Error', message: 'Please fill in all required fields.' })
+    if (!form.first_name || !form.last_name || !form.email || !form.assigned_role) {
+      addToast({ type: 'error', title: 'Validation Error', message: 'Please fill in all required fields, including the role.' })
       return
     }
 
@@ -457,32 +458,14 @@ export default function UsersPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Access <span className="text-red-500">*</span>
-                </label>
-                <Select value={form.role} onValueChange={(val) => setForm({ ...form, role: val })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select access" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(roleLabelMap).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>{label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-gray-400 mt-1">
-                  What the user may open: Finance is for accountants, HR &amp; Admin for HR officers, both for management.
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Role (permissions)
+                  Role <span className="text-red-500">*</span>
                 </label>
                 <Select
                   value={form.assigned_role?.toString() || ''}
                   onValueChange={(val) => setForm({ ...form, assigned_role: val ? parseInt(val) : null })}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select role" />
+                    <SelectValue placeholder="Select the user's job" />
                   </SelectTrigger>
                   <SelectContent>
                     {allRoles.filter(r => r.is_active).map((r) => (
@@ -493,7 +476,10 @@ export default function UsersPage() {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-gray-400 mt-1">
-                  {allRoles.length === 0 ? 'No roles available. Create roles first.' : 'Select from custom roles created in Roles & Permissions.'}
+                  {(() => {
+                    const r = allRoles.find(x => x.id === form.assigned_role)
+                    return r?.description || 'What the user can do comes from the role’s permissions (Roles & Permissions). Which units they work in is set below.'
+                  })()}
                 </p>
               </div>
               <div>
