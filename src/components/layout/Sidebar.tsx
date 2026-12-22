@@ -149,11 +149,12 @@ const generateStationMenu = (station: FillingStation): NavItem => {
     items.push(
       { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
       { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen },
-      { label: 'Pumps & Tanks', href: `${base}/pumps`, icon: Settings },
+      // Records and set-up for head office, not the attendant's day
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
+      { label: 'Pumps & Tanks', href: `${base}/pumps`, icon: Settings, roles: OVERSIGHT },
     )
     if (fuelCode === 'lpg') {
-      items.push({ label: 'Account with Kuchikau', href: `${base}/supply-book`, icon: FileText })
+      items.push({ label: 'Account with Kuchikau', href: `${base}/supply-book`, icon: FileText, roles: OVERSIGHT })
     }
     return items
   }
@@ -903,9 +904,10 @@ export function Sidebar({ collapsed }: SidebarProps) {
     const visible = filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess)
     // Company-wide roles keep the full Customers list beside every unit's own page
     const ownUnitsOnly = !hasAllAccess && !COMPANY_WIDE_ROLES.includes(userRole as string)
-    // An officer of the depot alone (Kuchikau) has no customers: it moves gas to the units at cost
+    // An officer of the depot (Kuchikau, which moves gas to the units at cost) or of a filling
+    // station (walk-in buyers at the pumps) alone has no customers to keep
     const depotOnly = ownUnitsOnly && !!userBusinessUnits?.length
-      && userBusinessUnits.every((bu: any) => bu.activity_type === 'lpg_mega')
+      && userBusinessUnits.every((bu: any) => bu.activity_type === 'lpg_mega' || String(bu.activity_type || '').endsWith('_retail'))
     const trimmed = ownUnitsOnly ? withoutRepeatedCustomers(visible) : visible
     return [MAIN_MENU, ...(depotOnly ? withoutCustomers(trimmed) : trimmed)]
   }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])

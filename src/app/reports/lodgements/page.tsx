@@ -18,7 +18,7 @@ type N = number | null
 const UNITS = [
   ['ago_peddling', 'AGO Peddling'],
   ['ago_trading', 'AGO Trading'],
-  ['lpg_retail', 'LPG Retail (Garki)'],
+  ['lpg_retail', 'Garki'],
   ['lpg_mega', 'LPG Mega Station (Kuchikau)'],
   ['lpg_trading', 'LPG Trading (dealers)'],
 ] as const

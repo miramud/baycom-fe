@@ -7,7 +7,6 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Loader2, Truck } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table'
 import { StationActivityGate } from '@/components/station/StationActivityGate'
 import { useStation } from '@/contexts/StationContext'
@@ -64,7 +63,6 @@ function Drops() {
                 {year ? new Date(year, month - 1, 1).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }) : '…'}</span>
               <button className="p-2" onClick={() => shift(1)} aria-label="Next month"><ChevronRight className="w-4 h-4" /></button>
             </div>
-            <Link href="/depot-supply"><Button size="sm" variant="outline">Receive a delivery from Kuchikau</Button></Link>
           </div>
         </div>
 
