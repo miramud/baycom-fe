@@ -38,6 +38,8 @@ interface User {
   role: string
   assigned_role_id?: number | null
   assigned_role_name?: string | null
+  additional_role_ids?: number[]
+  roles?: { id: number; name: string }[]
   department: string | number | null
   department_name?: string | null
   is_active: boolean
@@ -89,6 +91,7 @@ const emptyForm = {
   phone: '',
   role: 'sales_officer' as string,
   assigned_role: null as number | null,
+  additional_roles: [] as number[],
   department: null as number | null,
   password: '',
   is_mfa_enabled: false,
@@ -170,6 +173,7 @@ export default function UsersPage() {
       phone: user.phone || '',
       role: user.role || 'sales_officer',
       assigned_role: user.assigned_role_id || null,
+      additional_roles: user.additional_role_ids || [],
       department: departmentId,
       password: '',
       is_mfa_enabled: !!user.is_mfa_enabled,
@@ -192,6 +196,7 @@ export default function UsersPage() {
       ...form,
       department: departmentName,
       assigned_role: form.assigned_role || null,
+      additional_roles: form.additional_roles.filter(id => id !== form.assigned_role),
       accessible_business_units: form.accessible_business_units || [],
     }
 
@@ -367,9 +372,14 @@ export default function UsersPage() {
                         </TableCell>
                         <TableCell>{user.email}</TableCell>
                         <TableCell>
-                          <Badge variant="secondary">
-                            {user.assigned_role_name || roleLabelMap[user.role] || user.role}
-                          </Badge>
+                          <div className="flex flex-wrap gap-1">
+                            <Badge variant="secondary">
+                              {user.assigned_role_name || roleLabelMap[user.role] || user.role}
+                            </Badge>
+                            {(user.roles || []).slice(1).map(r => (
+                              <Badge key={r.id} variant="outline">{r.name}</Badge>
+                            ))}
+                          </div>
                         </TableCell>
                         <TableCell>{user.department_name || (typeof user.department === 'string' ? user.department : '-')}</TableCell>
                         <TableCell>
@@ -480,6 +490,30 @@ export default function UsersPage() {
                     const r = allRoles.find(x => x.id === form.assigned_role)
                     return r?.description || 'What the user can do comes from the role’s permissions (Roles & Permissions). Which units they work in is set below.'
                   })()}
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Also covers</label>
+                <div className="flex flex-wrap gap-2">
+                  {allRoles.filter(r => r.is_active && r.id !== form.assigned_role).map(r => {
+                    const on = form.additional_roles.includes(r.id)
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setForm({
+                          ...form,
+                          additional_roles: on ? form.additional_roles.filter(id => id !== r.id) : [...form.additional_roles, r.id],
+                        })}
+                        className={`px-2.5 py-1 rounded-full text-xs border ${on ? 'bg-blue-50 border-blue-500 text-blue-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}
+                      >
+                        {r.name}
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="text-xs text-gray-400 mt-1">
+                  Optional. For someone who does more than one job, e.g. a station and a depot: they get the permissions of every role ticked here as well as the main one.
                 </p>
               </div>
               <div>
