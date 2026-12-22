@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment, useState, useMemo } from 'react'
+import { useCan } from '@/lib/permissions'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -369,6 +370,7 @@ export default function ExpensesPage() {
     })
   }
 
+  const canApprove = useCan()('finance.approve_expenses')
   const handleApprove = (expenseId: number) => {
     updateMutation.mutate(
       { id: expenseId, data: { status: 'approved' } },
@@ -526,7 +528,7 @@ export default function ExpensesPage() {
                             <TableCell>{statusBadge(expense.status)}</TableCell>
                             <TableCell className="text-right">
                               <div className="flex items-center justify-end gap-1">
-                                {expense.status === 'pending' && (
+                                {expense.status === 'pending' && canApprove && (
                                   <Button
                                     variant="outline"
                                     size="sm"
