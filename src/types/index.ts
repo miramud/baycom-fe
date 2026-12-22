@@ -7,7 +7,9 @@ export interface User {
   created_at: string
   updated_at: string
   avatar?: string
-  permissions?: Permission[]
+  /** What the user's role lets them do (permission codenames): menus and buttons follow it */
+  permissions?: string[]
+  assigned_role_name?: string | null
   roles?: Role[]
   accessible_business_units_details?: { id: number; name: string; code: string }[]
   has_all_unit_access?: boolean

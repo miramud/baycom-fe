@@ -4,6 +4,7 @@ import { BrandLogo } from '@/components/brand/BrandLogo'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { allows, permissionSet, type Perm } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
 import { useStation } from '@/contexts/StationContext'
@@ -58,14 +59,7 @@ import {
 } from 'lucide-react'
 import { NairaIcon as DollarSign } from '@/components/ui/NairaIcon'
 
-type UserRole = 'admin' | 'coo' | 'warehouse_officer' | 'sales_officer' | 'fleet_manager' | 'accountant' | 'hr_officer' | 'managing_director'
 
-const ADMIN_ROLES: UserRole[] = ['admin', 'coo', 'managing_director']
-// Department menus: Finance for accounts, HR & Admin for HR officers; management sees both
-const FINANCE_ROLES: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant']
-const HR_ROLES: UserRole[] = ['admin', 'coo', 'managing_director', 'hr_officer']
-// The sales side (customers, stock and sales reports) is not the HR department's
-const NOT_HR: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant', 'sales_officer', 'warehouse_officer', 'fleet_manager']
 
 interface NavItem {
   label: string
@@ -75,7 +69,8 @@ interface NavItem {
   badge?: string
   isNew?: boolean
   color?: string
-  roles?: UserRole[]
+  /** The permission (or any of a list) a user's role needs to see this entry */
+  perm?: Perm
   /** The unit this menu belongs to, by activity type: unit users see only their units' menus. */
   activity?: string
   /** …or by business unit id (stations, the depot). */
@@ -114,10 +109,10 @@ const generateDepotMenu = (station: FillingStation): NavItem => {
       { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
       // Records and set-up for finance and the managers. The order flow (Load Trucks) is kept
       // for them but the officer loads a truck from Depot Day, as the workbooks were kept.
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
-      { label: 'Tank', href: `${base}/tanks`, icon: Droplets, roles: OVERSIGHT },
-      { label: 'Load Trucks (orders)', href: '/depot-supply', icon: Truck, roles: OVERSIGHT },
-      { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText, roles: OVERSIGHT },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, perm: 'operations.view_records' },
+      { label: 'Tank', href: `${base}/tanks`, icon: Droplets, perm: 'operations.view_records' },
+      { label: 'Load Trucks (orders)', href: '/depot-supply', icon: Truck, perm: 'operations.view_records' },
+      { label: 'Unit Accounts', href: '/depot-supply/statements', icon: FileText, perm: 'operations.view_records' },
     ],
   }
 }
@@ -150,11 +145,11 @@ const generateStationMenu = (station: FillingStation): NavItem => {
       { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
       { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
       // Records and set-up for head office, not the attendant's day
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
-      { label: 'Pumps & Tanks', href: `${base}/pumps`, icon: Settings, roles: OVERSIGHT },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, perm: 'operations.view_records' },
+      { label: 'Pumps & Tanks', href: `${base}/pumps`, icon: Settings, perm: 'operations.view_records' },
     )
     if (fuelCode === 'lpg') {
-      items.push({ label: 'Account with Kuchikau', href: `${base}/supply-book`, icon: FileText, roles: OVERSIGHT })
+      items.push({ label: 'Account with Kuchikau', href: `${base}/supply-book`, icon: FileText, perm: 'operations.view_records' })
     }
     return items
   }
@@ -211,8 +206,6 @@ const generateStationMenu = (station: FillingStation): NavItem => {
 
 // Every peddling unit has the same menu. The only difference is where its product
 // comes from: AGO/PMS from their trading unit (stock transfers), LPG from Kuchikau.
-// Finance and the managers: the detail behind a unit's figures
-const OVERSIGHT: UserRole[] = ['admin', 'coo', 'managing_director', 'accountant']
 
 const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavItem => {
   const base = `/operations/peddling/${code}`
@@ -233,12 +226,12 @@ const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavIt
       { label: fromDepot ? 'Loads from Kuchikau' : 'Receive Stock', href: `${base}/transfers`, icon: Truck },
       { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
       { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
-      { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText, roles: OVERSIGHT },
-      { label: 'Trucks', href: `${base}/trucks`, icon: Truck, roles: OVERSIGHT },
-      { label: 'Stock Management', href: `/${code}-peddling/stock-management`, icon: Warehouse, roles: OVERSIGHT },
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
-      { label: 'Batch Tracking', href: `/${code}-peddling/batch-tracking`, icon: Package, roles: OVERSIGHT },
-      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList, roles: OVERSIGHT },
+      { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText, perm: 'operations.view_records' },
+      { label: 'Trucks', href: `${base}/trucks`, icon: Truck, perm: 'operations.view_records' },
+      { label: 'Stock Management', href: `/${code}-peddling/stock-management`, icon: Warehouse, perm: 'operations.view_records' },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, perm: 'operations.view_records' },
+      { label: 'Batch Tracking', href: `/${code}-peddling/batch-tracking`, icon: Package, perm: 'operations.view_records' },
+      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList, perm: 'operations.view_records' },
     ],
   }
 }
@@ -261,11 +254,11 @@ const tradingMenu = (label: string, code: string, icon: NavItem['icon']): NavIte
       { label: `Loads to ${label} Peddling`, href: `${base}/transfers`, icon: Repeat },
       { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
       { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
-      { label: 'Batch Tracking', href: `/${code}-trading/batch-tracking`, icon: Package, roles: OVERSIGHT },
-      { label: 'Stock Management', href: `/${code}-trading/stock-management`, icon: Warehouse, roles: OVERSIGHT },
-      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, roles: OVERSIGHT },
-      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList, roles: OVERSIGHT },
-      { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard, roles: OVERSIGHT },
+      { label: 'Batch Tracking', href: `/${code}-trading/batch-tracking`, icon: Package, perm: 'operations.view_records' },
+      { label: 'Stock Management', href: `/${code}-trading/stock-management`, icon: Warehouse, perm: 'operations.view_records' },
+      { label: 'Stock Ledger', href: `${base}/stock-ledger`, icon: BookOpen, perm: 'operations.view_records' },
+      { label: 'Daily Stock Control', href: `${base}/daily-stock`, icon: ClipboardList, perm: 'operations.view_records' },
+      { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard, perm: 'operations.view_records' },
     ],
   }
 }
@@ -307,7 +300,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         label: 'Logistics',
         href: '/logistics',
         icon: Truck,
-        roles: ['admin', 'coo', 'managing_director', 'accountant', 'fleet_manager'] as UserRole[],
+        perm: 'logistics.view',
         color: 'from-[#780E20] to-[#9a1a30]',
         children: [
           {
@@ -356,20 +349,21 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   },
   {
     title: 'FINANCE',
+    perm: 'finance.view',
     items: [
       {
         label: 'Finance Dashboard',
         href: '/finance',
         icon: Calculator,
         color: 'from-emerald-600 to-emerald-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
       },
       {
         label: 'Accounting',
         href: '/finance/accounting',
         icon: Layers,
         color: 'from-blue-600 to-blue-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
         children: [
           { label: 'Chart of Accounts', href: '/finance/accounting/chart-of-accounts', icon: FileSpreadsheet },
           { label: 'General Ledger', href: '/finance/accounting/general-ledger', icon: BookOpen },
@@ -382,14 +376,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/depot-supply/statements',
         icon: FileText,
         color: 'from-[#780E20] to-[#9a1a30]',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
       },
       {
         label: 'Receivables',
         href: '/finance/receivables',
         icon: TrendingUp,
         color: 'from-green-600 to-green-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
         children: [
           { label: 'Sales Verification', href: '/finance/receivables/sales-verification', icon: CheckCircle, badge: '0' },
           { label: 'Customer Sales', href: '/finance/receivables/sales', icon: ShoppingCart },
@@ -405,7 +399,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/finance/payables',
         icon: Receipt,
         color: 'from-orange-600 to-orange-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
         children: [
           { label: 'Approved Memos', href: '/finance/payables/approved-memos', icon: FileText, badge: '0' },
           { label: 'PV Approval', href: '/finance/payables/pv-approval', icon: CheckCircle, badge: '0' },
@@ -422,28 +416,28 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/finance/cash-bank/receipt-verification',
         icon: WalletCards,
         color: 'from-teal-600 to-teal-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
       },
       {
         label: 'Confirm Customer Payments',
         href: '/finance/cash-bank/customer-payments',
         icon: Wallet,
         color: 'from-teal-600 to-teal-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
       },
       {
         label: 'Expenses',
         href: '/finance/expenses',
         icon: DollarSign,
         color: 'from-red-600 to-red-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
       },
       {
         label: 'Financial Reports',
         href: '/finance/reports',
         icon: PieChart,
         color: 'from-purple-600 to-purple-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
         children: [
           { label: 'Profit & Loss', href: '/finance/reports/pnl', icon: TrendingUp },
           { label: 'Balance Sheet', href: '/finance/reports/balance-sheet', icon: Scale },
@@ -455,7 +449,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/finance/sage',
         icon: Upload,
         color: 'from-indigo-600 to-indigo-700',
-        roles: ['admin', 'coo', 'accountant', 'managing_director'] as UserRole[],
+        perm: 'finance.view',
         children: [
           { label: 'Import from Sage', href: '/finance/sage/import', icon: Upload },
           { label: 'Export to Sage', href: '/finance/sage/export', icon: Download },
@@ -467,6 +461,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
   },
   {
     title: 'PROCUREMENT',
+    perm: 'procurement.view',
     items: [
       {
         label: 'Purchase Orders',
@@ -487,14 +482,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
     items: [
       {
         label: 'HR & Admin Dashboard',
-        roles: HR_ROLES,
+        perm: 'hr.view',
         href: '/hr',
         icon: Briefcase,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
         label: 'Employees',
-        roles: HR_ROLES,
+        perm: 'hr.view',
         href: '/hr/employees',
         icon: Users,
         color: 'from-blue-600 to-blue-700',
@@ -505,7 +500,7 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       },
       {
         label: 'Compensation',
-        roles: HR_ROLES,
+        perm: 'hr.view',
         href: '/hr/compensation',
         icon: DollarSign,
         color: 'from-green-600 to-green-700',
@@ -513,24 +508,24 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       {
         label: 'Payroll',
         href: '/hr/payroll',
-        roles: [...HR_ROLES, 'accountant'] as UserRole[],
+        perm: 'hr.view_payroll',
         icon: Calculator,
         color: 'from-emerald-600 to-emerald-700',
         children: [
           { label: 'All Payrolls', href: '/hr/payroll', icon: ClipboardList },
-          { label: 'Create Payroll', href: '/hr/payroll/create', icon: Plus, roles: ['admin', 'coo', 'managing_director'] as UserRole[] },
+          { label: 'Create Payroll', href: '/hr/payroll/create', icon: Plus, perm: 'hr.run_payroll' },
         ],
       },
       {
         label: 'Assets',
-        roles: HR_ROLES,
+        perm: 'hr.view',
         href: '/hr/assets',
         icon: Package,
         color: 'from-orange-600 to-orange-700',
       },
     ] as NavItem[],
     // accounts see Payroll only (read)
-    roles: [...HR_ROLES, 'accountant'] as UserRole[],
+    perm: ['hr.view', 'hr.view_payroll'],
   },
   {
     // Every member of staff raises requests; HR and management review them
@@ -572,14 +567,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
       {
         label: 'Customers',
         href: '/customers',
-        roles: NOT_HR,
+        perm: 'customers.view',
         icon: UserCircle,
         color: 'from-[#780E20] to-[#9a1a30]',
       },
       {
         label: 'Debtors',
         href: '/finance/receivables/debtors',
-        roles: FINANCE_ROLES,
+        perm: 'reports.view_finance',
         icon: Wallet,
         color: 'from-red-600 to-red-700',
       },
@@ -594,11 +589,11 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         icon: BarChart3,
         color: 'from-[#164E20] to-[#1d6629]',
         children: [
-          { label: 'Inventory', href: '/reports/inventory', icon: Warehouse, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
-          { label: 'Sales', href: '/reports/sales', icon: TrendingUp, roles: NOT_HR.filter(r => r !== 'fleet_manager') },
-          { label: 'P&L by Unit', href: '/reports/pnl', icon: PieChart, roles: FINANCE_ROLES },
-          { label: 'LPG Business P&L', href: '/reports/lpg-business', icon: Flame, roles: FINANCE_ROLES },
-          { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark, roles: FINANCE_ROLES },
+          { label: 'Inventory', href: '/reports/inventory', icon: Warehouse, perm: 'reports.view_operations' },
+          { label: 'Sales', href: '/reports/sales', icon: TrendingUp, perm: 'reports.view_operations' },
+          { label: 'P&L by Unit', href: '/reports/pnl', icon: PieChart, perm: 'reports.view_finance' },
+          { label: 'LPG Business P&L', href: '/reports/lpg-business', icon: Flame, perm: 'reports.view_finance' },
+          { label: 'Lodgement Reconciliation', href: '/reports/lodgements', icon: Landmark, perm: 'reports.view_finance' },
         ],
       },
     ] as NavItem[],
@@ -617,17 +612,17 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/activity-log',
         icon: Activity,
         color: 'from-slate-600 to-slate-700',
-        roles: ADMIN_ROLES,
+        perm: 'reports.view_activity_log',
       },
       {
         label: 'Users & Roles',
         href: '/users',
         icon: Users,
         color: 'from-slate-600 to-slate-700',
-        roles: ADMIN_ROLES,
+        perm: ['settings.manage_users', 'settings.manage_roles'],
         children: [
-          { label: 'User Management', href: '/users', icon: Users },
-          { label: 'Roles & Permissions', href: '/users/roles', icon: Shield },
+          { label: 'User Management', href: '/users', icon: Users, perm: 'settings.manage_users' },
+          { label: 'Roles & Permissions', href: '/users/roles', icon: Shield, perm: 'settings.manage_roles' },
         ],
       },
       {
@@ -635,21 +630,21 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/business-units',
         icon: Building2,
         color: 'from-slate-600 to-slate-700',
-        roles: ADMIN_ROLES,
+        perm: 'settings.manage_business_units',
       },
       {
         label: 'Departments',
         href: '/departments',
         icon: Briefcase,
         color: 'from-slate-600 to-slate-700',
-        roles: ADMIN_ROLES,
+        perm: 'settings.manage_departments',
       },
       {
         label: 'Internal Depots',
         href: '/internal-depots',
         icon: Warehouse,
         color: 'from-[#780E20] to-[#9a1a30]',
-        roles: ADMIN_ROLES,
+        perm: 'settings.manage_business_units',
         children: [
           { label: 'Depot Policy', href: '/internal-depots', icon: ShieldCheck },
           { label: 'Depot Insights', href: '/depot-supply/insights', icon: Lightbulb },
@@ -665,14 +660,14 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/filling-stations',
         icon: Fuel,
         color: 'from-[#780E20] to-[#9a1a30]',
-        roles: ADMIN_ROLES,
+        perm: 'settings.manage_business_units',
       },
       {
         label: 'Items',
         href: '/items',
         icon: Package,
         color: 'from-[#780E20] to-[#9a1a30]',
-        roles: ADMIN_ROLES,
+        perm: 'settings.manage_catalogue',
         children: [
           { label: 'Item Catalog', href: '/items', icon: Package },
           { label: 'Item Categories', href: '/items/categories', icon: ClipboardList },
@@ -683,91 +678,22 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         href: '/products',
         icon: ShoppingCart,
         color: 'from-[#D6892E] to-[#c47a24]',
-        roles: ADMIN_ROLES,
+        perm: 'settings.manage_catalogue',
       },
     ] as NavItem[],
   },
 ]
 
-const hasAccess = (item: NavItem, userRole: string | undefined): boolean => {
-  if (!item.roles || item.roles.length === 0) return true
-  return item.roles.includes(userRole as UserRole)
-}
+const hasAccess = (item: NavItem, perms: ReadonlySet<string>): boolean => allows(perms, item.perm)
 
-const filterNavigation = (items: NavItem[], userRole: string | undefined): NavItem[] => {
-  return items
-    .filter((item: NavItem) => hasAccess(item, userRole))
+const filterNavigation = (items: NavItem[], perms: ReadonlySet<string>): NavItem[] =>
+  items
+    .filter((item: NavItem) => hasAccess(item, perms))
     .map((item: NavItem) => ({
       ...item,
-      children: item.children ? filterNavigation(item.children, userRole) : undefined,
+      children: item.children ? filterNavigation(item.children, perms) : undefined,
     }))
-}
 
-// Check if user has access to a business unit section based on their assigned units
-const hasBusinessUnitAccess = (
-  sectionTitle: string,
-  userBusinessUnits: { id: number; name: string; code: string }[] | undefined,
-  hasAllAccess: boolean | undefined,
-  userRole: string | undefined
-): boolean => {
-  // If user has all unit access, allow everything
-  if (hasAllAccess) return true
-
-  // Admin roles bypass business unit restrictions entirely
-  if (ADMIN_ROLES.includes(userRole as UserRole)) return true
-
-  // The fleet manager runs logistics for the whole company, not one sales unit
-  if (sectionTitle === 'LOGISTICS' && userRole === 'fleet_manager') return true
-
-  // If no business units assigned, deny access to business unit sections and procurement
-  if (!userBusinessUnits || userBusinessUnits.length === 0) {
-    // Only allow non-business-unit sections
-    return !['PEDDLING OPERATIONS', 'TRADING OPERATIONS', 'STATION OPERATIONS', 'LOGISTICS', 'PROCUREMENT', 'FINANCE'].includes(sectionTitle)
-  }
-
-  // Get business unit codes (convert to lowercase for comparison)
-  const unitCodes = userBusinessUnits.map(bu => bu.code.toLowerCase())
-  const unitNames = userBusinessUnits.map(bu => bu.name.toLowerCase())
-
-  // Map sections to business unit patterns
-  switch (sectionTitle) {
-    case 'PEDDLING OPERATIONS':
-      return unitCodes.some(code => code.includes('peddling') || code.includes('pedd')) ||
-             unitNames.some(name => name.includes('peddling'))
-
-    case 'TRADING OPERATIONS':
-      return unitCodes.some(code => code.includes('trading') || code.includes('trade')) ||
-             unitNames.some(name => name.includes('trading'))
-
-    case 'STATION OPERATIONS':
-      return unitCodes.some(code => code.includes('station') || code.includes('retail') || code.includes('mega')) ||
-             unitNames.some(name => name.includes('station') || name.includes('retail') || name.includes('mega'))
-
-    case 'LOGISTICS':
-      return unitCodes.some(code => code.includes('logistics') || code.includes('fleet') || code.includes('transport')) ||
-             unitNames.some(name => name.includes('logistics') || name.includes('fleet') || name.includes('transport'))
-
-    // FINANCE, GLOBAL VIEWS and PROCUREMENT - only for management, admins and accountants
-    case 'FINANCE':
-    case 'GLOBAL VIEWS':
-    case 'PROCUREMENT':
-      return ADMIN_ROLES.includes(userRole as UserRole) || userRole === 'accountant'
-
-    // These sections are global or role-based, not business-unit restricted
-    case 'DASHBOARDS':
-    case 'CUSTOMERS':
-    case 'ITEMS & PRODUCTS':
-    case 'REPORTS':
-    case 'SYSTEM':
-      return true
-
-    default:
-      return true
-  }
-}
-
-// Company-wide roles work across every unit (mirrors commons/unit_access.py on the backend)
-const COMPANY_WIDE_ROLES = ['admin', 'coo', 'managing_director', 'accountant']
 
 // Keep only the user's own units' menus; a parent left with no children goes too.
 const filterByUnits = (items: NavItem[], activities: Set<string>, unitIds: Set<number>): NavItem[] =>
@@ -778,29 +704,25 @@ const filterByUnits = (items: NavItem[], activities: Set<string>, unitIds: Set<n
 
 const filterNavigationSections = (
   sections: ReturnType<typeof getNavigationSections>,
-  userRole: string | undefined,
+  perms: ReadonlySet<string>,
   userBusinessUnits: { id: number; name: string; code: string }[] | undefined,
   hasAllAccess: boolean | undefined
 ) => {
-  const allUnits = !!hasAllAccess || COMPANY_WIDE_ROLES.includes(userRole as string)
+  // The role says what a user may do; their units say where. "Work across every unit" lifts the second.
+  const allUnits = !!hasAllAccess || perms.has('operations.all_units')
   const activities = new Set((userBusinessUnits || []).map((bu: any) => bu.activity_type).filter(Boolean))
   const unitIds = new Set((userBusinessUnits || []).map((bu) => bu.id))
   return sections
-    // A section may name the roles that see it at all (HR & Admin: admin, COO, MD)
-    .filter((section: { title: string; items: NavItem[]; roles?: UserRole[] }) =>
-      !section.roles || section.roles.includes(userRole as UserRole))
-    .filter((section: { title: string; items: NavItem[] }) =>
-      hasBusinessUnitAccess(section.title, userBusinessUnits, hasAllAccess, userRole)
-    )
+    .filter((section: { perm?: Perm }) => allows(perms, section.perm))
     .map((section: { title: string; items: NavItem[] }) =>
       allUnits ? section : { ...section, items: filterByUnits(section.items, activities, unitIds) })
     .map((section: { title: string; items: NavItem[] }) => ({
       ...section,
       items: section.items
-        .filter((item: NavItem) => hasAccess(item, userRole))
+        .filter((item: NavItem) => hasAccess(item, perms))
         .map((item: NavItem) => ({
           ...item,
-          children: item.children ? filterNavigation(item.children, userRole) : undefined,
+          children: item.children ? filterNavigation(item.children, perms) : undefined,
         }))
         // a menu whose every entry is hidden goes too (e.g. Reports for the fleet manager)
         .filter((item: NavItem) => !item.children || item.children.length > 0)
@@ -823,9 +745,6 @@ const withoutRepeatedCustomers = (sections: NavSection[]): NavSection[] => {
     .map(sec => sec.title !== 'CUSTOMERS' ? sec : { ...sec, items: sec.items.filter(i => i.href !== '/customers') })
     .filter(sec => sec.items.length > 0)
 }
-
-const withoutCustomers = (sections: NavSection[]): NavSection[] =>
-  sections.filter(sec => sec.title !== 'CUSTOMERS')
 
 interface SidebarProps {
   collapsed: boolean
@@ -891,26 +810,15 @@ export function Sidebar({ collapsed }: SidebarProps) {
   const [openIds, setOpenIds] = useState<string[]>([])
   const activeLinkRef = useRef<HTMLAnchorElement>(null)
 
-  const userRole = useMemo(() => {
-    if (!user) return undefined
-    if ((user as any).role) return (user as any).role
-    if (user.roles && user.roles.length > 0) return user.roles[0].name
-    return 'admin'
-  }, [user])
-
   const sections = useMemo<NavSection[]>(() => {
+    const perms = permissionSet(user)
     const userBusinessUnits = user?.accessible_business_units_details
     const hasAllAccess = user?.has_all_unit_access
-    const visible = filterNavigationSections(getNavigationSections(stations), userRole, userBusinessUnits, hasAllAccess)
-    // Company-wide roles keep the full Customers list beside every unit's own page
-    const ownUnitsOnly = !hasAllAccess && !COMPANY_WIDE_ROLES.includes(userRole as string)
-    // An officer of the depot (Kuchikau, which moves gas to the units at cost) or of a filling
-    // station (walk-in buyers at the pumps) alone has no customers to keep
-    const depotOnly = ownUnitsOnly && !!userBusinessUnits?.length
-      && userBusinessUnits.every((bu: any) => bu.activity_type === 'lpg_mega' || String(bu.activity_type || '').endsWith('_retail'))
-    const trimmed = ownUnitsOnly ? withoutRepeatedCustomers(visible) : visible
-    return [MAIN_MENU, ...(depotOnly ? withoutCustomers(trimmed) : trimmed)]
-  }, [userRole, stations, user?.accessible_business_units_details, user?.has_all_unit_access])
+    const visible = filterNavigationSections(getNavigationSections(stations), perms, userBusinessUnits, hasAllAccess)
+    // Those working across every unit keep the company Customers list beside each unit's own page
+    const ownUnitsOnly = !hasAllAccess && !perms.has('operations.all_units')
+    return [MAIN_MENU, ...(ownUnitsOnly ? withoutRepeatedCustomers(visible) : visible)]
+  }, [user, stations])
 
   const activeHref = useMemo(() => findActiveHref(sections, pathname), [sections, pathname])
   // Several menus can lead to one page (Kuchikau's "Dispatch to Units" and a unit's "Receive Stock"
