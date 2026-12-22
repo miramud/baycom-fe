@@ -29,7 +29,7 @@ interface Pack {
   stock: {
     summary: {
       opening: number; opening_basis: string; opening_date: string | null; receipts: number; transit_loss: number
-      sold: number; internal_use: number; transfer_out: number; book_closing: number
+      sold: number; internal_use: number; transfer_out: number; lost_on_loads?: number; book_closing: number
       physical_closing: N; physical_date: string | null; overage: N; unit_cost: N; overage_value: N
       days_counted: number; days: number
     }
@@ -95,6 +95,8 @@ export default function MonthlyReportPage() {
   // A trading unit has no tank (loads go from the depot onto the customer's truck) and its
   // customers pay later by transfer: no physical counts and no day's cash to lodge
   const trading = activityType.endsWith('_trading')
+  // The LPG peddler's truck is not dipped: its book is loads in, deliveries out
+  const noCounts = trading || activityType === 'lpg_peddling'
 
   const { data, isLoading, refetch, error } = useQuery<Pack>({
     queryKey: ['month-pack', activityType, period],
@@ -147,7 +149,7 @@ export default function MonthlyReportPage() {
         <div className="flex gap-1 border-b border-gray-200" role="tablist">
           {TABS.filter(([key]) => !(depot && (key === 'margin' || key === 'pnl')))
             .map(([key, label]) => [key, key === 'margin' && pumpStation ? 'Gas margin' : key === 'margin' && trading ? 'Sales margin'
-              : key === 'stock' && trading ? 'Stock in and out' : label] as const).map(([key, label]) => (
+              : key === 'stock' && noCounts ? 'Stock in and out' : label] as const).map(([key, label]) => (
             <button
               key={key}
               role="tab"
@@ -168,9 +170,9 @@ export default function MonthlyReportPage() {
           <p className="text-sm text-red-600">{extractErrorMessage(error, 'Could not load the report.')}</p>
         ) : (
           <>
-            {tab === 'stock' && <StockTab pack={data} unit={unit} noSales={depot} noCounts={trading} />}
+            {tab === 'stock' && <StockTab pack={data} unit={unit} noSales={depot} noCounts={noCounts} />}
             {tab === 'margin' && <MarginTab pack={data} unit={unit} trading={trading} />}
-            {tab === 'pnl' && <PnlTab pack={data} monthLabel={monthLabel} />}
+            {tab === 'pnl' && <PnlTab pack={data} monthLabel={monthLabel} unit={unit} trading={trading} />}
             {tab === 'close' && (
               <Card className="border-0 shadow-sm ring-1 ring-gray-100">
                 <CardHeader className="pb-2"><CardTitle className="text-base">Sign-off for {monthLabel}</CardTitle></CardHeader>
@@ -268,9 +270,10 @@ function StockTab({ pack, unit, noSales = false, noCounts = false }: { pack: Pac
           {(s.sold > 0 || !s.transfer_out) && <Row label="− Sales" value={`${formatNumber(s.sold)}${unit}`} />}
           {s.internal_use > 0 && <Row label="   of which company use" value={`${formatNumber(s.internal_use)}${unit}`} />}
           {s.transfer_out > 0 && <Row label="− Loaded onto trucks (to other units)" value={`${formatNumber(s.transfer_out)}${unit}`} />}
+          {Number(s.lost_on_loads ?? 0) > 0 && <Row label="− Lost between loading and delivery" value={`${formatNumber(Number(s.lost_on_loads))}${unit}`} />}
           <Row label={noCounts ? '= Closing stock' : '= Closing stock (book)'} value={`${formatNumber(s.book_closing)}${unit}`} strong />
           {noCounts ? (
-            <p className="text-[11px] text-gray-400 mt-2">Loads go from the depot straight onto the trucks, so there is no tank to count.</p>
+            <p className="text-[11px] text-gray-400 mt-2">{unit.trim() === 'kg' ? 'The truck is not dipped: its stock is the loads in less the deliveries out.' : 'Loads go from the depot straight onto the trucks, so there is no tank to count.'}</p>
           ) : <>
           <Row label={`Closing stock (physical${s.physical_date ? `, ${formatDate(s.physical_date)}` : ''})`}
                value={s.physical_closing === null ? 'Not counted' : `${formatNumber(s.physical_closing)}${unit}`} />
@@ -436,7 +439,7 @@ function MarginTab({ pack, unit, trading = false }: { pack: Pack; unit: string; 
   )
 }
 
-function PnlTab({ pack, monthLabel }: { pack: Pack; monthLabel: string }) {
+function PnlTab({ pack, monthLabel, unit = ' L', trading = false }: { pack: Pack; monthLabel: string; unit?: string; trading?: boolean }) {
   const p = pack.pnl
   // A trading unit's loads to the peddling unit: a stock transfer, not a sale, so shown on its own
   const loads = p.transfers_out && p.transfers_out.quantity > 0 ? p.transfers_out : null
@@ -461,7 +464,10 @@ function PnlTab({ pack, monthLabel }: { pack: Pack; monthLabel: string }) {
         <Row label="− Stock shortages" value={formatCurrency(p.shortage_value)} />
         {p.batch_losses && Number(p.batch_losses.quantity) > 0 && (
           <>
-            <Row label={`− Batch losses (transit, ${formatNumber(Number(p.batch_losses.quantity))} L)`} value={formatCurrency(Number(p.batch_losses.value))} />
+            <Row label={trading
+              ? `− Batch losses (transit, ${formatNumber(Number(p.batch_losses.quantity))}${unit})`
+              : `− Lost between loading and delivery (${formatNumber(Number(p.batch_losses.quantity))}${unit})`}
+                 value={formatCurrency(Number(p.batch_losses.value))} />
             {Number(p.batch_losses.on_receipt) > 0 && Number(p.batch_losses.on_loads) > 0 && (
               <div className="pl-4 text-xs text-gray-500">
                 <div className="flex justify-between py-0.5"><span>Short on arrival from the supplier</span><span className="tabular-nums">{formatCurrency(Number(p.batch_losses.on_receipt))}</span></div>

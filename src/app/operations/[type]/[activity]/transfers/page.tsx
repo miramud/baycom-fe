@@ -74,6 +74,9 @@ export default function TransfersPage() {
   // ?view=account (the Supplier Account menu): only what is still owed either way
   const accountView = useSearchParams()?.get('view') === 'account'
   const pageTitle = ACTIVITY_LABELS[activityType] || `${activity.toUpperCase()} ${type}`
+  // The LPG peddler's truck is loaded at Kuchikau, where the depot officer records each load:
+  // here its officer sees the loads and the drops at Garki, and records nothing new
+  const lpgTruck = activityType === 'lpg_peddling'
   const { addToast } = useToast()
   const [page, setPage] = useState(1)
 
@@ -291,24 +294,26 @@ export default function TransfersPage() {
               <Repeat className="w-5 h-5 text-[#D6892E]" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>{accountView ? 'Supplier Account' : type === 'trading' ? `Loads to ${activity.toUpperCase()} Peddling` : 'Receive Stock'}</h1>
+              <h1 className="text-2xl font-bold text-gray-900"><span className="block text-sm font-medium text-gray-500">{pageTitle}</span>{accountView ? 'Supplier Account' : type === 'trading' ? `Loads to ${activity.toUpperCase()} Peddling` : lpgTruck ? 'Loads from Kuchikau' : 'Receive Stock'}</h1>
               <p className="text-gray-500 text-sm mt-0.5">
                 {type === 'trading'
                   ? 'Loads sent to the peddling unit at the transfer price, and what it still owes for them.'
-                  : 'Product moved between units, internal settlements, and stock bought outside procurement.'}
+                  : lpgTruck
+                    ? 'Gas loaded onto the truck at Kuchikau, at cost, as the depot officer records it, and the drops made at Garki.'
+                    : 'Product moved between units, internal settlements, and stock bought outside procurement.'}
               </p>
             </div>
           </div>
           <div className="flex gap-2">
             {/* A trading unit receives its batches on the Batch Report */}
-            {type !== 'trading' && (
+            {type !== 'trading' && !lpgTruck && (
               <Button variant="outline" onClick={openBuy} disabled={!buId}>
                 <ShoppingBag className="w-4 h-4 mr-2" />Record Market Purchase
               </Button>
             )}
-            <Button onClick={openTransfer} disabled={!buId || counterparts.length === 0}>
+            {!lpgTruck && <Button onClick={openTransfer} disabled={!buId || counterparts.length === 0}>
               <Repeat className="w-4 h-4 mr-2" />{type === 'trading' ? 'Record a load' : 'Record Transfer'}
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -401,7 +406,8 @@ export default function TransfersPage() {
                               ) : settleBadge(t.settlement_status)}
                             </TableCell>
                             <TableCell className="text-right">
-                              {t.status !== 'cancelled' && (
+                              {/* The truck's loads are settled with Kuchikau by Finance (Unit Accounts) and reversed there */}
+                              {t.status !== 'cancelled' && !lpgTruck && (
                                 <div className="flex justify-end gap-1.5">
                                   {(Number(t.balance_due) > 0 || t.settlements.length > 0) && (
                                     <Button variant="outline" size="sm" onClick={() => openSettle(t)}>
