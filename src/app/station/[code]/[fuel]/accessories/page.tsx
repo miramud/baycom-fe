@@ -13,6 +13,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/Dialog'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/Select'
 import { useStation } from '@/contexts/StationContext'
+import { useAuthStore } from '@/store/authStore'
 import stationApi, { type AccessoryItem, type AccessoryTransaction } from '@/lib/station-api'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { fetchAllAsPage } from '@/lib/fetchAllPages'
@@ -34,6 +35,9 @@ const n = (v: string | number | null | undefined) => Number(v ?? 0)
 /** Accessories held at the station: stock by lot, the month's sales and margin, every movement. */
 export default function AccessoriesPage() {
   const params = useParams()
+  // HQ links each item to the catalogue it buys from; the attendant only sells and receives
+  const me = useAuthStore((st) => st.user) as any
+  const hq = !!me && (me.is_superuser || ['admin', 'coo', 'managing_director', 'accountant'].includes(me.role))
   const qc = useQueryClient()
   const { getStationByCode, isLoading: stationLoading } = useStation()
   const station = getStationByCode(String(params.code))
@@ -183,7 +187,7 @@ export default function AccessoriesPage() {
                     <TableHead className="text-right">Price</TableHead>
                     <TableHead className="text-right">Margin</TableHead>
                     <TableHead className="text-right">Value at cost</TableHead>
-                    <TableHead>Bought by HQ as</TableHead>
+                    {hq && <TableHead>Bought by HQ as</TableHead>}
                     <TableHead>Last restocked</TableHead>
                     <TableHead />
                   </TableRow>
@@ -211,7 +215,7 @@ export default function AccessoriesPage() {
                       <TableCell className="text-right text-sm text-gray-600">{n(i.unit_price) > 0 && i.cost_price
                         ? `${Math.round((1 - n(i.cost_price) / n(i.unit_price)) * 100)}%` : '—'}</TableCell>
                       <TableCell className="text-right">{formatCurrency(n(i.current_stock) * n(i.cost_price))}</TableCell>
-                      <TableCell className="text-sm">{i.catalog_item_name ?? <span className="text-gray-400">Not linked</span>}</TableCell>
+                      {hq && <TableCell className="text-sm">{i.catalog_item_name ?? <span className="text-gray-400">Not linked</span>}</TableCell>}
                       <TableCell className="text-sm text-gray-600">{i.last_restocked ? formatDate(i.last_restocked) : '—'}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         <Button size="sm" onClick={() => openMove(i, 'sale')}><ShoppingCart className="w-3.5 h-3.5 mr-1" />Sell</Button>

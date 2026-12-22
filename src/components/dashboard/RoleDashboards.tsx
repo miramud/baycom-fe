@@ -36,6 +36,13 @@ export interface MyDashboard {
       trucks: { unit: string; on_board_kg: number; as_of: string | null; capacity_kg: number | null; plates: string[] }[]
       on_order?: { kg: number; orders: { po: string; supplier: string | null; kg: number }[] }
     } | null
+    station?: {
+      name: string; code: string; product: string; latest_month: string | null; capacity_kg: number | null
+      month: { sold_kg: number; sales: number; accessories: number; takings: number; banked: number; to_bank: number
+               days_recorded: number; days_unbanked: number }
+      tank: { kg: number; as_of: string | null }
+      last_drop: { date: string; kg: number } | null
+    } | null
   }
   fleet?: {
     trips: { total: number; completed: number; aym_shafa: number; bayscom: number }
@@ -185,6 +192,44 @@ function DepotDashboard({ dep, mine }: { dep: NonNullable<NonNullable<MyDashboar
           })}
         </CardContent>
       </Card>
+      <MyItems mine={mine} />
+    </div>
+  )
+}
+
+/** A filling station (Garki): the attendant's pumps, takings to bank, tank and the truck's drops. */
+function StationDashboard({ st, mine }: { st: NonNullable<NonNullable<MyDashboard['unit']>['station']>; mine: MyDashboard['mine'] }) {
+  const base = `/station/${st.code}/${st.product || 'lpg'}`
+  const m = st.month
+  const fill = st.capacity_kg ? Math.round(st.tank.kg / st.capacity_kg * 100) : null
+  const secondary = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm hover:border-[#780E20] hover:text-[#780E20]'
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={`${base}/pump-readings`} className="inline-flex items-center gap-2 rounded-lg bg-[#780E20] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5f0b19]">
+          <Fuel className="w-4 h-4" /> Record pump readings
+        </Link>
+        <Link href={`${base}/lodgements`} className={secondary}>Lodge the day&apos;s cash</Link>
+        <Link href={base} className={secondary}>Station day</Link>
+        <Link href={`${base}/accessories`} className={secondary}>Sell an accessory</Link>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Tile label="Gas sold this month" value={kg(m.sold_kg)} icon={Fuel} href={`${base}/pump-readings`}
+              sub={`${formatCurrency(m.sales)} · ${m.days_recorded} day${m.days_recorded === 1 ? '' : 's'} recorded`} />
+        <Tile label="Still to bank" value={formatCurrency(m.to_bank)} icon={Wallet} href={`${base}/lodgements`}
+              sub={`Takings ${formatCurrency(m.takings)} · banked ${formatCurrency(m.banked)}`}
+              tone={m.to_bank > 0 ? 'text-[#D6892E]' : 'text-green-700'} />
+        <Tile label="Gas in the tank" value={kg(st.tank.kg)} icon={Boxes} href={base}
+              sub={`${fill !== null ? `${fill}% of ${kg(st.capacity_kg ?? 0)}` : ''}${st.tank.as_of ? ` · ${day(st.tank.as_of)}` : ''}`} />
+        <Tile label="Last drop from the truck" value={st.last_drop ? kg(st.last_drop.kg) : 'None yet'} icon={Truck} href={`${base}/drops`}
+              sub={st.last_drop ? day(st.last_drop.date) : 'The peddler’s truck tops the tank up'} />
+      </div>
+      {m.days_unbanked > 0 && (
+        <Link href={`${base}/lodgements`} className="flex items-center gap-2 rounded-xl bg-[#D6892E]/10 ring-1 ring-[#D6892E]/30 px-4 py-3 text-sm text-[#8a5517] hover:ring-[#D6892E]/60">
+          <AlertTriangle className="w-4 h-4" /> {m.days_unbanked} day{m.days_unbanked === 1 ? '' : 's'} this month with takings not fully banked
+          <span className="ml-auto inline-flex items-center gap-1 font-medium">Cash &amp; lodgements <ArrowRight className="w-3.5 h-3.5" /></span>
+        </Link>
+      )}
       <MyItems mine={mine} />
     </div>
   )
@@ -380,6 +425,9 @@ export function RoleDashboard({ data }: { data: MyDashboard }) {
   // An officer of the depot alone gets the depot's own dashboard
   if (data.kind === 'unit' && data.unit?.depot && data.unit.units.every(u => u.activity_type === 'lpg_mega'))
     return <DepotDashboard dep={data.unit.depot} mine={data.mine} />
+  // An attendant of a filling station alone gets the station's dashboard
+  if (data.kind === 'unit' && data.unit?.station && data.unit.units.every(u => u.activity_type?.endsWith('_retail')))
+    return <StationDashboard st={data.unit.station} mine={data.mine} />
   if (data.kind === 'unit' && data.unit) return <UnitDashboard d={data.unit} mine={data.mine} />
   if (data.kind === 'fleet' && data.fleet) return <FleetDashboard d={data.fleet} mine={data.mine} />
   if (data.kind === 'hr' && data.hr) return <HRDashboard d={data.hr} mine={data.mine} />
