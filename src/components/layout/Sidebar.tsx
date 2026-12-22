@@ -401,8 +401,31 @@ const getNavigationSections = (fillingStations: FillingStation[] = []) => [
         color: 'from-red-600 to-red-700',
         perm: 'finance.view',
       },
-      // Accounting (chart of accounts, ledger, journals, trial balance), the ledger statements and
-      // Sage come back with the IFRS ledger: until then they had no data (and Sage was a mock-up).
+      // The books (IFRS): statements per unit or consolidated, and keeping the ledger
+      {
+        label: 'Financial Statements',
+        href: '/finance/reports',
+        icon: PieChart,
+        color: 'from-purple-600 to-purple-700',
+        perm: 'finance.view',
+        children: [
+          { label: 'Profit or Loss', href: '/finance/reports/pnl', icon: TrendingUp },
+          { label: 'Financial Position', href: '/finance/reports/balance-sheet', icon: Scale },
+          { label: 'Trial Balance', href: '/finance/accounting/trial-balance', icon: BookOpen },
+        ],
+      },
+      {
+        label: 'Accounting',
+        href: '/finance/accounting',
+        icon: Layers,
+        color: 'from-blue-600 to-blue-700',
+        perm: 'finance.view',
+        children: [
+          { label: 'Chart of Accounts', href: '/finance/accounting/chart-of-accounts', icon: FileSpreadsheet },
+          { label: 'Bank Accounts', href: '/finance/accounting/bank-accounts', icon: Building2 },
+          { label: 'Opening Balances', href: '/finance/accounting/opening-balances', icon: Upload, perm: 'finance.manage_ledger' },
+        ],
+      },
     ] as NavItem[],
   },
   {
