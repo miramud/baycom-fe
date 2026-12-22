@@ -4,7 +4,8 @@
  * E-invoicing with the Nigeria Revenue Service (MBS): what is still missing before Bayscom can send,
  * the e-invoices and their status (cleared, waiting, rejected), and Bayscom's tax settings.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
@@ -29,7 +30,7 @@ const STATUS: Record<string, string> = {
   cleared: 'bg-green-50 text-green-700', queued: 'bg-blue-50 text-blue-700', blocked: 'bg-amber-50 text-amber-700',
   rejected: 'bg-red-50 text-red-700', failed: 'bg-red-50 text-red-700',
 }
-const TABS = [['queue', 'E-invoices'], ['settings', 'Settings'], ['items', 'Items & VAT']] as const
+const TABS = [['queue', 'E-invoices'], ['tins', 'Missing TINs'], ['settings', 'Settings'], ['items', 'Items & VAT']] as const
 
 export default function EInvoicingPage() {
   const qc = useQueryClient()
@@ -98,7 +99,7 @@ export default function EInvoicingPage() {
                 ))}
                 <div className="flex items-start gap-2 text-sm">
                   {ov.customers_without_tin === 0 ? <CheckCircle2 className="w-4 h-4 text-green-600 mt-0.5" /> : <AlertTriangle className="w-4 h-4 text-amber-500 mt-0.5" />}
-                  <span>{ov.customers_without_tin} customer{ov.customers_without_tin === 1 ? '' : 's'} without a TIN <span className="block text-xs text-gray-500">Business customers need one (Customers → edit); sales to people without one are reported as B2C.</span></span>
+                  <span>{ov.customers_without_tin} customer{ov.customers_without_tin === 1 ? '' : 's'} without a TIN <span className="block text-xs text-gray-500">Business customers need one: see the Missing TINs tab. Sales to people without one are reported as B2C.</span></span>
                 </div>
               </div>
             </div>
@@ -153,6 +154,7 @@ export default function EInvoicingPage() {
         )}
 
         {tab === 'settings' && <><ConnectionCard canKeep={canKeep} onSaved={refresh} /><SettingsTab canKeep={canKeep} onSaved={refresh} /></>}
+        {tab === 'tins' && <MissingTins />}
         {tab === 'items' && <ItemsTab canKeep={canKeep} onSaved={refresh} />}
       </div>
 
@@ -330,6 +332,56 @@ function ConnectionCard({ canKeep, onSaved }: { canKeep: boolean; onSaved: () =>
       <Row ok={data.schedule_minutes > 0} label="Automatic sending">
         {data.schedule_minutes > 0 ? `Every ${data.schedule_minutes} minutes, from the go-live date, while the mode is sandbox or live.` : 'Off on this server; use Run now.'}
       </Row>
+    </div>
+  )
+}
+
+interface NoTin { id: number; name: string; code: string; phone: string; email: string; business_unit: string | null
+  sales: number; invoices: number; trips: number; amount: number; last: string | null }
+
+/** Customers who buy from us with no TIN: their invoices go to NRS as sales to the public, so they cannot claim the VAT. */
+function MissingTins() {
+  const { data, isLoading } = useQuery<{ customers: NoTin[]; missing: number; with_tin: number; amount: number }>({
+    queryKey: ['einv-missing-tins'], queryFn: () => api.get('einvoicing/missing-tins/') })
+  const [unit, setUnit] = useState('')
+  const [q, setQ] = useState('')
+  const units = useMemo(() => Array.from(new Set((data?.customers ?? []).map(c => c.business_unit || 'No unit'))).sort(), [data])
+  const rows = (data?.customers ?? []).filter(c => (!unit || (c.business_unit || 'No unit') === unit)
+    && (!q || `${c.name} ${c.code} ${c.phone}`.toLowerCase().includes(q.toLowerCase())))
+  return (
+    <div className="bg-white rounded-xl ring-1 ring-gray-200 p-5 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="text-xs text-gray-500 max-w-2xl">Customers who buy from us but have no TIN on their details, biggest buyers first. Until a TIN is added, their invoices go to NRS as sales to the public and they cannot claim the VAT. Ask each business customer for its TIN and add it on the customer&apos;s page; leave it blank if they have none.</p>
+        {data && <p className="text-sm text-gray-700"><span className="font-semibold">{data.missing}</span> without a TIN · <span className="font-semibold">{data.with_tin}</span> with one</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative"><Search className="w-4 h-4 absolute left-3 top-3 text-gray-400" />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Customer, code, phone…" className="h-10 w-64 rounded-lg border border-gray-300 pl-9 pr-3 text-sm" /></div>
+        <select value={unit} onChange={e => setUnit(e.target.value)} className="h-10 rounded-lg border border-gray-300 px-2 text-sm">
+          <option value="">All units</option>{units.map(u => <option key={u} value={u}>{u}</option>)}</select>
+      </div>
+      {isLoading ? <div className="py-16 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-gray-400" /></div>
+        : !rows.length ? <p className="py-12 text-center text-sm text-gray-500">{data?.missing ? 'No customer matches.' : 'Every customer who buys from us has a TIN.'}</p>
+        : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-left text-xs uppercase text-gray-500">
+                <th className="py-2">Customer</th><th>Unit</th><th className="text-right">Sales</th><th className="text-right">Bought (₦)</th><th className="pl-4">Last</th><th>Contact</th><th /></tr></thead>
+              <tbody>{rows.map(c => (
+                <tr key={c.id} className="border-b border-gray-100">
+                  <td className="py-2">{c.name}<span className="block text-[11px] text-gray-400">{c.code}</span></td>
+                  <td className="text-xs text-gray-600">{c.business_unit || '—'}</td>
+                  <td className="text-right tabular-nums text-xs text-gray-600">
+                    {[c.sales && `${c.sales} sales`, c.invoices && `${c.invoices} invoices`, c.trips && `${c.trips} haulage trips`].filter(Boolean).join(' · ')}</td>
+                  <td className="text-right tabular-nums">{money(c.amount)}</td>
+                  <td className="pl-4 text-xs text-gray-600">{c.last || '—'}</td>
+                  <td className="text-xs text-gray-600">{c.phone || c.email || '—'}</td>
+                  <td className="text-right"><Link href={`/customers/${c.id}`} className="text-xs font-medium text-[#780E20] hover:underline">Add TIN</Link></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
     </div>
   )
 }

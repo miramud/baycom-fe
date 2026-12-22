@@ -1,7 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useToast } from '@/components/ui/Toast'
+import { extractErrorMessage } from '@/lib/errorUtils'
 import { useRouter, useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -336,7 +338,7 @@ export default function CustomerDetailPage() {
                     <div className="flex items-center gap-2.5">
                       <FileText className="w-4 h-4 text-gray-400 flex-shrink-0" />
                       <span className="text-gray-500">TIN:</span>
-                      <span className="font-medium text-gray-900">{customer.tin || 'Not provided'}</span>
+                      <TinField customerId={customerId} tin={customer.tin || ''} />
                     </div>
                     <div className="flex items-center gap-2.5">
                       <Phone className="w-4 h-4 text-gray-400 flex-shrink-0" />
@@ -700,5 +702,44 @@ export default function CustomerDetailPage() {
         </Card>
       </div>
     </AppLayout>
+  )
+}
+
+/** The customer's TIN, editable in place: NRS clears a business customer's invoices against it. Blank is fine. */
+function TinField({ customerId, tin }: { customerId: string; tin: string }) {
+  const qc = useQueryClient()
+  const { addToast } = useToast()
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(tin)
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    setSaving(true)
+    try {
+      await api.patch(`customers/${customerId}/`, { tin: value.trim() })
+      await qc.invalidateQueries({ queryKey: ['customer-detail', customerId] })
+      qc.invalidateQueries({ queryKey: ['einv-missing-tins'] })
+      addToast({ type: 'success', title: 'TIN saved', message: value.trim() || 'Cleared' })
+      setEditing(false)
+    } catch (e) {
+      addToast({ type: 'error', title: 'TIN not saved', message: extractErrorMessage(e) })
+    } finally { setSaving(false) }
+  }
+  if (!editing) {
+    return (
+      <span className="flex items-center gap-2">
+        <span className="font-medium text-gray-900">{tin || 'Not provided'}</span>
+        <button onClick={() => { setValue(tin); setEditing(true) }} className="text-xs font-medium text-[#780E20] hover:underline">
+          {tin ? 'Change' : 'Add TIN'}</button>
+      </span>
+    )
+  }
+  return (
+    <span className="flex items-center gap-2">
+      <input autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="e.g. 12345678-0001"
+        onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
+        className="h-8 w-40 rounded border border-gray-300 px-2 text-sm" />
+      <button onClick={save} disabled={saving} className="text-xs font-medium text-[#780E20] hover:underline disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
+      <button onClick={() => setEditing(false)} className="text-xs text-gray-500 hover:underline">Cancel</button>
+    </span>
   )
 }
