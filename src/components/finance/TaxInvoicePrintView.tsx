@@ -19,6 +19,7 @@ export interface TaxDoc {
   vat_summary: { label: string; net: number | string; vat: number | string }[]
   registered: boolean; status: string; status_label: string; irn: string; csid: string; cleared_at: string | null; qr_svg: string
   corrects: { number: string; irn: string; issue_date: string } | null; reason: string
+  emails?: { at: string; sent: number; automatic: boolean; error: string; by: string; recipients: { name: string; email: string; why: string }[] }[]
 }
 
 const longDate = (iso?: string | null) =>
