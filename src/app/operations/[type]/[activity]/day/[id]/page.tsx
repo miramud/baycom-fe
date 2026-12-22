@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table'
 import { Badge } from '@/components/ui/Badge'
 import api from '@/lib/api-client'
+import { InvoiceButton } from '@/components/finance/InvoiceButton'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import {
   ArrowLeft,
@@ -295,6 +296,7 @@ export default function DayDetailPage() {
                         <TableHead className="text-right">Margin</TableHead>
                         <TableHead>Recorded By</TableHead>
                         <TableHead>Time</TableHead>
+                        <TableHead className="w-10"><span className="sr-only">Invoice</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -324,6 +326,10 @@ export default function DayDetailPage() {
                           <TableCell className="text-xs text-gray-400">
                             {new Date(e.created_at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })}
                           </TableCell>
+                          <TableCell>
+                            {/* The customer's tax invoice, as on the Daily Sales list (one click). */}
+                            {!e.customer_name?.startsWith('PUMP SALES') && <InvoiceButton saleEntry={e.id} compact />}
+                          </TableCell>
                         </TableRow>
                       ))}
                       <TableRow className="border-t-2 border-gray-200 bg-gray-50/50 font-semibold">
@@ -339,6 +345,7 @@ export default function DayDetailPage() {
                         <TableCell className="text-right">
                           <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-gray-300 text-gray-600">{a.profit_margin_pct}%</Badge>
                         </TableCell>
+                        <TableCell></TableCell>
                         <TableCell></TableCell>
                         <TableCell></TableCell>
                       </TableRow>
