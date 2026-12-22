@@ -4,6 +4,7 @@ import { BrandLogo } from '@/components/brand/BrandLogo'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import api from '@/lib/api-client'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -13,11 +14,13 @@ export default function ForgotPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-    // TODO: call API to send reset email
-    setTimeout(() => {
-      setIsLoading(false)
-      setSubmitted(true)
-    }, 1000)
+    try {
+      await api.post('/auth/forgot-password/', { email: email.trim() })
+    } catch {
+      // the answer is the same whether or not the email has an account
+    }
+    setIsLoading(false)
+    setSubmitted(true)
   }
 
   return (
