@@ -13,6 +13,7 @@ const AUTH_ROUTES = [
   '/auth/mfa-verify',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/auth/set-password',
   '/auth/change-password',
   '/auth',
 ]

@@ -27,6 +27,7 @@ import {
   Clock,
   Loader2,
   UserX,
+  Mail,
 } from 'lucide-react'
 
 interface User {
@@ -47,6 +48,7 @@ interface User {
   date_joined: string
   accessible_business_units_details?: { id: number; name: string; code: string }[]
   has_all_unit_access?: boolean
+  invite_pending?: boolean
 }
 
 interface Role {
@@ -215,19 +217,26 @@ export default function UsersPage() {
         }
       )
     } else {
-      if (!form.password) {
-        addToast({ type: 'error', title: 'Validation Error', message: 'Password is required for new users.' })
-        return
-      }
-      createMutation.mutate(payload, {
+      // no password: the server emails an invite to choose one
+      const { password: _unused, ...inviteData } = payload
+      createMutation.mutate(inviteData, {
         onSuccess: () => {
-          addToast({ type: 'success', title: 'User Created', message: `${form.first_name} ${form.last_name} has been created.` })
+          addToast({ type: 'success', title: 'Invite sent', message: `${form.first_name} gets an email at ${form.email} to choose a password and sign in.` })
           setDialogOpen(false)
         },
         onError: (error: any) => {
           addToast({ type: 'error', title: 'Creation Failed', message: extractErrorMessage(error, 'Could not create user.') })
         },
       })
+    }
+  }
+
+  const resendInvite = async (user: User) => {
+    try {
+      await api.post(`/users/${user.id}/invite/`)
+      addToast({ type: 'success', title: 'Invite sent', message: `A new link has gone to ${user.email}.` })
+    } catch (e) {
+      addToast({ type: 'error', title: 'Invite not sent', message: extractErrorMessage(e, 'Could not send the invite.') })
     }
   }
 
@@ -389,9 +398,17 @@ export default function UsersPage() {
                           >
                             {user.is_active ? 'Active' : 'Inactive'}
                           </Badge>
+                          {user.invite_pending && (
+                            <Badge variant="outline" className="ml-1 border-amber-300 text-amber-700">Invited</Badge>
+                          )}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
+                            {user.invite_pending && (
+                              <Button variant="ghost" size="sm" title="Send the invite again" onClick={() => resendInvite(user)}>
+                                <Mail className="w-4 h-4" />
+                              </Button>
+                            )}
                             <Button variant="ghost" size="sm" onClick={() => openEdit(user)}>
                               <Edit2 className="w-4 h-4" />
                             </Button>
@@ -422,7 +439,7 @@ export default function UsersPage() {
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>{editingUser ? 'Edit User' : 'Create New User'}</DialogTitle>
+              <DialogTitle>{editingUser ? 'Edit User' : 'Invite a User'}</DialogTitle>
             </DialogHeader>
             <div className="px-6 pb-2 space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -538,16 +555,9 @@ export default function UsersPage() {
                 </p>
               </div>
               {!editingUser && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Password <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    type="password"
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    placeholder="Minimum 8 characters"
-                  />
+                <div className="flex gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs text-blue-800">
+                  <Mail className="w-4 h-4 shrink-0 mt-0.5" />
+                  <p>We email {form.email || 'the user'} an invite with a link to choose their own password. Nobody else sees it.</p>
                 </div>
               )}
 
@@ -633,7 +643,7 @@ export default function UsersPage() {
                 Cancel
               </Button>
               <Button onClick={handleSubmit} loading={saving}>
-                {editingUser ? 'Save Changes' : 'Create User'}
+                {editingUser ? 'Save Changes' : 'Send invite'}
               </Button>
             </DialogFooter>
           </DialogContent>
