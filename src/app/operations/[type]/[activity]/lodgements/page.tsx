@@ -426,10 +426,13 @@ export default function LodgementsPage() {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1.5">
+                              {/* One way to record what a customer paid: Customer Payments (accounts confirm it) */}
                               {sale.customer_owes > 0 && sale.customer_id && (
-                                <Button variant="outline" size="sm" onClick={() => openPayment(sale)}>
-                                  <Wallet className="w-3.5 h-3.5 mr-1.5" />Record payment
-                                </Button>
+                                <Link href={`/operations/${type}/${activity}/payments?customer=${sale.customer_id}`}>
+                                  <Button variant="outline" size="sm">
+                                    <Wallet className="w-3.5 h-3.5 mr-1.5" />Customer paid
+                                  </Button>
+                                </Link>
                               )}
                               {sale.cash_not_lodged > 0 && (
                                 <Button variant="outline" size="sm" onClick={() => openDayDialog(sale.date, String(sale.cash_not_lodged))}>

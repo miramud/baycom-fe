@@ -228,7 +228,8 @@ const peddlingMenu = (label: string, code: string, icon: NavItem['icon']): NavIt
       { label: 'Lodgements', href: `${base}/lodgements`, icon: CreditCard },
       { label: 'Customers', href: `${base}/customer-sales`, icon: Users },
       { label: 'Customer Payments', href: `${base}/payments`, icon: Banknote },
-      { label: 'Receive Stock', href: fromDepot ? '/depot-supply' : `${base}/transfers`, icon: Truck },
+      // The LPG truck is loaded at Kuchikau (recorded there on Depot Day): its officer sees the loads
+      { label: fromDepot ? 'Loads from Kuchikau' : 'Receive Stock', href: `${base}/transfers`, icon: Truck },
       { label: 'Expenses', href: `${base}/expenses`, icon: DollarSign },
       { label: 'Monthly Report', href: `${base}/monthly`, icon: CalendarRange },
       { label: 'Supplier Account', href: fromDepot ? '/depot-supply/statements' : `${base}/transfers?view=account`, icon: FileText, roles: OVERSIGHT },
